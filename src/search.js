@@ -5,6 +5,7 @@ import { CATEGORIES, CONDITIONS } from "./db.js";
 
 export const norm = (s) =>
   String(s || "")
+    .replace(/[αΑ]/g, "a")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
@@ -45,9 +46,20 @@ export function tokenize(q) {
 }
 
 // Score one product for one token. 0 = no match.
+const ROMAN = { i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7" };
+const short = (t) => t.length <= 2 && !/^[a-z]\d|\d[a-z]$/.test(t); // "a", "7", "4", "ii" — but not "r6", "a7"
+
 function tokenScore(t, f) {
   let best = 0;
-  const words = (field) => field.split(/[\s\/+-]+/);
+  const words = (field) => field.split(/[\s\/+-]+/).flatMap((w) => (ROMAN[w] ? [w, ROMAN[w]] : [w]));
+  if (short(t) || /^\d+$/.test(t)) {
+    // Short words and plain numbers only count as whole words ("4" must not match "24-70").
+    const t2 = ROMAN[t] || t;
+    if (words(f.name).some((w) => w === t || w === t2)) best = 8;
+    else if (words(f.brand).some((w) => w === t)) best = 8;
+    else if (words(f.desc).some((w) => w === t || w === t2)) best = 1;
+    return best;
+  }
   const check = (field, exact, prefix, fuzzy) => {
     if (!field) return;
     for (const w of words(field)) {
@@ -65,9 +77,20 @@ function tokenScore(t, f) {
   return best;
 }
 
+// Compact model code: "Sony α7 IV" → "a74", "Z6 II" → "z62", "X-T4" → "xt4", "a7 mark 4" → "a74", "24-70" → "2470".
+export function compact(s, brands = []) {
+  let x = norm(s).replace(/\balpha\b/g, "a").replace(/\b(mark|mk|m)\s*(?=(i{1,3}|iv|v|vi|\d)\b)/g, " ");
+  for (const b of brands) if (b) x = x.replace(new RegExp(`\\b${b}\\b`, "g"), " ");
+  x = x.replace(/\b(i{1,3}|iv|vi?|vii)\b/g, (r) => ROMAN[r] || r);
+  return x.replace(/[^a-z0-9]/g, "");
+}
+
 export function rank(products, q) {
   const tokens = tokenize(q);
   if (!tokens.length) return { results: products, tokens, partial: false };
+  const brands = [...new Set(products.map((p) => norm(p.brand)).filter(Boolean))];
+  const qBrands = brands.filter((b) => tokens.includes(b) || norm(q).includes(b));
+  const qCode = compact(q, [...brands, ...[...STOP]]); // model part of the query, brand removed
   const scored = products.map((p) => {
     const f = {
       name: norm(p.name),
@@ -78,7 +101,16 @@ export function rank(products, q) {
       desc: norm(p.description),
     };
     const per = tokens.map((t) => tokenScore(t, f));
-    return { p, per };
+    // Model code match: the query's code appears in the product's code ("a74" in "a74boitiernu").
+    let code = 0;
+    if (qCode.length >= 2 && /\d/.test(qCode)) {
+      const nameCode = compact(p.name, brands);
+      const words = norm(p.name).split(/\s+/).map((w) => compact(w));
+      if (words.some((w) => w === qCode) || nameCode.startsWith(qCode)) code = 30;
+      else if (nameCode.includes(qCode)) code = 18;
+    }
+    const brandOk = !qBrands.length || qBrands.includes(f.brand);
+    return { p, per, code: brandOk ? code : 0 };
   });
   // If a word clearly matches some product names/brands, ignore weak description-only matches for that word.
   tokens.forEach((_, i) => {
@@ -86,16 +118,20 @@ export function rank(products, q) {
   });
   for (const s of scored) {
     s.matched = s.per.filter((x) => x > 0).length;
-    s.score = s.per.reduce((a, b) => a + b, 0) + (s.p.stock > 0 ? 3 : 0);
+    s.score = s.per.reduce((a, b) => a + b, 0) + s.code + (s.p.stock > 0 ? 3 : 0);
   }
-  let results = scored.filter((s) => s.matched === tokens.length);
+  // A product qualifies if it matches every word, or if its model code matches (typed in pieces: "a 7 4").
+  let results = scored.filter((s) => s.matched === tokens.length || s.code > 0);
   let partial = false;
   if (!results.length) {
     // Nothing matches every word: show the closest products instead, clearly labelled.
     results = scored.filter((s) => s.matched > 0 && s.score >= 5);
     partial = results.length > 0;
   }
-  results.sort((a, b) => b.matched - a.matched || b.score - a.score);
+  results.sort((a, b) => b.code - a.code || b.matched - a.matched || b.score - a.score);
+  // When there is a clear winner, drop the weak tail (e.g. other Sony items for "sony a7 iv").
+  const top = results[0];
+  if (top && (top.code >= 18 || top.score >= 20)) results = results.filter((s) => s.code > 0 || s.score >= top.score * 0.6);
   return { results: results.map((s) => s.p), tokens, partial };
 }
 
