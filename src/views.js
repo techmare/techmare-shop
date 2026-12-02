@@ -98,12 +98,16 @@ ${url ? `<meta property="og:url" content="${esc(url)}">\n<link rel="canonical" h
 ${image ? `<meta property="og:image" content="${esc(image)}">\n<meta name="twitter:card" content="summary_large_image">` : `<meta name="twitter:card" content="summary">`}
 ${preload}
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, "\\u003c")}</script>` : ""}
-<meta name="theme-color" content="#f6f4f0">
+<meta name="theme-color" content="#f6f4f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141312" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<link rel="preload" href="/fonts/space-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <style>${CSS}</style>
+${env.CF_BEACON_TOKEN && lang !== "en" ? `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${esc(JSON.stringify({ token: env.CF_BEACON_TOKEN }))}'></script>` : ""}
 </head>
 <body>
 ${lang === "en" ? "" : `<div class="announce">Livraison partout au Maroc<span aria-hidden="true">·</span>Paiement à la livraison<span class="hide-sm" aria-hidden="true">·</span><span class="hide-sm">Testez avant de payer</span></div>`}
@@ -286,7 +290,7 @@ function descHtml(text) {
   return `<div class="desc">${html}</div>`;
 }
 
-export function productPage(env, p, origin, { reviews = [], summary = { count: 0 }, similar = [], added = false } = {}) {
+export function productPage(env, p, origin, { reviews = [], summary = { count: 0 }, similar = [], added = false, kit = [], alerted = false, alertError = "" } = {}) {
   const gallery = p.images.length
     ? p.images
         .map(
@@ -312,7 +316,20 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
       <button type="submit" name="go" value="checkout" class="btn primary-btn">Commander</button>
       <button type="submit" name="go" value="stay" class="btn ghost">Ajouter au panier</button>
     </form>`
-      : `<div class="sold-box"><b>Cet article est vendu.</b> Écrivez-nous : on peut vous trouver le même ou un équivalent.</div>`;
+      : alerted
+        ? `<div class="sold-box ok" id="alerte" role="status"><b>✓ C'est noté !</b> On vous prévient sur WhatsApp dès qu'il revient, ou dès qu'on trouve un modèle équivalent.</div>`
+        : `<form class="sold-box alert-form" id="alerte" method="post" action="/alerte">
+      <b>Cet article est vendu.</b>
+      <span>Laissez votre numéro : on vous prévient sur WhatsApp dès qu'il revient, ou dès qu'on trouve un équivalent.</span>
+      ${alertError ? `<p class="error">${esc(alertError)}</p>` : ""}
+      <input type="hidden" name="product_id" value="${p.id}">
+      <div class="alert-row">
+        <input name="phone" type="tel" inputmode="tel" required maxlength="20" placeholder="06 12 34 56 78" autocomplete="tel" aria-label="Votre numéro WhatsApp">
+        <button type="submit" class="btn btn-primary">Prévenez-moi</button>
+      </div>
+      <input name="name" maxlength="60" placeholder="Prénom (facultatif)" autocomplete="given-name" aria-label="Prénom">
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    </form>`;
 
   const jsonld = {
     "@context": "https://schema.org",
@@ -358,7 +375,7 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
 ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/panier">Voir le panier</a></div>` : ""}
 <article class="product">
   <div class="media">
-    <div class="gallery" tabindex="0" aria-label="Photos du produit">${gallery}</div>
+    <div class="vf-frame"><div class="gallery" tabindex="0" aria-label="Photos du produit — touchez pour agrandir">${gallery}</div></div>
     ${p.credits && p.credits.length ? `<p class="credits">${p.credits.map((c) => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.credit)}</a>`).join("<br>")}</p>` : ""}
     ${p.images.length > 1 ? `<nav class="thumbs" aria-label="Choisir une photo">${p.images.map((id, i) => `<a href="#photo-${i + 1}" aria-label="Photo ${i + 1}"><img src="/img/${id}/t" width="480" height="480" alt="" loading="lazy" decoding="async"></a>`).join("")}</nav>` : ""}
   </div>
@@ -373,9 +390,18 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
     ${trustBlock(env, p)}
     <dl class="specs">${specs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
     ${p.description ? descHtml(p.description) : ""}
+    ${kit.length ? `<section class="kit" id="kit" aria-labelledby="kit-title">
+      <h2 id="kit-title">Complétez votre kit</h2>
+      <ul>${kit.map((k) => `<li>
+        <a href="/p/${esc(k.slug)}" class="kit-img" tabindex="-1" aria-hidden="true">${k.cover ? `<img src="/img/${k.cover}/t" width="480" height="480" alt="" loading="lazy" decoding="async">` : PLACEHOLDER}</a>
+        <a href="/p/${esc(k.slug)}" class="kit-name">${esc([k.brand, k.name].filter(Boolean).join(" "))}<span>${fmt(k.price)} DH</span></a>
+        <form method="post" action="/panier"><input type="hidden" name="id" value="${k.id}"><input type="hidden" name="action" value="add"><input type="hidden" name="back" value="${esc(p.slug)}"><button type="submit" name="go" value="stay" aria-label="Ajouter ${esc(k.name)} au panier">+ Ajouter</button></form>
+      </li>`).join("")}</ul>
+    </section>` : ""}
   </div>
 </article>
 ${reviewsSection(reviews, summary, { title: "Avis sur ce produit" })}
+<script src="/product.js?v=1" defer></script>
 ${similar.length ? `<section class="similar"><h2>Vous aimerez aussi</h2><div class="grid">${productCards(similar).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`,
   });
 }
@@ -556,15 +582,15 @@ export function setupPage(env, error = "") {
 }
 
 export function adminPage(env, user, csrf) {
-  const config = { user, csrf };
+  const config = { user, csrf, shop: env.SHOP_NAME || "Techmare Camera", delay: env.DELIVERY_DELAY || "24 à 72 h" };
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=7">
-<link rel="stylesheet" href="/admin.css?v=8">
+<link rel="stylesheet" href="/style.css?v=9">
+<link rel="stylesheet" href="/admin.css?v=9">
 </head><body class="admin">
 <header class="top">
   <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>
@@ -573,6 +599,6 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=10" type="module"></script>
+<script src="/admin.js?v=11" type="module"></script>
 </body></html>`;
 }

@@ -119,6 +119,15 @@ const SCHEMA = [
     last_used TEXT,
     created_at TEXT DEFAULT (datetime('now'))
   )`,
+  `CREATE TABLE IF NOT EXISTS stock_alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL,
+    name TEXT,
+    phone TEXT NOT NULL,
+    created_at TEXT DEFAULT (datetime('now')),
+    notified_at TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_alerts_product ON stock_alerts(product_id)`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`,
   `CREATE TABLE IF NOT EXISTS sell_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -186,7 +195,8 @@ export function slugify(s) {
   );
 }
 
-const PRODUCT_COLS = `p.*, (SELECT id FROM images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS cover`;
+const PRODUCT_COLS = `p.*, (SELECT id FROM images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS cover,
+  (SELECT COUNT(*) FROM stock_alerts a WHERE a.product_id = p.id AND a.notified_at IS NULL) AS waiting`;
 
 export const SORTS = { recent: "Nouveautés", "prix-asc": "Prix croissant", "prix-desc": "Prix décroissant" };
 export const PRICE_RANGES = {
@@ -639,4 +649,99 @@ export async function addCreditedImage(db, productId, img) {
       .bind(productId, keep.length, img.mime, img.data, img.thumb, img.credit, img.credit_url)
   );
   await db.batch(stmts);
+}
+
+// ---------- "Prévenez-moi" back-in-stock alerts ----------
+export async function addStockAlert(db, productId, name, phone) {
+  const digits = (x) => String(x).replace(/\D/g, "").replace(/^212/, "0");
+  const dup = await db.prepare(`SELECT id, phone FROM stock_alerts WHERE product_id = ? AND notified_at IS NULL`).bind(productId).all();
+  if (dup.results.some((r) => digits(r.phone) === digits(phone))) return false;
+  await db.prepare(`INSERT INTO stock_alerts (product_id, name, phone) VALUES (?, ?, ?)`).bind(productId, name, phone).run();
+  return true;
+}
+
+export async function listStockAlerts(db, productId) {
+  const { results } = await db
+    .prepare(`SELECT a.*, p.name AS product_name, p.slug FROM stock_alerts a JOIN products p ON p.id = a.product_id
+              ${productId ? "WHERE a.product_id = ?" : "WHERE a.notified_at IS NULL"} ORDER BY a.notified_at IS NOT NULL, a.id DESC LIMIT 200`)
+    .bind(...(productId ? [productId] : []))
+    .all();
+  return results;
+}
+
+export async function markAlertNotified(db, id) {
+  await db.prepare(`UPDATE stock_alerts SET notified_at = datetime('now') WHERE id = ?`).bind(id).run();
+}
+
+// ---------- "Complétez votre kit": add-ons that fit this product ----------
+const MOUNTS = { sony: ["sony e", "sony fe", "monture e"], canon: ["canon rf", "canon ef", "monture rf", "monture ef"], nikon: ["nikon z", "monture z"], fujifilm: ["fujifilm x", "fuji x", "monture x"] };
+const ADDON = /batterie|chargeur|carte|sd\b|sac|trepied|tr\u00e9pied|micro|stabilisateur|gimbal|led|lumi|filtre|flash|grip|courroie|sangle/i;
+const low = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const code = (x) => low(x).replace(/\b(i{1,3}|iv|vi?)\b/g, (r) => ({ i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6" })[r]).replace(/[^a-z0-9]/g, "");
+
+function textCodes(t) {
+  // single words and pairs of words, squashed: "A7 IV" -> "a74", "Z6 II" -> "z62"
+  const w = low(t).split(/[^a-z0-9]+/).filter(Boolean);
+  const out = new Set();
+  w.forEach((x, i) => { out.add(code(x)); if (w[i + 1]) out.add(code(x + " " + w[i + 1])); });
+  return out;
+}
+
+// Lens mount of a camera body or lens: "rf", "ef", "z", "f", "e", "x" (null if unknown / not applicable).
+export function mountOf(x) {
+  const b = low(x.brand), n = low(x.name), d = low(x.description);
+  if (x.category === "boitier") {
+    if (b === "canon") return /\beos r\d|\beos r\b|\br\d{1,2}\b|\br10\b|\brp\b/.test(n) ? "rf" : "ef";
+    if (b === "nikon") return /\bz ?\d|\bzf|\bzfc|\bz30/.test(n) ? "z" : "f";
+    if (b === "sony") return "e";
+    if (b === "fujifilm") return "x";
+    return null;
+  }
+  if (x.category === "objectif") {
+    if (/\brf\b/.test(n)) return "rf";
+    if (/\bef(-s|-m)?\b/.test(n)) return "ef";
+    if (b === "sony" || /\bfe\b/.test(n)) return "e";
+    if (b === "nikon") return /\bz\b|nikkor z/.test(n) ? "z" : "f";
+    if (b === "fujifilm" || /\bxf\b/.test(n)) return "x";
+    if (/monture (sony )?e\b|sony e\b/.test(d)) return "e";
+    if (/monture (canon )?rf|canon rf/.test(d)) return "rf";
+    if (/monture (canon )?ef|canon ef/.test(d)) return "ef";
+    if (/monture (nikon )?z|nikon z/.test(d)) return "z";
+    if (/monture (fujifilm |fuji )?x\b|fujifilm x|fuji x/.test(d)) return "x";
+  }
+  return null;
+}
+
+export async function kitSuggestions(db, p, limit = 4) {
+  if (!["boitier", "objectif"].includes(p.category)) return [];
+  const { results } = await db.prepare(`SELECT ${PRODUCT_COLS} FROM products p WHERE p.active = 1 AND p.stock > 0 AND p.id != ?`).bind(p.id).all();
+  const brand = low(p.brand);
+  const cameraBrands = new Set(Object.keys(MOUNTS));
+  const model = code(p.name.replace(/\(.*?\)|\+.*$/g, "")); // "A7 IV (boîtier nu)" -> "a74", "EOS 2000D + 18-55mm" -> "eos2000d"
+  const modelShort = code(p.name.replace(/\(.*?\)|\+.*$/g, "").replace(/^eos\s+/i, ""));
+  const scored = [];
+  for (const c of results) {
+    const cb = low(c.brand);
+    const text = `${c.name} ${c.description || ""}`;
+    const t = low(text);
+    const mountsHere = Object.entries(MOUNTS).filter(([, m]) => m.some((k) => t.includes(k))).map(([b]) => b);
+    // Lenses and bodies must share the same mount (an RF lens does not fit an EF DSLR like the 2000D).
+    const pm = mountOf(p), cm = mountOf(c);
+    const lensBody = (p.category === "boitier" && c.category === "objectif") || (p.category === "objectif" && c.category === "boitier");
+    if (lensBody && (!pm || !cm || pm !== cm)) continue;
+    // Otherwise never suggest accessories made for another camera system.
+    if (!lensBody && cameraBrands.has(cb) && cb !== brand && c.category !== "video") continue;
+    if (!lensBody && mountsHere.length && !mountsHere.includes(brand)) continue;
+    let score = 0;
+    const codes = textCodes(text);
+    if (model.length >= 2 && (codes.has(model) || codes.has(modelShort))) score += 12; // battery "compatible A7 IV"
+    if (lensBody && p.category === "boitier") score += 8; // compatible lens
+    if (lensBody && p.category === "objectif") score += 7; // body this lens fits
+    if (ADDON.test(c.name) && !cameraBrands.has(cb)) score += 5; // universal: card, bag, tripod, mic, light, gimbal
+    if (ADDON.test(c.name) && cb === brand) score += 3;
+    if (c.category === "boitier" && p.category === "boitier") score = 0;
+    if (score > 0) scored.push({ c, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.c.price - b.c.price);
+  return scored.slice(0, limit).map((s) => s.c);
 }

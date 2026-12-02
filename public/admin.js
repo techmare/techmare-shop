@@ -1,6 +1,6 @@
 // Backoffice UI. Plain JS, no build step, no inline scripts (strict CSP).
 const CFG = JSON.parse(document.getElementById("tm-config").textContent);
-const { user, csrf } = CFG;
+const { user, csrf, shop, delay } = CFG;
 // Order statuses are stored in French (the store's language); the backoffice shows them in English.
 const STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "annulée"];
 const STATUS_EN = { nouvelle: "New", "confirmée": "Confirmed", "expédiée": "Shipped", "livrée": "Delivered", "annulée": "Cancelled" };
@@ -116,11 +116,31 @@ function orderCard(o) {
     ${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ""}
     <div class="item-actions">
       <a class="mini" href="tel:${esc(o.phone.replace(/[^\d+]/g, ""))}">📞 ${esc(o.phone)}</a>
-      <a class="mini wa" href="https://wa.me/${intl(o.phone)}" target="_blank" rel="noopener">WhatsApp</a>
+      ${waTemplate(o)}
       <select data-order="${o.id}">${STATUSES.map((s) => `<option value="${s}"${s === o.status ? " selected" : ""}>${STATUS_EN[s]}</option>`).join("")}</select>
     </div>
     ${o.review_token ? reviewAsk(o) : ""}
   </div>`;
+}
+
+// One-tap WhatsApp messages to the customer, in French, adapted to the order status.
+function waTemplate(o) {
+  const first = o.customer_name.split(" ")[0];
+  const items = (o.items || []).map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ""}`).join(", ") || o.product_name;
+  const total = fmt(o.total ?? o.price);
+  const fee = o.delivery_fee == null ? " (+ frais de livraison selon votre ville)" : o.delivery_fee ? ` (livraison ${fmt(o.delivery_fee)} DH incluse)` : " (livraison offerte)";
+  const T = {
+    nouvelle: ["WhatsApp: confirm order",
+      `Bonjour ${first}, ici ${shop} 👋\nNous avons bien reçu votre commande ${o.ref} : ${items}.\nTotal à payer à la livraison : ${total} DH${fee}.\nLivraison à ${o.city} sous ${delay}.\n\nPouvez-vous confirmer votre commande et votre adresse ? Merci !`],
+    "confirmée": ["WhatsApp: confirmed",
+      `Bonjour ${first}, votre commande ${o.ref} est confirmée ✅\nElle est en préparation, on vous prévient dès l'envoi. Merci pour votre confiance !`],
+    "expédiée": ["WhatsApp: shipped",
+      `Bonjour ${first}, votre commande ${o.ref} est en route 🚚\nLe livreur vous appellera avant de passer. Vous pourrez ouvrir le colis et tester le matériel avant de payer ${total} DH.\nSuivi : ${location.origin}/suivi`],
+    "annulée": ["WhatsApp",
+      `Bonjour ${first}, au sujet de votre commande ${o.ref} :`],
+  };
+  const [label, text] = T[o.status] || ["WhatsApp", `Bonjour ${first}, `];
+  return `<a class="mini wa" href="https://wa.me/${intl(o.phone)}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${label}</a>`;
 }
 
 // After delivery: one tap to ask the customer for a review on WhatsApp (message in French for them).
@@ -159,7 +179,7 @@ async function showProducts() {
         <div class="pthumb">${p.cover ? `<img src="/img/${p.cover}/t" alt="" loading="lazy">` : ""}</div>
         <div>
           <div class="item-title">${esc(p.name)}</div>
-          <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · stock ${p.stock}${p.active ? "" : " · hidden"}${p.demo ? ` · <span class="tag">demo</span>` : ""}</div>
+          <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · stock ${p.stock}${p.active ? "" : " · hidden"}${p.demo ? ` · <span class="tag">demo</span>` : ""}${p.waiting ? ` · <span class="tag warn">🔔 ${p.waiting} waiting</span>` : ""}</div>
         </div>
       </button>`
       )
@@ -246,6 +266,7 @@ function editProduct(p) {
   };
 
   app.querySelector("#back").onclick = () => go("products");
+  if (!isNew) showWaiting(p);
   const one = app.querySelector("#one-photo");
   if (one) one.onclick = () => showPhotoFinder([p]);
   const del = app.querySelector("#del");
@@ -326,6 +347,28 @@ async function showReviews() {
   app.querySelectorAll("[data-rv]").forEach((b) => (b.onclick = async () => {
     try { await api(`/reviews/${b.dataset.rv}`, { method: "PATCH", body: { status: b.dataset.s } }); toast(b.dataset.s === "approved" ? "Published ✓" : "Hidden"); showReviews(); }
     catch (e) { toast(e.message, true); }
+  }));
+}
+
+// ---------- Customers waiting for a sold item ("Prévenez-moi") ----------
+async function showWaiting(p) {
+  const list = await api(`/alerts?product=${p.id}`);
+  if (!list.length) return;
+  const open = list.filter((a) => !a.notified_at);
+  const box = document.createElement("div");
+  box.className = "order waiting";
+  const msg = (a) => `Bonjour${a.name ? " " + a.name : ""}, bonne nouvelle ! ${p.brand ? p.brand + " " : ""}${p.name} est disponible chez ${shop} : ${location.origin}/p/${p.slug}\nPaiement à la livraison, vous testez avant de payer.`;
+  box.innerHTML = `<h2>Waiting customers <span class="tag warn">${open.length}</span></h2>
+    <p class="fine left">They asked to be told when this item (or a similar one) is available. ${p.stock > 0 ? "It's in stock: send them the message." : "Set the stock above 0, then message them."}</p>
+    <div class="list">${list.map((a) => `<div class="item"${a.notified_at ? ' data-status="annulée"' : ""}>
+      <div class="item-head"><b>${esc(a.name || "—")} · ${esc(a.phone)}</b><span class="muted">${when(a.created_at)}</span></div>
+      <div class="item-actions">${a.notified_at ? `<span class="muted">Told ${when(a.notified_at)}</span>` : `
+        <a class="mini wa" data-tell="${a.id}" href="https://wa.me/${intl(a.phone)}?text=${encodeURIComponent(msg(a))}" target="_blank" rel="noopener">WhatsApp: it's back</a>
+        <button class="mini" data-done="${a.id}">Mark as told</button>`}</div></div>`).join("")}</div>`;
+  app.append(box);
+  box.querySelectorAll("[data-done], [data-tell]").forEach((b) => b.addEventListener("click", async () => {
+    await api(`/alerts/${b.dataset.done || b.dataset.tell}/notified`, { method: "POST" });
+    if (b.dataset.done) { toast("Marked as told"); editProduct(await api(`/products/${p.id}`)); }
   }));
 }
 

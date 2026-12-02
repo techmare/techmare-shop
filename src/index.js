@@ -72,7 +72,7 @@ export default {
     if (!(await indexingOn(env))) out.headers.set("X-Robots-Tag", "noindex, nofollow");
     out.headers.set(
       "Content-Security-Policy",
-      `default-src 'self'; img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org; style-src 'self' ${await getCssHash()}; script-src 'self'; connect-src 'self'; ` +
+      `default-src 'self'; img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org; style-src 'self' ${await getCssHash()}; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; ` +
         `form-action 'self'${extraFormAction ? " " + extraFormAction : ""}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`
     );
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
@@ -121,12 +121,19 @@ async function route(request, env, ctx) {
     if ((m = path.match(/^\/p\/([a-z0-9-]+)$/)) && method === "GET") {
       const p = await db.getProduct(env.DB, { slug: m[1] });
       if (!p || !p.active) return views.messagePage(env, "Produit introuvable", "Ce produit n'existe pas ou n'est plus en ligne.", 404);
-      const [reviews, summary, similar] = await Promise.all([
+      const [reviews, summary, similar, kit] = await Promise.all([
         db.approvedReviews(env.DB, { productId: p.id, limit: 10 }),
         db.reviewSummary(env.DB, p.id),
         db.similarProducts(env.DB, p),
+        p.stock > 0 ? db.kitSuggestions(env.DB, p) : [],
       ]);
-      return html(views.productPage(env, p, url.origin, { reviews, summary, similar, added: url.searchParams.has("ajoute") }));
+      const kitIds = new Set(kit.map((k) => k.id));
+      return html(views.productPage(env, p, url.origin, {
+        reviews, summary, kit,
+        similar: similar.filter((x) => !kitIds.has(x.id)),
+        added: url.searchParams.has("ajoute"),
+        alerted: url.searchParams.has("alerte"),
+      }));
     }
 
     if ((m = path.match(/^\/img\/(\d+)(\/t)?$/)) && method === "GET") {
@@ -153,6 +160,27 @@ async function route(request, env, ctx) {
         }),
         { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } }
       );
+    }
+
+    // "Prévenez-moi" when a sold item (or a similar one) is back.
+    if (path === "/alerte" && method === "POST") {
+      if (!auth.sameOrigin(request)) return new Response("Forbidden", { status: 403 });
+      const f = await request.formData();
+      if (String(f.get("website") || "")) return redirect("/");
+      const p = await db.getProduct(env.DB, { id: +f.get("product_id") });
+      if (!p || !p.active) return redirect("/");
+      const phone = String(f.get("phone") || "").trim().slice(0, 20);
+      const name = String(f.get("name") || "").trim().slice(0, 60);
+      const digits = phone.replace(/\D/g, "");
+      if (!(/^0[5-7]\d{8}$/.test(digits) || /^212[5-7]\d{8}$/.test(digits)))
+        return html(views.productPage(env, p, url.origin, { alertError: "Numéro invalide (ex : 06 12 34 56 78)." }), 400, NO_STORE);
+      if (await auth.rateLimited(env.DB, `alert:${auth.clientIp(request)}`, 10, 3600))
+        return html(views.productPage(env, p, url.origin, { alertError: "Trop de demandes, réessayez plus tard." }), 429, NO_STORE);
+      if (await db.addStockAlert(env.DB, p.id, name, phone)) {
+        const { sendTelegram } = await import("./notify.js");
+        ctx.waitUntil(sendTelegram(env, `🔔 Restock request: ${p.brand} ${p.name}\n👤 ${name || "—"} · ${phone}\nBackoffice: ${url.origin}/admin#products`));
+      }
+      return redirect(`/p/${p.slug}?alerte=1#alerte`);
     }
 
     if (path === "/suivi") {
@@ -207,6 +235,8 @@ async function route(request, env, ctx) {
       const lines = cart.applyAction(cart.readCart(request), f.get("action"), f.get("id"), f.get("qty"));
       const cookie = { "set-cookie": cart.cartCookie(lines) };
       if (f.get("go") === "stay") {
+        const back = String(f.get("back") || "");
+        if (/^[a-z0-9-]{1,80}$/.test(back)) return redirect(`/p/${back}?ajoute=1#kit`, cookie);
         const p = await db.getProduct(env.DB, { id: +f.get("id") });
         if (p) return redirect(`/p/${p.slug}?ajoute=1`, cookie);
       }
@@ -455,7 +485,15 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     const id = +m[1];
     if (method === "GET") return json(await db.getProduct(DB, { id }));
     if (method === "PUT") {
+      const before = await db.getProduct(DB, { id });
       const p = await db.updateProduct(DB, id, body);
+      if (before && before.stock <= 0 && p.stock > 0) {
+        const waiting = (await db.listStockAlerts(DB, id)).filter((a) => !a.notified_at).length;
+        if (waiting) {
+          const { sendTelegram } = await import("./notify.js");
+          await sendTelegram(env, `📦 ${p.brand} ${p.name} is back in stock — ${waiting} customer${waiting > 1 ? "s" : ""} asked to be told.\nOpen the product in the backoffice to message them: ${url.origin}/admin#products`);
+        }
+      }
       await log("product.updated", `${id} ${p.name} · ${p.price} DH · stock ${p.stock}`);
       return json(p);
     }
@@ -505,6 +543,13 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   if ((m = path.match(/^\/sell\/(\d+)$/)) && method === "PATCH") {
     await db.setSellStatus(DB, +m[1], body.status);
     await log("buyin.status", `#${m[1]} → ${body.status}`);
+    return json({ ok: true });
+  }
+
+  // --- back-in-stock alerts ---
+  if (path === "/alerts" && method === "GET") return json(await db.listStockAlerts(DB, +url.searchParams.get("product") || 0));
+  if ((m = path.match(/^\/alerts\/(\d+)\/notified$/)) && method === "POST") {
+    await db.markAlertNotified(DB, +m[1]);
     return json({ ok: true });
   }
 

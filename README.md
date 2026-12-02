@@ -21,6 +21,18 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
   - Team accounts: owner and staff roles
   - Security settings and an activity log
 
+## Selling features
+
+- **One-tap WhatsApp messages:** each order in the backoffice has a pre-written French message for its status (confirm, confirmed, shipped with tracking link, cancelled).
+- **Complétez votre kit:** product pages suggest matching items (same lens mount, the right battery, universal accessories) with a "+ Ajouter" button.
+- **Prévenez-moi:** sold items let customers leave their number. The backoffice shows "🔔 n waiting" and you get a Telegram ping when you put the item back in stock. One tap sends "it's back" on WhatsApp.
+- **Photo zoom:** tap a product photo for a full-screen viewer (tap to zoom, drag, swipe).
+- **Dark mode:** follows the phone's setting automatically.
+
+## Visitor stats (Cloudflare Web Analytics, free, no cookies)
+
+Cloudflare dashboard → **Analytics & Logs → Web Analytics → Add a site**, choose "manual" (JS snippet) and copy the `token` value from the snippet. Then in the Worker → **Settings → Variables and Secrets**, add `CF_BEACON_TOKEN` with that value. Nothing loads until it's set.
+
 ## Real photos from Wikimedia Commons
 
 Go to **Backoffice → Products → Find real photos** (or **Find free photos** inside a product). You'll see free-licensed photos for each product. The author and licence are read live from the Wikimedia API, and anything not under CC0, CC BY, CC BY-SA or public domain is filtered out. Tap a photo to import it. The required credit ("Photo : author, licence, via Wikimedia Commons", linked to the file page) is then shown under the photos on the product page.
