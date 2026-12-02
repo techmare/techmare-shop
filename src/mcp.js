@@ -9,6 +9,7 @@
 import * as db from "./db.js";
 import * as auth from "./auth.js";
 import { layout, esc } from "./views.js";
+import { loadDemo, removeDemo } from "./demo.js";
 
 const ACCESS_TTL = 3600 * 1000; // 1 hour
 const REFRESH_TTL = 30 * 86400 * 1000; // 30 days
@@ -302,6 +303,7 @@ const productOut = (p, origin) => ({
   description: p.description,
   photos: p.images ? p.images.length : p.cover ? 1 : 0,
   url: `${origin}/p/${p.slug}`,
+  demo: !!p.demo,
   created_at: p.created_at,
 });
 const orderOut = (o, origin) => ({
@@ -466,6 +468,24 @@ const TOOLS = [
       await db.deleteProduct(env.DB, p.id);
       return { deleted: p.id, name: p.name };
     },
+  },
+  {
+    name: "load_demo_products",
+    title: "Load demo products",
+    description: "Fill the store with ~19 example products (cameras, lenses, video gear, accessories) with illustrations, flagged as demo. Owner only. Does nothing if they're already loaded.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    ownerOnly: true,
+    run: async (_, { env, origin }) => loadDemo(env, origin),
+  },
+  {
+    name: "remove_demo_products",
+    title: "Remove demo products",
+    description: "Delete every demo product and its pictures. Real products are never touched. Owner only.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    ownerOnly: true,
+    run: async (_, { env }) => removeDemo(env),
   },
   {
     name: "list_reviews",

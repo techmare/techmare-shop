@@ -69,3 +69,4 @@
 .seg button { font: inherit; font-size: 14px; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
 .seg button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .stars-txt { color: #b7791f; letter-spacing: 1px; }
+.demo-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 12px; background: var(--card); border: 1px dashed var(--line); border-radius: 14px; }

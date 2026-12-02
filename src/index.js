@@ -4,6 +4,7 @@ import * as auth from "./auth.js";
 import { notifyNewOrder } from "./notify.js";
 import { infoPage, INFO_PAGES } from "./pages.js";
 import * as cart from "./cart.js";
+import { loadDemo, removeDemo } from "./demo.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 
 // Hash of the inlined CSS, so the CSP allows exactly that <style> block and nothing else.
@@ -386,6 +387,20 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     await db.setOrderStatus(DB, +m[1], body.status);
     await log("order.status", `#${m[1]} → ${STATUS_EN[body.status] || body.status}`);
     return json({ ok: true });
+  }
+
+  // --- demo catalogue (owner) ---
+  if (path === "/demo" && method === "POST") {
+    ownerOnly();
+    const r = await loadDemo(env, url.origin);
+    await log("demo.loaded", String(r.added));
+    return json(r);
+  }
+  if (path === "/demo" && method === "DELETE") {
+    ownerOnly();
+    const r = await removeDemo(env);
+    await log("demo.removed", String(r.removed));
+    return json(r);
   }
 
   // --- reviews ---

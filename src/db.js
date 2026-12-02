@@ -143,6 +143,7 @@ export async function ensureSchema(db) {
   await addColumn(db, "images", "thumb", "TEXT");
   await addColumn(db, "orders", "review_token", "TEXT");
   await addColumn(db, "orders", "total", "INTEGER");
+  await addColumn(db, "products", "demo", "INTEGER DEFAULT 0");
   ready = true;
 }
 

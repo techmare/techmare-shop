@@ -146,6 +146,9 @@ async function showProducts() {
   const products = await api("/products");
   app.innerHTML = `
     <div class="bar"><h2>Products</h2><button class="primary" id="add">+ Add</button></div>
+    ${isOwner ? `<div class="demo-bar">${products.some((p) => p.demo)
+      ? `<span class="muted">Demo products are online (tagged “demo”). Remove them before sharing the store.</span><button class="mini danger" id="demo-rm">Remove demo products</button>`
+      : `<span class="muted">Want the store to look full while you photograph real stock?</span><button class="mini" id="demo-add">Add demo products</button>`}</div>` : ""}
     ${products.length ? "" : `<p class="empty">No products yet. Add your first one!</p>`}
     <div class="list">${products
       .map(
@@ -153,12 +156,23 @@ async function showProducts() {
         <div class="pthumb">${p.cover ? `<img src="/img/${p.cover}/t" alt="" loading="lazy">` : ""}</div>
         <div>
           <div class="item-title">${esc(p.name)}</div>
-          <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · stock ${p.stock}${p.active ? "" : " · hidden"}</div>
+          <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · stock ${p.stock}${p.active ? "" : " · hidden"}${p.demo ? ` · <span class="tag">demo</span>` : ""}</div>
         </div>
       </button>`
       )
       .join("")}</div>`;
   app.querySelector("#add").onclick = () => editProduct(null);
+  const demoAdd = app.querySelector("#demo-add"), demoRm = app.querySelector("#demo-rm");
+  if (demoAdd) demoAdd.onclick = async () => {
+    demoAdd.disabled = true; demoAdd.textContent = "Adding…";
+    try { const r = await api("/demo", { method: "POST" }); toast(`${r.added} demo products added ✓`); go("products"); }
+    catch (e) { toast(e.message, true); demoAdd.disabled = false; demoAdd.textContent = "Add demo products"; }
+  };
+  if (demoRm) demoRm.onclick = async () => {
+    if (!confirm("Remove all demo products? Real products are not touched.")) return;
+    try { const r = await api("/demo", { method: "DELETE" }); toast(`${r.removed} demo products removed`); go("products"); }
+    catch (e) { toast(e.message, true); }
+  };
   app.querySelectorAll(".prod").forEach((b) => (b.onclick = async () => editProduct(await api(`/products/${b.dataset.id}`))));
 }
 
@@ -446,7 +460,7 @@ const ACTIONS = {
   "2fa.enabled": "2FA turned on", "2fa.disabled": "2FA turned off", "session.revoked": "Device signed out",
   "product.created": "Product added", "product.updated": "Product edited", "product.deleted": "Product deleted",
   "order.status": "Order status changed", "user.created": "Team member added", "user.deleted": "Team member removed", "user.reset": "Password reset",
-  "review.status": "Review moderated", "app.connected": "App connected", "app.revoked": "App disconnected",
+  "review.status": "Review moderated", "demo.loaded": "Demo products added", "demo.removed": "Demo products removed", "app.connected": "App connected", "app.revoked": "App disconnected",
 };
 async function showAudit() {
   const rows = await api("/audit");

@@ -9,7 +9,7 @@ function page(env, origin, path, { title, description, body }) {
     title,
     description,
     url: `${origin}${path}`,
-    body: `<article class="info">${body}
+    body: `<article class="info-page">${body}
   <aside class="info-cta">
     <b>Une question ?</b>
     <span>On répond vite sur WhatsApp.</span>

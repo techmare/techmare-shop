@@ -170,12 +170,12 @@ img { display: block; max-width: 100%; }
 .trust span { color: var(--muted); font-size: 14px; line-height: 1.45; }
 .trust a { color: var(--ink); }
 
-.info { max-width: 720px; margin: 0 auto; padding: 24px 0 8px; line-height: 1.6; }
-.info .kicker { margin: 0 0 6px; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--red-ink); }
-.info h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 14px; }
-.info h2 { font-size: 20px; margin: 32px 0 10px; }
-.info .intro { font-size: 18px; color: var(--muted); }
-.info .note { color: var(--muted); font-size: 14px; }
+.info-page { max-width: 720px; margin: 0 auto; padding: 24px 0 8px; line-height: 1.6; }
+.info-page .kicker { margin: 0 0 6px; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--red-ink); }
+.info-page h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 14px; }
+.info-page h2 { font-size: 20px; margin: 32px 0 10px; }
+.info-page .intro { font-size: 18px; color: var(--muted); }
+.info-page .note { color: var(--muted); font-size: 14px; }
 .points { padding-left: 20px; display: grid; gap: 8px; }
 .steps-list { padding-left: 22px; display: grid; gap: 8px; }
 .social-btns { display: flex; gap: 10px; flex-wrap: wrap; }
