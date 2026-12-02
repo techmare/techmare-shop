@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "techmare-shop",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  // The database is created automatically on the first deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "techmare-shop-db" }],
+  "vars": {
+    "SHOP_NAME": "Techmare Camera",
+    "WHATSAPP": "212780899022"
+  },
+  "observability": { "enabled": true }
+}
