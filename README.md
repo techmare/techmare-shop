@@ -5,6 +5,7 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Storefront** (French): product grid, filters, search, product pages with photo gallery and shutter count
 - **Shopping cart**: works without JavaScript, so it runs on any phone. Each item's stock is reserved in a single transaction, so an item can never be sold twice.
 - **Cash-on-delivery checkout**: checks Moroccan phone numbers, has a spam trap, and limits orders per connection.
+- **Search engine**: works without accents, matches every word, understands synonyms ("appareil photo occasion"), handles model codes ("a7iv") and tolerates typos ("canonn"). Live suggestions with photos appear while you type, with full keyboard support, and there's a search button in the header on every page. When nothing matches, the closest products are shown along with a "ask us on WhatsApp" link.
 - **Filters**: by category, new/used, brand and price, plus sorting. Product pages show "Vous aimerez aussi" suggestions.
 - **Verified reviews**: after delivery, the backoffice gives you a private review link to send to the customer on WhatsApp. Only those customers can leave a review. You moderate reviews before they go live, and the star ratings appear in Google results through structured data.
 - **Info pages**: À propos, Livraison & retours, Garantie, Avis clients, and a FAQ with FAQPage structured data.

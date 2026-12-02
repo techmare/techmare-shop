@@ -2,6 +2,7 @@
 import { layout, esc } from "./views.js";
 import { CATEGORIES } from "./db.js";
 import { fmt } from "./notify.js";
+import { POPULAR } from "./search.js";
 
 const waLink = (env, text) => `https://wa.me/${esc(env.WHATSAPP)}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 
@@ -167,5 +168,22 @@ export function sellPage(env, { error = "", form = {}, done = null } = {}) {
     <p class="fine">Gratuit et sans engagement. On vous recontacte sur WhatsApp ou par téléphone.</p>
   </form>
 </div>`,
+  });
+}
+
+// ---------------- Search page (from the header search button) ----------------
+export function searchPage(env) {
+  return layout(env, {
+    title: "Rechercher",
+    noindex: true,
+    body: `<section class="search-page">
+  <h1 class="sr-only">Rechercher</h1>
+  <form class="search big" action="/" method="get" role="search">
+    <input type="search" name="q" placeholder="Que cherchez-vous ? Sony, objectif 50mm, drone…" aria-label="Rechercher un produit" enterkeyhint="search" autofocus data-suggest>
+  </form>
+  <p class="muted">Recherches populaires</p>
+  <div class="popular">${POPULAR.map((t) => `<a class="chip" href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>
+</section>
+<script src="/search.js?v=1" defer></script>`,
   });
 }

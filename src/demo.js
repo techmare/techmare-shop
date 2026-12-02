@@ -58,11 +58,14 @@ async function asset(env, origin, path) {
   return toBase64(await res.arrayBuffer());
 }
 
-export async function loadDemo(env, origin) {
-  const existing = await env.DB.prepare(`SELECT COUNT(*) AS n FROM products WHERE demo = 1`).first();
-  if (existing.n) return { added: 0, message: "Demo products are already loaded." };
+// Loads demo products a few at a time (Cloudflare's free plan limits work per request).
+// Call again until `remaining` is 0. Products already loaded are skipped, so it can resume after any failure.
+export async function loadDemo(env, origin, batch = 2) {
+  const { results } = await env.DB.prepare(`SELECT name FROM products WHERE demo = 1`).all();
+  const have = new Set(results.map((r) => r.name));
+  const pending = DEMO_PRODUCTS.filter((d) => !have.has(d.name));
   let added = 0;
-  for (const d of DEMO_PRODUCTS) {
+  for (const d of pending.slice(0, batch)) {
     const images = [];
     for (const key of d.imgs) {
       images.push({ data: await asset(env, origin, `/demo/${key}.webp`), thumb: await asset(env, origin, `/demo/${key}-t.webp`), mime: "image/webp" });
@@ -71,7 +74,7 @@ export async function loadDemo(env, origin) {
     await env.DB.prepare(`UPDATE products SET demo = 1 WHERE id = ?`).bind(p.id).run();
     added++;
   }
-  return { added };
+  return { added, total: DEMO_PRODUCTS.length, loaded: have.size + added, remaining: pending.length - added };
 }
 
 export async function removeDemo(env) {

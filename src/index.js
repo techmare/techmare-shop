@@ -5,7 +5,8 @@ import { notifyNewOrder } from "./notify.js";
 import { infoPage, INFO_PAGES } from "./pages.js";
 import * as cart from "./cart.js";
 import { loadDemo, removeDemo } from "./demo.js";
-import { faqPage, trackPage, sellPage } from "./pages2.js";
+import { faqPage, trackPage, sellPage, searchPage } from "./pages2.js";
+import { rank } from "./search.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 
 // Hash of the inlined CSS, so the CSP allows exactly that <style> block and nothing else.
@@ -83,8 +84,8 @@ async function route(request, env, ctx) {
         sort: db.SORTS[sp.get("sort")] ? sp.get("sort") : "recent",
       };
       const plain = !filters.cat && !filters.cond && !filters.q && !filters.brand && !filters.price && filters.sort === "recent";
-      const [products, brands, reviews, summary, sold, featured, covers] = await Promise.all([
-        db.listProducts(env.DB, { ...filters, inStock: plain }),
+      const [rawProducts, brands, reviews, summary, sold, featured, covers] = await Promise.all([
+        db.listProducts(env.DB, { ...filters, q: "", inStock: plain }),
         db.listBrands(env.DB),
         db.approvedReviews(env.DB, { limit: 6 }),
         db.reviewSummary(env.DB),
@@ -92,7 +93,13 @@ async function route(request, env, ctx) {
         plain ? db.featuredProduct(env.DB) : null,
         db.categoryCovers(env.DB),
       ]);
-      return html(views.homePage(env, products, filters, url.origin, { brands, reviews, summary, sold, featured, covers }));
+      let products = rawProducts, partial = false;
+      if (filters.q) {
+        const r = rank(rawProducts, filters.q);
+        partial = r.partial;
+        products = filters.sort === "recent" ? r.results : r.results.sort((a, b) => (filters.sort === "prix-asc" ? a.price - b.price : b.price - a.price));
+      }
+      return html(views.homePage(env, products, filters, url.origin, { brands, reviews, summary, sold, featured, covers, partial }));
     }
 
     let m;
@@ -118,6 +125,20 @@ async function route(request, env, ctx) {
 
     if (INFO_PAGES.includes(path) && method === "GET") return html(infoPage(env, url.origin, path));
     if (path === "/faq" && method === "GET") return html(faqPage(env, url.origin));
+    if (path === "/recherche" && method === "GET") return html(searchPage(env));
+
+    // Instant suggestions while typing (public, read-only, cached briefly).
+    if (path === "/api/search" && method === "GET") {
+      const q = (url.searchParams.get("q") || "").slice(0, 60);
+      const { results } = rank(await db.listProducts(env.DB, {}), q);
+      return new Response(
+        JSON.stringify({
+          q,
+          results: (q.trim() ? results : []).slice(0, 6).map((p) => ({ name: p.name, brand: p.brand, price: p.price, slug: p.slug, cover: p.cover, sold: p.stock <= 0, used: p.condition === "occasion" })),
+        }),
+        { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } }
+      );
+    }
 
     if (path === "/suivi") {
       if (method === "GET") return html(trackPage(env), 200, NO_STORE);
@@ -210,7 +231,7 @@ async function route(request, env, ctx) {
     }
 
     if (path === "/robots.txt")
-      return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /suivi\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
+      return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /suivi\nDisallow: /recherche\nDisallow: /api\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
         headers: { "content-type": "text/plain; charset=utf-8" },
       });
 
@@ -467,8 +488,8 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   // --- demo catalogue (owner) ---
   if (path === "/demo" && method === "POST") {
     ownerOnly();
-    const r = await loadDemo(env, url.origin);
-    await log("demo.loaded", String(r.added));
+    const r = await loadDemo(env, url.origin, 2);
+    if (r.added) await log("demo.loaded", `${r.loaded}/${r.total}`);
     return json(r);
   }
   if (path === "/demo" && method === "DELETE") {

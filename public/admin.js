@@ -150,7 +150,7 @@ async function showProducts() {
   app.innerHTML = `
     <div class="bar"><h2>Products</h2><button class="primary" id="add">+ Add</button></div>
     ${isOwner ? `<div class="demo-bar">${products.some((p) => p.demo)
-      ? `<span class="muted">Demo products are online (tagged “demo”). Remove them before sharing the store.</span><button class="mini danger" id="demo-rm">Remove demo products</button>`
+      ? `<span class="muted">Demo products are online (tagged “demo”). Remove them before sharing the store.</span><span class="row-btns"><button class="mini" id="demo-add">Finish loading</button><button class="mini danger" id="demo-rm">Remove demo products</button></span>`
       : `<span class="muted">Want the store to look full while you photograph real stock?</span><button class="mini" id="demo-add">Add demo products</button>`}</div>` : ""}
     ${products.length ? "" : `<p class="empty">No products yet. Add your first one!</p>`}
     <div class="list">${products
@@ -167,9 +167,16 @@ async function showProducts() {
   app.querySelector("#add").onclick = () => editProduct(null);
   const demoAdd = app.querySelector("#demo-add"), demoRm = app.querySelector("#demo-rm");
   if (demoAdd) demoAdd.onclick = async () => {
-    demoAdd.disabled = true; demoAdd.textContent = "Adding…";
-    try { const r = await api("/demo", { method: "POST" }); toast(`${r.added} demo products added ✓`); go("products"); }
-    catch (e) { toast(e.message, true); demoAdd.disabled = false; demoAdd.textContent = "Add demo products"; }
+    demoAdd.disabled = true;
+    try {
+      // A few products per request (free-plan limits), until all are in.
+      for (let i = 0; i < 20; i++) {
+        const r = await api("/demo", { method: "POST" });
+        demoAdd.textContent = `Adding… ${r.loaded}/${r.total}`;
+        if (!r.remaining) { toast(`All ${r.total} demo products are in ✓`); break; }
+      }
+      go("products");
+    } catch (e) { toast(e.message + " — tap again to resume", true); demoAdd.disabled = false; demoAdd.textContent = "Resume loading"; }
   };
   if (demoRm) demoRm.onclick = async () => {
     if (!confirm("Remove all demo products? Real products are not touched.")) return;

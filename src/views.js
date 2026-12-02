@@ -22,6 +22,7 @@ const prettyPhone = (intl) => {
 };
 
 const ICONS = {
+  search: `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
   grid: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>`,
   sliders: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>`,
   bag: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>`,
@@ -110,7 +111,8 @@ ${lang === "en" ? "" : `<div class="announce">Livraison partout au Maroc<span ar
   <a href="/" class="brand" aria-label="Techmare Camera — accueil">${LOGO}<span class="sub">camera</span></a>
   ${lang === "en" ? "" : `<nav class="main-nav" aria-label="Catégories">${Object.entries(CATEGORIES).map(([k, v]) => `<a href="/?cat=${k}">${v}</a>`).join("")}<a href="/?cond=occasion">Occasions</a></nav>`}
   ${lang === "en" ? `<a class="wa-top" href="/">View store</a>` : `<div class="top-actions">
-    <a class="wa-top" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp</a>
+    <a class="cart-link" href="/recherche" aria-label="Rechercher">${ICONS.search}</a>
+    <a class="wa-top" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICONS.whatsapp}<span class="wa-label">WhatsApp</span></a>
     <a class="cart-link" href="/panier" aria-label="Panier">${ICONS.bag}<!--CARTCOUNT--></a>
   </div>`}
 </header>
@@ -176,7 +178,7 @@ export function productCards(products) {
 
 const MIN_REVIEWS_SHOWN = 5; // below this, ratings look thin: keep them on /avis and product pages only
 
-export function homePage(env, products, f, origin = "", { brands = [], reviews = [], summary = { count: 0 }, sold = [], featured = null, covers = {} } = {}) {
+export function homePage(env, products, f, origin = "", { brands = [], reviews = [], summary = { count: 0 }, sold = [], featured = null, covers = {}, partial = false } = {}) {
   const { cat, cond, q, brand, price: priceRange, sort } = f;
   const filtered = !!(cat || cond || q || brand || priceRange || (sort && sort !== "recent"));
   const showReviews = summary.count >= MIN_REVIEWS_SHOWN;
@@ -219,7 +221,7 @@ ${filtered ? "" : `<section class="hero${featured ? " has-feature" : ""}">
     <p class="lead">Neuf et occasion vérifiée. Vous testez à la livraison, puis vous payez.</p>
     ${showReviews ? `<a class="hero-score" href="/avis">${stars(summary.avg)}<b>${String(summary.avg).replace(".", ",")}/5</b><span>· ${summary.count} avis vérifiés</span></a>` : ""}
     <form class="search" action="/" method="get" role="search">
-      <input type="search" name="q" placeholder="Rechercher : Sony, Canon, 50mm…" aria-label="Rechercher un produit" enterkeyhint="search">
+      <input type="search" name="q" placeholder="Rechercher : Sony, Canon, 50mm…" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
     </form>
   </div>
   ${featured ? `<a class="feature" href="/p/${esc(featured.slug)}">
@@ -233,6 +235,10 @@ ${filtered ? "" : `<section class="hero${featured ? " has-feature" : ""}">
   <li>${ICONS.check}<span><b>Garantie ${esc(env.WARRANTY_USED_MONTHS || "3")} mois</b><small>sur l'occasion</small></span></li>
   <li>${ICONS.truck}<span><b>Livraison ${esc(env.DELIVERY_DELAY || "24 à 72 h")}</b><small>partout au Maroc</small></span></li>
 </ul>`}
+${q ? `<form class="search results-search" action="/" method="get" role="search">
+  <input type="search" name="q" value="${esc(q)}" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
+  ${hidden(["cat", "cond", "brand", "price"])}
+</form>` : ""}
 <nav class="cats" aria-label="Catégories">
   ${catBubble("", "Tout")}
   ${Object.entries(CATEGORIES).map(([k, v]) => catBubble(k, v)).join("")}
@@ -251,10 +257,14 @@ ${filtered ? "" : `<section class="hero${featured ? " has-feature" : ""}">
     </form>
   </details>
 </div>
+${partial ? `<p class="notice">Pas de résultat exact pour « ${esc(q)} ». Voici les produits les plus proches.</p>` : ""}
 ${products.length
   ? `<section class="grid" aria-label="Produits">${productCards(products)}</section>`
-  : `<p class="empty">${filtered ? `Aucun produit ne correspond. <a href="/">Voir tout</a>` : "Aucun produit pour l'instant. Revenez bientôt !"}</p>`}
+  : `<div class="empty">${q
+      ? `<p>Aucun résultat pour « ${esc(q)} ».</p><p>Essayez un autre mot, ou <a href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je cherche : ${q}`)}" target="_blank" rel="noopener">demandez-nous sur WhatsApp</a> : on peut vous le trouver.</p>`
+      : filtered ? `Aucun produit ne correspond. <a href="/">Voir tout</a>` : "Aucun produit pour l'instant. Revenez bientôt !"}</div>`}
 ${!filtered && showReviews ? reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length }) : ""}
+<script src="/search.js?v=1" defer></script>
 ${sold.length ? `<section class="sold-row"><h2>Récemment vendus</h2><p class="muted">Ils ont déjà trouvé preneur. Écrivez-nous si vous cherchez le même.</p><div class="grid small">${productCards(sold).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`,
   });
 }
@@ -536,7 +546,7 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=6">
+<link rel="stylesheet" href="/style.css?v=7">
 <link rel="stylesheet" href="/admin.css?v=7">
 </head><body class="admin">
 <header class="top">
@@ -546,6 +556,6 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=8" type="module"></script>
+<script src="/admin.js?v=9" type="module"></script>
 </body></html>`;
 }

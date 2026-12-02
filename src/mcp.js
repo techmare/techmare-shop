@@ -10,6 +10,7 @@ import * as db from "./db.js";
 import * as auth from "./auth.js";
 import { layout, esc } from "./views.js";
 import { loadDemo, removeDemo } from "./demo.js";
+import { rank } from "./search.js";
 
 const ACCESS_TTL = 3600 * 1000; // 1 hour
 const REFRESH_TTL = 30 * 86400 * 1000; // 30 days
@@ -420,8 +421,9 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: true },
     run: async (a, { env, origin }) => {
-      const list = await db.listProducts(env.DB, { q: String(a.search || "").slice(0, 60), cat: a.category, all: a.include_hidden !== false });
-      return { products: list.map((p) => productOut(p, origin)) };
+      const list = await db.listProducts(env.DB, { cat: a.category, all: a.include_hidden !== false });
+      const found = a.search ? rank(list, String(a.search).slice(0, 60)).results : list;
+      return { products: found.map((p) => productOut(p, origin)) };
     },
   },
   {
@@ -473,11 +475,11 @@ const TOOLS = [
   {
     name: "load_demo_products",
     title: "Load demo products",
-    description: "Fill the store with ~19 example products (cameras, lenses, video gear, accessories) with illustrations, flagged as demo. Owner only. Does nothing if they're already loaded.",
+    description: "Fill the store with 19 example products (cameras, lenses, video gear, accessories) with illustrations, flagged as demo. Owner only. Loads a few per call: call again until `remaining` is 0.",
     inputSchema: { type: "object", properties: {} },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     ownerOnly: true,
-    run: async (_, { env, origin }) => loadDemo(env, origin),
+    run: async (_, { env, origin }) => loadDemo(env, origin, 3),
   },
   {
     name: "remove_demo_products",
