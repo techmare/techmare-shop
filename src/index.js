@@ -3,11 +3,18 @@ import * as views from "./views.js";
 import * as auth from "./auth.js";
 import { notifyNewOrder } from "./notify.js";
 
+// Hash of the inlined CSS, so the CSP allows exactly that <style> block and nothing else.
+let cssHash;
+async function getCssHash() {
+  if (!cssHash) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(views.CSS));
+    cssHash = `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`;
+  }
+  return cssHash;
+}
+
 // Security headers added to every response.
 const SECURITY_HEADERS = {
-  "Content-Security-Policy":
-    "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; " +
-    "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
@@ -31,6 +38,11 @@ export default {
   async fetch(request, env, ctx) {
     const res = await route(request, env, ctx);
     const out = new Response(res.body, res);
+    out.headers.set(
+      "Content-Security-Policy",
+      `default-src 'self'; img-src 'self' data: blob:; style-src 'self' ${await getCssHash()}; script-src 'self'; connect-src 'self'; ` +
+        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+    );
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
     return out;
   },
@@ -50,7 +62,7 @@ async function route(request, env, ctx) {
         cond: url.searchParams.get("cond") || "",
         q: (url.searchParams.get("q") || "").trim().slice(0, 60),
       };
-      return html(views.homePage(env, await db.listProducts(env.DB, filters), filters));
+      return html(views.homePage(env, await db.listProducts(env.DB, filters), filters, url.origin));
     }
 
     let m;
@@ -60,8 +72,8 @@ async function route(request, env, ctx) {
       return html(views.productPage(env, p, url.origin));
     }
 
-    if ((m = path.match(/^\/img\/(\d+)$/)) && method === "GET") {
-      const img = await db.getImage(env.DB, +m[1]);
+    if ((m = path.match(/^\/img\/(\d+)(\/t)?$/)) && method === "GET") {
+      const img = await db.getImage(env.DB, +m[1], !!m[2]);
       if (!img || !db.IMAGE_MIMES.includes(img.mime)) return new Response("Not found", { status: 404 });
       const bytes = Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0));
       return new Response(bytes, {
@@ -77,7 +89,19 @@ async function route(request, env, ctx) {
       return html(views.thanksPage(env, order), 200, NO_STORE);
     }
 
-    if (path === "/robots.txt") return new Response("User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\n");
+    if (path === "/robots.txt")
+      return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
+
+    if (path === "/sitemap.xml") {
+      const rows = await db.sitemapRows(env.DB);
+      const urls = [`<url><loc>${url.origin}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`]
+        .concat(rows.map((r) => `<url><loc>${url.origin}/p/${r.slug}</loc><lastmod>${r.created_at.slice(0, 10)}</lastmod></url>`));
+      return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, {
+        headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" },
+      });
+    }
 
     // ---------- Backoffice ----------
     if (path === "/admin" || path.startsWith("/admin/") || path.startsWith("/api/")) {

@@ -12,6 +12,15 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
   - Team accounts: owner and staff roles
   - Security settings and an activity log
 
+## Speed & SEO
+
+Lighthouse scores, mobile and desktop, on the home and product pages: **100 / 100 / 100 / 100** (Performance, Accessibility, Best Practices, SEO).
+
+- The CSS is inlined and allowed by a CSP hash, so nothing blocks the first paint. There are no web fonts and no frameworks.
+- Each photo is stored twice: a 480px thumbnail for the grids and a 1400px version for product pages. `srcset` picks the right one, and the first row of products loads first.
+- Product pages include structured data (schema.org `Product` / `Offer`: price in MAD, stock, new/used), so Google can show price and availability. There's also a `sitemap.xml`, canonical URLs, and Open Graph tags so links shared on Facebook and WhatsApp show a preview.
+- Static files are cached for a long time, and there's a web app manifest so the shop can be installed on a phone's home screen.
+
 ## Security
 
 - Real accounts: each person has their own email and password. Passwords are hashed with **PBKDF2-SHA256** (100k rounds, random salt) and are never stored in plain text.

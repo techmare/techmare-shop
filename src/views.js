@@ -1,5 +1,9 @@
 import { CATEGORIES, CONDITIONS } from "./db.js";
 import { fmt } from "./notify.js";
+import CSS from "../public/style.css";
+
+// Storefront CSS is inlined in each page (allowed by a CSP hash), so the first paint needs no extra request.
+export { CSS };
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -12,10 +16,10 @@ const LOGO = `<svg class="logo" viewBox="0 0 220 56" role="img" aria-label="tech
   <circle cx="181" cy="17" r="4.5" fill="#e5484d"/>
 </svg>`;
 
-export function layout(env, { title, description = "", image = "", body, url = "", noindex = false }) {
+export function layout(env, { title, description = "", image = "", body, url = "", noindex = false, jsonld = null, preload = "" }) {
   const shop = env.SHOP_NAME || "Techmare Camera";
-  const fullTitle = title ? `${title} — ${shop}` : `${shop} — Matériel photo & vidéo au Maroc`;
-  const desc = description || "Appareils photo, objectifs et accessoires vidéo. Livraison partout au Maroc, paiement à la livraison.";
+  const fullTitle = title ? `${title} — ${shop}` : `${shop} — Boutique photo & vidéo 100 % en ligne au Maroc`;
+  const desc = description || "La boutique 100 % en ligne de Techmare : appareils photo, objectifs et accessoires vidéo. Livraison partout au Maroc, paiement à la livraison.";
   return `<!doctype html>
 <html lang="fr">
 <head>
@@ -26,21 +30,28 @@ export function layout(env, { title, description = "", image = "", body, url = "
 <meta property="og:title" content="${esc(fullTitle)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:type" content="website">
-${url ? `<meta property="og:url" content="${esc(url)}">` : ""}
-${image ? `<meta property="og:image" content="${esc(image)}">` : ""}
+<meta property="og:site_name" content="${esc(shop)}">
+<meta property="og:locale" content="fr_MA">
+${url ? `<meta property="og:url" content="${esc(url)}">\n<link rel="canonical" href="${esc(url)}">` : ""}
+${image ? `<meta property="og:image" content="${esc(image)}">\n<meta name="twitter:card" content="summary_large_image">` : `<meta name="twitter:card" content="summary">`}
+${preload}
+${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, "\\u003c")}</script>` : ""}
 <meta name="theme-color" content="#f6f4f0">
 ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=3">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<style>${CSS}</style>
 </head>
 <body>
 <header class="top">
-  <a href="/" class="brand">${LOGO}<span class="sub">camera</span></a>
+  <a href="/" class="brand" aria-label="Techmare Camera — accueil">${LOGO}<span class="sub">camera</span></a>
   <a class="wa-top" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp</a>
 </header>
 <main>${body}</main>
 <footer class="foot">
   <div class="perks">
+    <div><b>100 % en ligne</b><span>commande en 1 minute</span></div>
     <div><b>Livraison</b><span>partout au Maroc</span></div>
     <div><b>Paiement</b><span>à la livraison</span></div>
     <div><b>Matériel</b><span>testé et vérifié</span></div>
@@ -62,9 +73,17 @@ function badges(p) {
   return b.join("");
 }
 
+// Grid photos: small thumbnail on phones, sharper version on big screens. First row loads eagerly (it's what people see first).
+function cardImg(p, i) {
+  const eager = i < 4;
+  return `<img src="/img/${p.cover}/t" srcset="/img/${p.cover}/t 480w, /img/${p.cover} 1400w"
+    sizes="(min-width: 1100px) 260px, (min-width: 980px) 24vw, (min-width: 720px) 32vw, 48vw"
+    width="480" height="480" alt="${esc([p.brand, p.name].filter(Boolean).join(" "))}" decoding="async"${eager ? ` fetchpriority="high"` : ` loading="lazy"`}>`;
+}
+
 const PLACEHOLDER = `<div class="ph"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="6" y="18" width="52" height="36" rx="6"/><path d="M22 18l4-7h12l4 7"/><circle cx="32" cy="36" r="10"/></svg></div>`;
 
-export function homePage(env, products, { cat, cond, q }) {
+export function homePage(env, products, { cat, cond, q }, origin = "") {
   const chip = (key, val, label) => {
     const params = new URLSearchParams();
     const next = { cat, cond, q, [key]: val };
@@ -74,8 +93,8 @@ export function homePage(env, products, { cat, cond, q }) {
   };
   const cards = products
     .map(
-      (p) => `<a class="card${p.stock <= 0 ? " is-sold" : ""}" href="/p/${esc(p.slug)}">
-  <div class="thumb">${p.cover ? `<img src="/img/${p.cover}" alt="${esc(p.name)}" loading="lazy">` : PLACEHOLDER}<div class="badges">${badges(p)}</div></div>
+      (p, i) => `<a class="card${p.stock <= 0 ? " is-sold" : ""}" href="/p/${esc(p.slug)}">
+  <div class="thumb">${p.cover ? cardImg(p, i) : PLACEHOLDER}<div class="badges">${badges(p)}</div></div>
   <div class="info">
     ${p.brand ? `<div class="brand-name">${esc(p.brand)}</div>` : ""}
     <div class="name">${esc(p.name)}</div>
@@ -86,23 +105,35 @@ export function homePage(env, products, { cat, cond, q }) {
     )
     .join("");
   return layout(env, {
+    url: cat || cond || q ? "" : `${origin}/`,
+    jsonld: {
+      "@context": "https://schema.org",
+      "@type": "Store",
+      name: env.SHOP_NAME || "Techmare Camera",
+      url: `${origin}/`,
+      telephone: `+${env.WHATSAPP}`,
+      address: { "@type": "PostalAddress", addressCountry: "MA" },
+      paymentAccepted: "Cash",
+      currenciesAccepted: "MAD",
+    },
     body: `
 <section class="hero">
+  <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Notre première boutique 100 % en ligne</p>
   <h1>Matériel photo &amp; vidéo,<br>prêt à filmer.</h1>
-  <p>Boîtiers, objectifs et accessoires. Livrés partout au Maroc, vous payez à la réception.</p>
+  <p class="lead">Commandez en 1 minute, sans compte et sans carte bancaire. Livraison partout au Maroc, vous payez à la réception.</p>
   <form class="search" action="/" method="get">
-    <input type="search" name="q" value="${esc(q || "")}" placeholder="Rechercher : Sony, Canon, 50mm…">
+    <input type="search" name="q" value="${esc(q || "")}" placeholder="Rechercher : Sony, Canon, 50mm…" aria-label="Rechercher un produit" enterkeyhint="search">
     ${cat ? `<input type="hidden" name="cat" value="${esc(cat)}">` : ""}
     ${cond ? `<input type="hidden" name="cond" value="${esc(cond)}">` : ""}
   </form>
 </section>
-<nav class="chips">
+<nav class="chips" aria-label="Filtres">
   ${chip("cat", "", "Tout")}
   ${Object.entries(CATEGORIES).map(([k, v]) => chip("cat", k, v)).join("")}
   <span class="sep"></span>
   ${Object.entries(CONDITIONS).map(([k, v]) => chip("cond", cond === k ? "" : k, v)).join("")}
 </nav>
-${products.length ? `<section class="grid">${cards}</section>` : `<p class="empty">Aucun produit pour l'instant. Revenez bientôt !</p>`}`,
+${products.length ? `<h2 class="sr-only">Produits</h2><section class="grid">${cards}</section>` : `<p class="empty">Aucun produit pour l'instant. Revenez bientôt !</p>`}`,
   });
 }
 
@@ -110,7 +141,12 @@ const CITIES = ["Agadir", "Marrakech", "Ouarzazate", "Casablanca", "Rabat", "Fè
 
 export function productPage(env, p, origin, error = "") {
   const gallery = p.images.length
-    ? p.images.map((id, i) => `<img src="/img/${id}" alt="${esc(p.name)} — photo ${i + 1}"${i ? ` loading="lazy"` : ""}>`).join("")
+    ? p.images
+        .map(
+          (id, i) => `<img id="photo-${i + 1}" src="/img/${id}" srcset="/img/${id}/t 480w, /img/${id} 1400w" sizes="(min-width: 860px) 560px, 100vw"
+          width="1400" height="1400" alt="${esc(p.name)} — photo ${i + 1}" decoding="async"${i ? ` loading="lazy"` : ` fetchpriority="high"`}>`
+        )
+        .join("")
     : PLACEHOLDER;
   const waText = encodeURIComponent(`Bonjour, je suis intéressé(e) par : ${p.name} (${fmt(p.price)} DH)\n${origin}/p/${p.slug}`);
   const specs = [
@@ -138,7 +174,28 @@ export function productPage(env, p, origin, error = "") {
 </form>`
       : `<div class="order sold-box"><h2>Cet article est vendu</h2><p>Écrivez-nous, on peut vous trouver le même ou un équivalent.</p></div>`;
 
+  const jsonld = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: p.name,
+    ...(p.brand ? { brand: { "@type": "Brand", name: p.brand } } : {}),
+    description: p.description || p.name,
+    image: p.images.map((id) => `${origin}/img/${id}`),
+    sku: `TM-${p.id}`,
+    itemCondition: p.condition === "neuf" ? "https://schema.org/NewCondition" : "https://schema.org/UsedCondition",
+    offers: {
+      "@type": "Offer",
+      url: `${origin}/p/${p.slug}`,
+      priceCurrency: "MAD",
+      price: p.price,
+      availability: p.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/SoldOut",
+      itemCondition: p.condition === "neuf" ? "https://schema.org/NewCondition" : "https://schema.org/UsedCondition",
+      seller: { "@type": "Organization", name: env.SHOP_NAME || "Techmare Camera" },
+      shippingDetails: { "@type": "OfferShippingDetails", shippingDestination: { "@type": "DefinedRegion", addressCountry: "MA" } },
+    },
+  };
   return layout(env, {
+    jsonld,
     title: p.name,
     description: `${CONDITIONS[p.condition]} · ${fmt(p.price)} DH · ${String(p.description || "").slice(0, 140)}`,
     image: p.images[0] ? `${origin}/img/${p.images[0]}` : "",
@@ -146,7 +203,10 @@ export function productPage(env, p, origin, error = "") {
     body: `
 <a class="back" href="/">← Tous les produits</a>
 <article class="product">
-  <div class="gallery">${gallery}</div>
+  <div class="media">
+    <div class="gallery" tabindex="0" aria-label="Photos du produit">${gallery}</div>
+    ${p.images.length > 1 ? `<nav class="thumbs" aria-label="Choisir une photo">${p.images.map((id, i) => `<a href="#photo-${i + 1}" aria-label="Photo ${i + 1}"><img src="/img/${id}/t" width="480" height="480" alt="" loading="lazy" decoding="async"></a>`).join("")}</nav>` : ""}
+  </div>
   <div class="details">
     <div class="badges inline">${badges(p)}</div>
     ${p.brand ? `<div class="brand-name">${esc(p.brand)}</div>` : ""}
@@ -254,8 +314,8 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=3">
-<link rel="stylesheet" href="/admin.css?v=3">
+<link rel="stylesheet" href="/style.css?v=4">
+<link rel="stylesheet" href="/admin.css?v=4">
 </head><body class="admin">
 <header class="top">
   <a href="/" class="brand">${LOGO}<span class="sub">backoffice</span></a>
@@ -264,6 +324,6 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Chargement…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=3" type="module"></script>
+<script src="/admin.js?v=4" type="module"></script>
 </body></html>`;
 }

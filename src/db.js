@@ -92,6 +92,9 @@ let ready = false;
 export async function ensureSchema(db) {
   if (ready) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
+  // Upgrade older databases: small thumbnail per photo for fast product grids.
+  const col = await db.prepare(`SELECT COUNT(*) AS n FROM pragma_table_info('images') WHERE name = 'thumb'`).first();
+  if (!col.n) await db.prepare(`ALTER TABLE images ADD COLUMN thumb TEXT`).run();
   ready = true;
 }
 
@@ -144,8 +147,13 @@ export async function getProduct(db, { slug, id }) {
   return p;
 }
 
-export async function getImage(db, id) {
-  return db.prepare(`SELECT mime, data FROM images WHERE id = ?`).bind(id).first();
+export async function getImage(db, id, thumb = false) {
+  return db.prepare(`SELECT mime, ${thumb ? "COALESCE(thumb, data)" : "data"} AS data FROM images WHERE id = ?`).bind(id).first();
+}
+
+export async function sitemapRows(db) {
+  const { results } = await db.prepare(`SELECT slug, created_at FROM products WHERE active = 1 ORDER BY id DESC LIMIT 5000`).all();
+  return results;
 }
 
 async function uniqueSlug(db, base, exceptId) {
@@ -183,6 +191,8 @@ function validateImages(images) {
     if (img.id) continue;
     if (typeof img.data !== "string" || img.data.length > 1_500_000 || !/^[A-Za-z0-9+/=]+$/.test(img.data))
       throw new Error("Photo trop lourde ou invalide");
+    if (img.thumb != null && (typeof img.thumb !== "string" || img.thumb.length > 300_000 || !/^[A-Za-z0-9+/=]+$/.test(img.thumb)))
+      throw new Error("Miniature invalide");
     if (!IMAGE_MIMES.includes(img.mime)) throw new Error("Format de photo non accepté");
   }
 }
@@ -201,8 +211,8 @@ async function saveImages(db, productId, images) {
       stmts.push(db.prepare(`UPDATE images SET position = ? WHERE id = ? AND product_id = ?`).bind(pos, +img.id, productId));
     } else if (img.data) {
       stmts.push(
-        db.prepare(`INSERT INTO images (product_id, position, mime, data) VALUES (?, ?, ?, ?)`)
-          .bind(productId, pos, img.mime, img.data)
+        db.prepare(`INSERT INTO images (product_id, position, mime, data, thumb) VALUES (?, ?, ?, ?, ?)`)
+          .bind(productId, pos, img.mime, img.data, img.thumb || null)
       );
     }
   });

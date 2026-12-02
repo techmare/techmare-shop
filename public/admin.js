@@ -132,7 +132,7 @@ async function showProducts() {
     <div class="list">${products
       .map(
         (p) => `<button class="item prod" data-id="${p.id}">
-        <div class="pthumb">${p.cover ? `<img src="/img/${p.cover}" alt="">` : ""}</div>
+        <div class="pthumb">${p.cover ? `<img src="/img/${p.cover}/t" alt="" loading="lazy">` : ""}</div>
         <div>
           <div class="item-title">${esc(p.name)}</div>
           <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · stock ${p.stock}${p.active ? "" : " · masqué"}</div>
@@ -182,7 +182,7 @@ function editProduct(p) {
     photos.innerHTML = images
       .map(
         (img, i) => `<div class="ph-item">
-        <img src="${img.id ? `/img/${img.id}` : img.preview}" alt="">
+        <img src="${img.id ? `/img/${img.id}/t` : img.preview}" alt="">
         ${i === 0 ? `<span class="cover">Couverture</span>` : `<button type="button" data-first="${i}" title="Mettre en couverture">★</button>`}
         <button type="button" data-rm="${i}" class="rm" title="Retirer">×</button>
       </div>`
@@ -215,7 +215,7 @@ function editProduct(p) {
     btn.disabled = true; btn.textContent = "Envoi…";
     const body = Object.fromEntries(new FormData(e.target));
     body.active = body.active === "1";
-    body.images = images.map((i) => (i.id ? { id: i.id } : { data: i.data, mime: i.mime }));
+    body.images = images.map((i) => (i.id ? { id: i.id } : { data: i.data, thumb: i.thumb, mime: i.mime }));
     try {
       await api(isNew ? "/products" : `/products/${p.id}`, { method: isNew ? "POST" : "PUT", body });
       toast(isNew ? "Produit en ligne ✓" : "Enregistré ✓");
@@ -227,18 +227,31 @@ function editProduct(p) {
   };
 }
 
-// Shrink photos on the phone before upload: max 1400px, WebP. Keeps the free database small.
+// Shrink photos on the phone before upload: a 1400px WebP for product pages
+// and a 480px square thumbnail for the grid. Keeps pages fast and the free database small.
+function render(bmp, maxSide, square) {
+  const c = document.createElement("canvas");
+  let sx = 0, sy = 0, sw = bmp.width, sh = bmp.height;
+  if (square) { const side = Math.min(sw, sh); sx = (sw - side) / 2; sy = (sh - side) / 2; sw = sh = side; }
+  const scale = Math.min(1, maxSide / Math.max(sw, sh));
+  c.width = Math.round(sw * scale);
+  c.height = Math.round(sh * scale);
+  const ctx = c.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c;
+}
+function encode(canvas, q) {
+  const url = canvas.toDataURL("image/webp", q);
+  return url.startsWith("data:image/webp") ? url : canvas.toDataURL("image/jpeg", q + 0.02);
+}
 async function compress(file) {
   const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * scale);
-  c.height = Math.round(bmp.height * scale);
-  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-  let mime = "image/webp";
-  let url = c.toDataURL(mime, 0.8);
-  if (!url.startsWith("data:image/webp")) { mime = "image/jpeg"; url = c.toDataURL(mime, 0.82); }
-  return { data: url.split(",")[1], mime, preview: url };
+  const full = encode(render(bmp, 1400, false), 0.8);
+  const mime = full.slice(5, full.indexOf(";"));
+  let thumb = encode(render(bmp, 480, true), 0.72);
+  if (!thumb.startsWith("data:" + mime)) thumb = render(bmp, 480, true).toDataURL(mime, 0.74);
+  return { data: full.split(",")[1], thumb: thumb.split(",")[1], mime, preview: thumb };
 }
 
 // ---------- Team (owner) ----------
