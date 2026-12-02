@@ -81,13 +81,17 @@ async function route(request, env, ctx) {
         price: db.PRICE_RANGES[sp.get("price")] ? sp.get("price") : "",
         sort: db.SORTS[sp.get("sort")] ? sp.get("sort") : "recent",
       };
-      const [products, brands, reviews, summary] = await Promise.all([
-        db.listProducts(env.DB, filters),
+      const plain = !filters.cat && !filters.cond && !filters.q && !filters.brand && !filters.price && filters.sort === "recent";
+      const [products, brands, reviews, summary, sold, featured, covers] = await Promise.all([
+        db.listProducts(env.DB, { ...filters, inStock: plain }),
         db.listBrands(env.DB),
         db.approvedReviews(env.DB, { limit: 6 }),
         db.reviewSummary(env.DB),
+        plain ? db.soldProducts(env.DB, 4) : [],
+        plain ? db.featuredProduct(env.DB) : null,
+        db.categoryCovers(env.DB),
       ]);
-      return html(views.homePage(env, products, filters, url.origin, { brands, reviews, summary }));
+      return html(views.homePage(env, products, filters, url.origin, { brands, reviews, summary, sold, featured, covers }));
     }
 
     let m;

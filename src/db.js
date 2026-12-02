@@ -188,10 +188,11 @@ export async function listBrands(db) {
   return results.map((r) => r.brand);
 }
 
-export async function listProducts(db, { cat, cond, q, all, brand, price, sort } = {}) {
+export async function listProducts(db, { cat, cond, q, all, brand, price, sort, inStock } = {}) {
   const where = [];
   const args = [];
   if (!all) where.push("p.active = 1");
+  if (inStock) where.push("p.stock > 0");
   if (brand) { where.push("p.brand = ?"); args.push(brand); }
   const range = PRICE_RANGES[price];
   if (range) {
@@ -218,6 +219,34 @@ export async function getProduct(db, { slug, id }) {
     .all();
   p.images = results.map((r) => r.id);
   return p;
+}
+
+export async function soldProducts(db, limit = 4) {
+  const { results } = await db.prepare(`SELECT ${PRODUCT_COLS} FROM products p WHERE p.active = 1 AND p.stock <= 0 ORDER BY p.id DESC LIMIT ?`).bind(limit).all();
+  return results;
+}
+
+// "Coup de cœur" for the hero: biggest discount in stock, else the newest in-stock camera body, else the newest product.
+export async function featuredProduct(db) {
+  return db
+    .prepare(
+      `SELECT ${PRODUCT_COLS} FROM products p WHERE p.active = 1 AND p.stock > 0
+       AND EXISTS (SELECT 1 FROM images i WHERE i.product_id = p.id)
+       ORDER BY COALESCE(p.old_price - p.price, 0) DESC, (p.category = 'boitier') DESC, p.id DESC LIMIT 1`
+    )
+    .first();
+}
+
+export async function categoryCovers(db) {
+  const { results } = await db
+    .prepare(
+      `SELECT p.category, COUNT(*) AS n,
+        (SELECT i.id FROM images i JOIN products q ON q.id = i.product_id
+          WHERE q.category = p.category AND q.active = 1 AND q.stock > 0 ORDER BY q.price DESC, i.position LIMIT 1) AS cover
+       FROM products p WHERE p.active = 1 AND p.stock > 0 GROUP BY p.category`
+    )
+    .all();
+  return Object.fromEntries(results.map((r) => [r.category, r]));
 }
 
 export async function similarProducts(db, p, limit = 4) {

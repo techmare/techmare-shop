@@ -16,7 +16,14 @@ const LOGO = `<svg class="logo" viewBox="0 0 220 56" role="img" aria-label="tech
   <circle cx="181" cy="17" r="4.5" fill="#e5484d"/>
 </svg>`;
 
+const prettyPhone = (intl) => {
+  const d = String(intl || "").replace(/^212/, "0");
+  return d.replace(/(\d{2})(?=\d)/g, "$1 ").trim();
+};
+
 const ICONS = {
+  grid: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>`,
+  sliders: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>`,
   bag: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>`,
   whatsapp: `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3Z"/></svg>`,
   tiktok: `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M16.6 2h-3.3v13.3a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.1a6.3 6.3 0 1 0 5.3 6.2V8.6a8 8 0 0 0 4.7 1.5V6.8a4.7 4.7 0 0 1-4.7-4.8Z"/></svg>`,
@@ -98,8 +105,10 @@ ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <style>${CSS}</style>
 </head>
 <body>
+${lang === "en" ? "" : `<div class="announce">Livraison partout au Maroc<span aria-hidden="true">·</span>Paiement à la livraison<span class="hide-sm" aria-hidden="true">·</span><span class="hide-sm">Testez avant de payer</span></div>`}
 <header class="top">
   <a href="/" class="brand" aria-label="Techmare Camera — accueil">${LOGO}<span class="sub">camera</span></a>
+  ${lang === "en" ? "" : `<nav class="main-nav" aria-label="Catégories">${Object.entries(CATEGORIES).map(([k, v]) => `<a href="/?cat=${k}">${v}</a>`).join("")}<a href="/?cond=occasion">Occasions</a></nav>`}
   ${lang === "en" ? `<a class="wa-top" href="/">View store</a>` : `<div class="top-actions">
     <a class="wa-top" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp</a>
     <a class="cart-link" href="/panier" aria-label="Panier">${ICONS.bag}<!--CARTCOUNT--></a>
@@ -107,24 +116,21 @@ ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 </header>
 <main>${body}</main>
 ${lang === "en" ? "" : `<footer class="foot">
-  <div class="perks">
-    <div><b>100&nbsp;% en ligne</b><span>commande en 1 minute</span></div>
-    <div><b>Livraison</b><span>partout au Maroc</span></div>
-    <div><b>Paiement</b><span>à la livraison</span></div>
-    <div><b>Matériel</b><span>testé et vérifié</span></div>
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a href="/" class="brand" aria-label="Techmare Camera — accueil">${LOGO}</a>
+      <p>Boutique 100&nbsp;% en ligne de matériel photo et vidéo au Maroc. Neuf et occasion vérifiée, livré partout, payé à la réception.</p>
+      <div class="socials">
+        <a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICONS.whatsapp}</a>
+        <a href="${esc(env.TIKTOK_URL || "#")}" target="_blank" rel="noopener" aria-label="TikTok">${ICONS.tiktok}</a>
+        <a href="${esc(env.INSTAGRAM_URL || "#")}" target="_blank" rel="noopener" aria-label="Instagram">${ICONS.instagram}</a>
+      </div>
+    </div>
+    <nav aria-label="Boutique"><b>Boutique</b>${Object.entries(CATEGORIES).map(([k, v]) => `<a href="/?cat=${k}">${v}</a>`).join("")}<a href="/?cond=occasion">Occasions vérifiées</a></nav>
+    <nav aria-label="Aide"><b>Aide</b><a href="/livraison-retours">Livraison &amp; retours</a><a href="/garantie">Garantie</a><a href="/avis">Avis clients</a><a href="/a-propos">À propos</a></nav>
+    <div><b>Contact</b><a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp : ${esc(prettyPhone(env.WHATSAPP))}</a><span>Réponse rapide, en français ou en darija.</span></div>
   </div>
-  <nav class="foot-links" aria-label="Informations">
-    <a href="/a-propos">À propos</a>
-    <a href="/avis">Avis clients</a>
-    <a href="/livraison-retours">Livraison &amp; retours</a>
-    <a href="/garantie">Garantie</a>
-  </nav>
-  <div class="socials">
-    <a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICONS.whatsapp}</a>
-    <a href="${esc(env.TIKTOK_URL || "#")}" target="_blank" rel="noopener" aria-label="TikTok">${ICONS.tiktok}</a>
-    <a href="${esc(env.INSTAGRAM_URL || "#")}" target="_blank" rel="noopener" aria-label="Instagram">${ICONS.instagram}</a>
-  </div>
-  <p class="copy">© ${new Date().getFullYear()} ${esc(env.SHOP_NAME || "Techmare Camera")} · Boutique 100&nbsp;% en ligne</p>
+  <p class="copy">© ${new Date().getFullYear()} ${esc(env.SHOP_NAME || "Techmare Camera")} · Boutique 100&nbsp;% en ligne · Paiement à la livraison</p>
 </footer>`}
 </body>
 </html>`;
@@ -137,6 +143,7 @@ function price(p) {
 function badges(p) {
   const b = [];
   b.push(`<span class="badge ${p.condition}">${esc(CONDITIONS[p.condition] || p.condition)}</span>`);
+  if (p.stock > 0 && p.old_price > p.price) b.push(`<span class="badge promo">-${Math.round((1 - p.price / p.old_price) * 100)}%</span>`);
   if (p.stock <= 0) b.push(`<span class="badge sold">Vendu</span>`);
   return b.join("");
 }
@@ -167,23 +174,32 @@ export function productCards(products) {
     .join("");
 }
 
-export function homePage(env, products, f, origin = "", { brands = [], reviews = [], summary = { count: 0 } } = {}) {
+const MIN_REVIEWS_SHOWN = 5; // below this, ratings look thin: keep them on /avis and product pages only
+
+export function homePage(env, products, f, origin = "", { brands = [], reviews = [], summary = { count: 0 }, sold = [], featured = null, covers = {} } = {}) {
   const { cat, cond, q, brand, price: priceRange, sort } = f;
   const filtered = !!(cat || cond || q || brand || priceRange || (sort && sort !== "recent"));
+  const showReviews = summary.count >= MIN_REVIEWS_SHOWN;
   const link = (changes) => {
     const params = new URLSearchParams();
     for (const [k, v] of Object.entries({ cat, cond, q, brand, price: priceRange, sort, ...changes })) if (v && !(k === "sort" && v === "recent")) params.set(k, v);
     const qs = params.toString();
     return qs ? `/?${qs}` : "/";
   };
-  const chip = (key, val, label) => {
-    const active = (key === "cat" ? cat : cond) === val || (key === "cat" && !val && !cat);
-    return `<a class="chip${active ? " on" : ""}" href="${link({ [key]: val })}">${label}</a>`;
-  };
   const hidden = (names) => names.filter((n) => f[n]).map((n) => `<input type="hidden" name="${n}" value="${esc(f[n])}">`).join("");
   const opt = (val, label, cur) => `<option value="${esc(val)}"${val === (cur || "") ? " selected" : ""}>${esc(label)}</option>`;
+  const catBubble = (key, label) => {
+    const c = covers[key];
+    const on = (cat || "") === key;
+    return `<a class="cat${on ? " on" : ""}" href="${link({ cat: key })}"${on ? ' aria-current="true"' : ""}>
+      <span class="cat-img">${key === "" ? ICONS.grid : c?.cover ? `<img src="/img/${c.cover}/t" width="480" height="480" alt="" decoding="async">` : ""}</span>
+      <span class="cat-label">${label}</span></a>`;
+  };
+  const title = q ? `Résultats pour « ${esc(q)} »` : cat ? esc(CATEGORIES[cat]) : cond === "occasion" ? "Occasions vérifiées" : cond === "neuf" ? "Matériel neuf" : "Nouveautés";
+
   return layout(env, {
     url: filtered ? "" : `${origin}/`,
+    preload: featured && !filtered ? `<link rel="preload" as="image" href="/img/${featured.cover}/t" fetchpriority="high">` : "",
     jsonld: {
       "@context": "https://schema.org",
       "@type": "Store",
@@ -196,36 +212,50 @@ export function homePage(env, products, f, origin = "", { brands = [], reviews =
       ...(summary.count ? { aggregateRating: { "@type": "AggregateRating", ratingValue: summary.avg, reviewCount: summary.count, bestRating: 5 } } : {}),
     },
     body: `
-<section class="hero">
-  <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Notre première boutique 100&nbsp;% en ligne</p>
-  <h1>Matériel photo &amp; vidéo,<br>prêt à filmer.</h1>
-  <p class="lead">Commandez en 1 minute, sans compte et sans carte bancaire. Livraison partout au Maroc, vous payez à la réception.</p>
-  ${summary.count ? `<a class="hero-score" href="/avis">${stars(summary.avg)}<b>${String(summary.avg).replace(".", ",")}/5</b><span>· ${summary.count} avis clients vérifiés</span></a>` : ""}
-  <form class="search" action="/" method="get">
-    <input type="search" name="q" value="${esc(q || "")}" placeholder="Rechercher : Sony, Canon, 50mm…" aria-label="Rechercher un produit" enterkeyhint="search">
-    ${hidden(["cat", "cond", "brand", "price", "sort"])}
-  </form>
+${filtered ? "" : `<section class="hero${featured ? " has-feature" : ""}">
+  <div class="hero-text">
+    <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Notre première boutique 100&nbsp;% en ligne</p>
+    <h1>Matériel photo &amp; vidéo, <span class="nowrap">prêt à filmer.</span></h1>
+    <p class="lead">Neuf et occasion vérifiée. Vous testez à la livraison, puis vous payez.</p>
+    ${showReviews ? `<a class="hero-score" href="/avis">${stars(summary.avg)}<b>${String(summary.avg).replace(".", ",")}/5</b><span>· ${summary.count} avis vérifiés</span></a>` : ""}
+    <form class="search" action="/" method="get" role="search">
+      <input type="search" name="q" placeholder="Rechercher : Sony, Canon, 50mm…" aria-label="Rechercher un produit" enterkeyhint="search">
+    </form>
+  </div>
+  ${featured ? `<a class="feature" href="/p/${esc(featured.slug)}">
+    <span class="feature-tag">Coup de cœur</span>
+    <img src="/img/${featured.cover}/t" srcset="/img/${featured.cover}/t 480w, /img/${featured.cover} 1400w" sizes="(min-width: 900px) 440px, 1px" width="480" height="480" alt="${esc(featured.name)}" fetchpriority="high" decoding="async">
+    <span class="feature-info"><span class="brand-name">${esc(featured.brand)}</span><b>${esc(featured.name)}</b><span class="row">${price(featured)}</span></span>
+  </a>` : ""}
 </section>
-<nav class="chips" aria-label="Catégories">
-  ${chip("cat", "", "Tout")}
-  ${Object.entries(CATEGORIES).map(([k, v]) => chip("cat", k, v)).join("")}
-  <span class="sep"></span>
-  ${Object.entries(CONDITIONS).map(([k, v]) => `<a class="chip${cond === k ? " on" : ""}" href="${link({ cond: cond === k ? "" : k })}">${v}</a>`).join("")}
+<ul class="trust-strip" aria-label="Nos engagements">
+  <li>${ICONS.eye}<span><b>Testez avant de payer</b><small>à la livraison</small></span></li>
+  <li>${ICONS.check}<span><b>Garantie ${esc(env.WARRANTY_USED_MONTHS || "3")} mois</b><small>sur l'occasion</small></span></li>
+  <li>${ICONS.truck}<span><b>Livraison ${esc(env.DELIVERY_DELAY || "24 à 72 h")}</b><small>partout au Maroc</small></span></li>
+</ul>`}
+<nav class="cats" aria-label="Catégories">
+  ${catBubble("", "Tout")}
+  ${Object.entries(CATEGORIES).map(([k, v]) => catBubble(k, v)).join("")}
 </nav>
-<details class="filters-panel"${brand || priceRange || (sort && sort !== "recent") ? " open" : ""}>
-  <summary>Filtres et tri${brand || priceRange ? ` <span class="pill-mini">${[brand, priceRange && PRICE_RANGES[priceRange]?.[0]].filter(Boolean).map(esc).join(" · ")}</span>` : ""}</summary>
-  <form action="/" method="get" class="filters-form">
-    ${hidden(["cat", "cond", "q"])}
-    <label>Marque<select name="brand">${opt("", "Toutes", brand)}${brands.map((b) => opt(b, b, brand)).join("")}</select></label>
-    <label>Prix<select name="price">${opt("", "Tous les prix", priceRange)}${Object.entries(PRICE_RANGES).map(([k, [label]]) => opt(k, label, priceRange)).join("")}</select></label>
-    <label>Trier par<select name="sort">${Object.entries(SORTS).map(([k, label]) => opt(k, label, sort || "recent")).join("")}</select></label>
-    <div class="filter-btns"><button type="submit" class="btn">Appliquer</button>${filtered ? `<a class="link" href="/">Tout effacer</a>` : ""}</div>
-  </form>
-</details>
+<div class="list-head">
+  <h2>${title} <span class="count">${products.length}</span></h2>
+  <details class="filters-panel"${brand || priceRange || cond || (sort && sort !== "recent") ? " open" : ""}>
+    <summary>${ICONS.sliders}<span>Filtrer</span>${brand || priceRange || cond ? `<span class="dot-on" aria-label="filtres actifs"></span>` : ""}</summary>
+    <form action="/" method="get" class="filters-form">
+      ${hidden(["cat", "q"])}
+      <label>État<select name="cond">${opt("", "Neuf et occasion", cond)}${Object.entries(CONDITIONS).map(([k, v]) => opt(k, v, cond)).join("")}</select></label>
+      <label>Marque<select name="brand">${opt("", "Toutes", brand)}${brands.map((b) => opt(b, b, brand)).join("")}</select></label>
+      <label>Prix<select name="price">${opt("", "Tous les prix", priceRange)}${Object.entries(PRICE_RANGES).map(([k, [label]]) => opt(k, label, priceRange)).join("")}</select></label>
+      <label>Trier par<select name="sort">${Object.entries(SORTS).map(([k, label]) => opt(k, label, sort || "recent")).join("")}</select></label>
+      <div class="filter-btns"><button type="submit" class="btn btn-primary">Appliquer</button>${filtered ? `<a class="link" href="/">Tout effacer</a>` : ""}</div>
+    </form>
+  </details>
+</div>
 ${products.length
-  ? `<h2 class="sr-only">Produits</h2><section class="grid">${productCards(products)}</section>`
+  ? `<section class="grid" aria-label="Produits">${productCards(products)}</section>`
   : `<p class="empty">${filtered ? `Aucun produit ne correspond. <a href="/">Voir tout</a>` : "Aucun produit pour l'instant. Revenez bientôt !"}</p>`}
-${filtered ? "" : reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length })}`,
+${!filtered && showReviews ? reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length }) : ""}
+${sold.length ? `<section class="sold-row"><h2>Récemment vendus</h2><p class="muted">Ils ont déjà trouvé preneur. Écrivez-nous si vous cherchez le même.</p><div class="grid small">${productCards(sold).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`,
   });
 }
 
