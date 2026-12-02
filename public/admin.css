@@ -103,3 +103,9 @@ button.kpi:hover { border-color: var(--ink); }
 .used-only[hidden] { display: none; }
 .used-only legend { font-size: 13px; font-weight: 700; padding: 0 6px; }
 .rev-photo { width: 120px; height: 120px; object-fit: cover; border-radius: 10px; display: block; margin: 6px 0; }
+.toast { animation: toast-in .25s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+.tabs button, .mini, .kpi, .item, .seg button, .todo { transition: background-color .2s, border-color .2s, color .2s, transform .12s, box-shadow .2s; }
+.tabs button:active, .mini:active, .kpi:active, .seg button:active, .todo:active { transform: scale(.97); }
+@media (hover: hover) { .mini:hover, .seg button:hover, .tabs button:hover:not(.on) { border-color: var(--ink); } .prod:hover, button.kpi:hover { box-shadow: 0 6px 18px rgba(0,0,0,.08); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

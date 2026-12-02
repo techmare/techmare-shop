@@ -145,6 +145,7 @@ ${lang === "en" ? "" : `<footer class="foot">
   </div>
   <p class="copy">© ${new Date().getFullYear()} ${esc(env.SHOP_NAME || "Techmare Camera")} · Boutique 100&nbsp;% en ligne · Paiement à la livraison</p>
 </footer>`}
+${lang === "en" ? "" : `<script src="/ui.js?v=2" defer></script>`}
 </body>
 </html>`;
 }
@@ -659,8 +660,8 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=18">
-<link rel="stylesheet" href="/admin.css?v=12">
+<link rel="stylesheet" href="/style.css?v=20">
+<link rel="stylesheet" href="/admin.css?v=13">
 </head><body class="admin">
 <header class="top">
   <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>

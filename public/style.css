@@ -623,3 +623,73 @@ h1, h2, h3, .price, .sum b, .feature-info b, .page-title, .track-head b, .review
   .compare td.us::before { content: "Techmare"; color: var(--green); }
   .compare td.us { border-radius: 10px; margin: 0 10px 10px 0; }
 }
+
+/* ============ Motion & interaction layer (UI audit) ============
+   Fast, subtle, and fully disabled for people who ask their device to reduce motion. */
+:root { --ease: cubic-bezier(.2, .8, .2, 1); --t1: .12s; --t2: .2s; --t3: .35s; --r-sm: 12px; }
+html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+
+/* Every clickable thing gets the same feedback: smooth colour change, a gentle lift on mouse hover, a press on tap. */
+.btn, .wa-top, .cart-link, .chip, .signout, .in-cart, .kit form button, .stepper button, .line-qty button, .filters-panel summary,
+.lb button, .alert-row button, .order > button[type=submit], .savebar > button[type=submit], .main-nav a, .cat-img, .thumbs a, .faq summary {
+  transition: background-color var(--t2) var(--ease), border-color var(--t2) var(--ease), color var(--t2) var(--ease),
+              box-shadow var(--t2) var(--ease), transform var(--t1) var(--ease), opacity var(--t2) var(--ease);
+}
+.btn:active, .wa-top:active, .cart-link:active, .chip:active, .signout:active, .kit form button:active, .stepper button:active:not(:disabled),
+.line-qty button:active:not(:disabled), .lb button:active, .alert-row button:active, .order > button[type=submit]:active,
+.savebar > button[type=submit]:active, .card:active, .cat:active .cat-img { transform: scale(.97); }
+@media (hover: hover) {
+  .btn:hover { box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+  .btn:not(.ghost):not(.wa):not(.primary-btn):not(.btn-primary):hover { background: var(--ink-2); border-color: var(--ink-2); }
+  .btn.ghost:hover { background: var(--card); }
+  .btn.wa:hover { background: #0b6a39; border-color: #0b6a39; }
+  .primary-btn:hover, .btn-primary:hover, .order > button[type=submit]:hover, .savebar > button[type=submit]:hover { filter: brightness(1.08); box-shadow: 0 6px 18px rgba(200, 30, 40, .25); }
+  .wa-top:hover, .cart-link:hover, .signout:hover, .chip:hover:not(.on) { border-color: var(--ink); }
+  .kit form button:hover { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+  .cat:hover .cat-img { border-color: var(--ink); }
+  .cat:hover .cat-img img { transform: scale(1.06); }
+  .card:hover .thumb img { transform: scale(1.03); }
+  .faq summary:hover, .filters-panel summary:hover, .spec-sheet summary:hover { color: var(--red-text); }
+  /* Nav: a red underline slides in */
+  .main-nav a { background: linear-gradient(var(--red), var(--red)) no-repeat 0 100% / 0 2px; padding-bottom: 3px; }
+  .main-nav a:hover, .main-nav a[aria-current] { color: var(--ink); background-size: 100% 2px; transition: background-size var(--t3) var(--ease), color var(--t2); }
+}
+.cat-img img, .card .thumb img { transition: transform var(--t3) var(--ease), opacity var(--t2); }
+
+/* Opening things: drawers, FAQ answers and spec sheets unfold instead of popping. */
+details[open] > *:not(summary) { animation: unfold var(--t3) var(--ease) both; }
+@keyframes unfold { from { opacity: 0; transform: translateY(-6px); } }
+.filters-panel summary::after, .spec-sheet summary::after { transition: transform var(--t2) var(--ease); display: inline-block; }
+.filters-panel[open] summary::after, .spec-sheet[open] summary::after { transform: rotate(180deg); }
+
+/* Confirmations slide in; the cart badge pops when something was just added. */
+.added, .sold-box.ok, .notice, .error { animation: slide-in var(--t3) var(--ease) both; }
+@keyframes slide-in { from { opacity: 0; transform: translateY(-8px); } }
+.cart-count.pop { animation: pop .5s var(--ease); }
+@keyframes pop { 0% { transform: scale(.4); } 55% { transform: scale(1.25); } 100% { transform: scale(1); } }
+
+/* Search suggestions and the zoom viewer fade in. */
+.suggest:not([hidden]) { animation: drop var(--t2) var(--ease) both; transform-origin: top center; }
+@keyframes drop { from { opacity: 0; transform: translateY(-4px) scale(.99); } }
+.lb:not([hidden]) { animation: fade var(--t2) ease both; }
+.lb:not([hidden]) .lb-stage img:not(.zoomed) { animation: zoom-in var(--t3) var(--ease) both; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes zoom-in { from { opacity: 0; transform: scale(.96); } }
+
+/* Content below the fold rises in as you scroll. ui.js only marks items that start off-screen,
+   so nothing visible at first paint is ever hidden (no effect on Lighthouse/LCP). */
+.reveal { opacity: 0; transform: translateY(16px); }
+.reveal.in { opacity: 1; transform: none; transition: opacity .5s var(--ease), transform .5s var(--ease); }
+
+/* Buttons that submit show they're working (and can't be pressed twice). */
+button.is-busy { pointer-events: none; opacity: .75; }
+button.is-busy::after { content: ""; display: inline-block; width: 14px; height: 14px; margin-left: 8px; vertical-align: -2px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Consistent corners for small boxes and images. */
+.added, .line-img, .feature img, .kit-img, .cat-img img, .notes, .photo-note, .in-cart { border-radius: var(--r-sm); }
+.kit li, .thumbs a { border-radius: var(--r-sm); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
