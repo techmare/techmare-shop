@@ -42,8 +42,10 @@ const TABS = [
   ["orders", "Orders", showOrders],
   ["products", "Products", showProducts],
   ["reviews", "Reviews", showReviews],
+  ["buyins", "Buy-ins", showBuyins],
   ...(isOwner ? [["team", "Team", showTeam]] : []),
   ["security", "Security", showSecurity],
+  ...(isOwner ? [["settings", "Settings", showSettings]] : []),
   ...(isOwner ? [["audit", "Activity log", showAudit]] : []),
 ];
 
@@ -108,6 +110,7 @@ function orderCard(o) {
     <div class="item-title">${(o.items || []).length > 1
       ? `${o.items.length} items · <b>${fmt(o.total ?? o.price)} DH</b>`
       : `${esc(o.product_name)} · <b>${fmt(o.total ?? o.price)} DH</b>`}</div>
+    ${o.delivery_fee != null ? `<div class="muted">Delivery: ${o.delivery_fee ? fmt(o.delivery_fee) + " DH" : "free"} (included)</div>` : ""}
     ${(o.items || []).length > 1 ? `<ul class="items">${o.items.map((i) => `<li>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ""} <span class="muted">${fmt(i.price * i.qty)} DH</span></li>`).join("")}</ul>` : ""}
     <div>${esc(o.customer_name)} — ${esc(o.city)}${o.address ? ", " + esc(o.address) : ""}</div>
     ${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ""}
@@ -316,6 +319,61 @@ async function showReviews() {
   }));
 }
 
+// ---------- Buy-in requests ("Vendez votre matériel") ----------
+const BUY_EN = { new: "New", contacted: "Contacted", bought: "Bought", declined: "Declined" };
+let buyFilter = "";
+async function showBuyins() {
+  const list = await api("/sell?status=" + buyFilter);
+  app.innerHTML = `
+  <div class="bar"><h2>Buy-in requests</h2></div>
+  <p class="fine left">People who want to sell you their gear (from the “Vendez votre matériel” page). Ask them for photos on WhatsApp, then make an offer.</p>
+  <div class="seg"><button data-f="" class="${!buyFilter ? "on" : ""}">All</button>${Object.entries(BUY_EN).map(([k, v]) => `<button data-f="${k}" class="${k === buyFilter ? "on" : ""}">${v}</button>`).join("")}</div>
+  ${list.length ? "" : `<p class="empty">No requests yet.</p>`}
+  <div class="list">${list
+    .map((r) => {
+      const msg = `Bonjour ${r.name.split(" ")[0]}, merci pour votre demande ${r.ref} (${r.model}). Pouvez-vous nous envoyer quelques photos ?`;
+      return `<div class="item">
+      <div class="item-head"><b>${esc(r.model)}</b><span class="muted">${when(r.created_at)}</span></div>
+      <div class="muted">${esc(categories[r.category] || r.category)} · ${esc(r.condition || "")}${r.shutter_count != null ? ` · ${fmt(r.shutter_count)} shutter` : ""}${r.asking_price ? ` · asks <b>${fmt(r.asking_price)} DH</b>` : ""}</div>
+      ${r.accessories ? `<div class="muted">Includes: ${esc(r.accessories)}</div>` : ""}
+      ${r.note ? `<div class="muted">📝 ${esc(r.note)}</div>` : ""}
+      <div>${esc(r.name)} — ${esc(r.city)} · <span class="muted">${esc(r.ref)}</span></div>
+      <div class="item-actions">
+        <a class="mini" href="tel:${esc(r.phone.replace(/[^\d+]/g, ""))}">📞 ${esc(r.phone)}</a>
+        <a class="mini wa" href="https://wa.me/${intl(r.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>
+        <select data-buy="${r.id}">${Object.entries(BUY_EN).map(([k, v]) => `<option value="${k}"${k === r.status ? " selected" : ""}>${v}</option>`).join("")}</select>
+      </div>
+    </div>`;
+    })
+    .join("")}</div>`;
+  app.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { buyFilter = b.dataset.f; showBuyins(); }));
+  app.querySelectorAll("[data-buy]").forEach((sel) => (sel.onchange = async () => {
+    try { await api(`/sell/${sel.dataset.buy}`, { method: "PATCH", body: { status: sel.value } }); toast("Updated"); } catch (e) { toast(e.message, true); }
+  }));
+}
+
+// ---------- Settings (owner): delivery fees ----------
+async function showSettings() {
+  const st = await api("/settings");
+  app.innerHTML = `
+  <div class="bar"><h2>Settings</h2></div>
+  <form class="order" id="sf">
+    <h2>Delivery fees</h2>
+    <p class="fine left">Shown to customers in the cart as soon as they type their city, and added to the order total. Leave everything empty to keep saying “fees given on the confirmation call”.</p>
+    <div class="two">
+      <label><span>Default fee <small>(DH, all other cities)</small></span><input name="delivery_default" type="number" min="0" inputmode="numeric" value="${esc(st.delivery_default)}" placeholder="e.g. 40"></label>
+      <label><span>Free delivery from <small>(DH, optional)</small></span><input name="delivery_free_over" type="number" min="0" inputmode="numeric" value="${esc(st.delivery_free_over)}" placeholder="e.g. 3000"></label>
+    </div>
+    <label><span>Price per city <small>(one per line: City = fee)</small></span><textarea name="delivery_cities" rows="8" placeholder="Agadir = 20&#10;Marrakech = 30&#10;Casablanca = 35&#10;Ouarzazate = 40">${esc(st.delivery_cities)}</textarea></label>
+    <button type="submit">Save</button>
+  </form>`;
+  app.querySelector("#sf").onsubmit = async (e) => {
+    e.preventDefault();
+    try { const r = await api("/settings", { method: "PUT", body: Object.fromEntries(new FormData(e.target)) }); toast(`Saved ✓ (${r.rules.cities.length} cities)`); }
+    catch (err) { toast(err.message, true); }
+  };
+}
+
 // ---------- Team (owner) ----------
 async function showTeam() {
   const users = await api("/users");
@@ -460,7 +518,7 @@ const ACTIONS = {
   "2fa.enabled": "2FA turned on", "2fa.disabled": "2FA turned off", "session.revoked": "Device signed out",
   "product.created": "Product added", "product.updated": "Product edited", "product.deleted": "Product deleted",
   "order.status": "Order status changed", "user.created": "Team member added", "user.deleted": "Team member removed", "user.reset": "Password reset",
-  "review.status": "Review moderated", "demo.loaded": "Demo products added", "demo.removed": "Demo products removed", "app.connected": "App connected", "app.revoked": "App disconnected",
+  "review.status": "Review moderated", "demo.loaded": "Demo products added", "settings.updated": "Settings changed", "buyin.status": "Buy-in request updated", "demo.removed": "Demo products removed", "app.connected": "App connected", "app.revoked": "App disconnected",
 };
 async function showAudit() {
   const rows = await api("/audit");

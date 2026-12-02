@@ -7,7 +7,10 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Cash-on-delivery checkout**: checks Moroccan phone numbers, has a spam trap, and limits orders per connection.
 - **Filters**: by category, new/used, brand and price, plus sorting. Product pages show "Vous aimerez aussi" suggestions.
 - **Verified reviews**: after delivery, the backoffice gives you a private review link to send to the customer on WhatsApp. Only those customers can leave a review. You moderate reviews before they go live, and the star ratings appear in Google results through structured data.
-- **Info pages**: À propos, Livraison & retours, Garantie, Avis clients.
+- **Info pages**: À propos, Livraison & retours, Garantie, Avis clients, and a FAQ with FAQPage structured data.
+- **Order tracking** (`/suivi`): customers enter their order number + phone and see a status timeline. Guesses are rate-limited.
+- **"Vendez votre matériel"** (`/vendre`): people describe gear they want to sell you. Each request lands in Backoffice → Buy-ins and sends a Telegram alert.
+- **Delivery fees** (Backoffice → Settings): a default fee, a price per city and an optional free-delivery threshold. The cart shows the fee as soon as the customer types their city, and it's added to the order total.
 - **MCP server** at `/mcp`: manage the store from Claude (see below).
 - **Alerts**: each new order is sent to your Telegram, and the customer gets a WhatsApp confirm button
 - **Backoffice** at `/admin` (in English; the store itself is in French):
@@ -72,7 +75,7 @@ How it's secured:
 - Claude acts with your account and role, and every change it makes is written to the activity log.
 - You can disconnect it anytime in **Backoffice → Security → Connected apps**.
 
-Tools: `get_dashboard`, `list_orders`, `get_order`, `update_order_status`, `list_products`, `get_product`, `create_product`, `update_product`, `delete_product` (owner only), `list_reviews`, `moderate_review`. Photos are still added in the backoffice.
+Tools: `get_dashboard`, `list_buyin_requests`, `update_buyin_request`, `set_delivery_fees`, `load_demo_products`, `remove_demo_products`, `list_orders`, `get_order`, `update_order_status`, `list_products`, `get_product`, `create_product`, `update_product`, `delete_product` (owner only), `list_reviews`, `moderate_review`. Photos are still added in the backoffice.
 
 ## Change settings
 

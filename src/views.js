@@ -127,7 +127,7 @@ ${lang === "en" ? "" : `<footer class="foot">
       </div>
     </div>
     <nav aria-label="Boutique"><b>Boutique</b>${Object.entries(CATEGORIES).map(([k, v]) => `<a href="/?cat=${k}">${v}</a>`).join("")}<a href="/?cond=occasion">Occasions vérifiées</a></nav>
-    <nav aria-label="Aide"><b>Aide</b><a href="/livraison-retours">Livraison &amp; retours</a><a href="/garantie">Garantie</a><a href="/avis">Avis clients</a><a href="/a-propos">À propos</a></nav>
+    <nav aria-label="Aide"><b>Aide</b><a href="/faq">Questions fréquentes</a><a href="/suivi">Suivre ma commande</a><a href="/vendre">Vendre mon matériel</a><a href="/livraison-retours">Livraison &amp; retours</a><a href="/garantie">Garantie</a><a href="/avis">Avis clients</a><a href="/a-propos">À propos</a></nav>
     <div><b>Contact</b><a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp : ${esc(prettyPhone(env.WHATSAPP))}</a><span>Réponse rapide, en français ou en darija.</span></div>
   </div>
   <p class="copy">© ${new Date().getFullYear()} ${esc(env.SHOP_NAME || "Techmare Camera")} · Boutique 100&nbsp;% en ligne · Paiement à la livraison</p>
@@ -353,7 +353,13 @@ ${similar.length ? `<section class="similar"><h2>Vous aimerez aussi</h2><div cla
   });
 }
 
-export function cartPage(env, { items, total, notes }, { error = "", form = {} } = {}) {
+export function cartPage(env, { items, total, notes }, { error = "", form = {}, rules = { default: null, freeOver: null, cities: [] }, fee = null } = {}) {
+  const subtotal = total;
+  const feeText = (f) => (f === null ? "Selon la ville" : f === 0 ? "Gratuite" : `${fmt(f)} DH`);
+  const shownFee = form.city ? fee : rules.default !== null && rules.cities.length === 0 ? fee : null;
+  const grand = subtotal + (shownFee || 0);
+  const rulesJson = esc(JSON.stringify({ d: rules.default, f: rules.freeOver, c: rules.cities.map((c) => [c.key, c.fee]), s: subtotal }));
+  const cityList = [...new Set([...rules.cities.map((c) => c.city), ...CITIES])];
   const line = ({ product: p, qty }) => `<li class="line">
     <a href="/p/${esc(p.slug)}" class="line-img">${p.images[0] ? `<img src="/img/${p.images[0]}/t" width="480" height="480" alt="" loading="lazy">` : PLACEHOLDER}</a>
     <div class="line-info">
@@ -378,22 +384,27 @@ ${notes.map((n) => `<p class="notice">${esc(n)}</p>`).join("")}
 ${items.length
   ? `<div class="cart">
   <ul class="lines">${items.map(line).join("")}</ul>
-  <form class="order checkout" method="post" action="/commande" id="commande">
-    <div class="sum"><span>Total</span><b>${fmt(total)} DH</b></div>
-    <p class="fine left">Frais de livraison annoncés à l'appel de confirmation. Vous testez avant de payer.</p>
+  <form class="order checkout" method="post" action="/commande" id="commande" data-rules="${rulesJson}">
+    <div class="sum-lines">
+      <div><span>Sous-total</span><b>${fmt(subtotal)} DH</b></div>
+      <div><span>Livraison${rules.freeOver !== null && subtotal < rules.freeOver ? ` <small>(offerte dès ${fmt(rules.freeOver)} DH)</small>` : ""}</span><b id="fee">${feeText(shownFee)}</b></div>
+    </div>
+    <div class="sum"><span>Total</span><b id="grand">${fmt(grand)} DH</b></div>
+    <p class="fine left" id="fee-note"${shownFee === null ? "" : " hidden"}>Indiquez votre ville pour voir les frais de livraison${rules.default === null ? ", ou ils vous seront annoncés à l'appel de confirmation" : ""}. Vous testez avant de payer.</p>
     <h2>Vos coordonnées</h2>
     ${error ? `<p class="error">${esc(error)}</p>` : ""}
     <label>Nom complet<input name="name" required maxlength="80" autocomplete="name" value="${v("name")}"></label>
     <label>Téléphone<input name="phone" type="tel" required inputmode="tel" placeholder="06 12 34 56 78" autocomplete="tel" value="${v("phone")}"></label>
     <label>Ville<input name="city" required list="cities" maxlength="60" autocomplete="address-level2" value="${v("city")}"></label>
-    <datalist id="cities">${CITIES.map((c) => `<option value="${c}">`).join("")}</datalist>
+    <datalist id="cities">${cityList.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
     <label><span>Adresse <small>(facultatif)</small></span><input name="address" maxlength="200" autocomplete="street-address" value="${v("address")}"></label>
     <label><span>Remarque <small>(facultatif)</small></span><textarea name="note" rows="2" maxlength="300">${v("note")}</textarea></label>
     <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-    <button type="submit">Commander · ${fmt(total)} DH</button>
+    <button type="submit" id="pay">Commander · ${fmt(grand)} DH</button>
     <p class="fine">Paiement à la livraison. On vous appelle pour confirmer avant l'envoi.</p>
   </form>
-</div>`
+</div>
+<script src="/shop.js?v=1" defer></script>`
   : `<div class="empty-cart"><p>Votre panier est vide.</p><a class="btn" href="/">Voir les produits</a></div>`}`,
   });
 }
@@ -443,12 +454,14 @@ export function thanksPage(env, order, items = []) {
   <p>Votre commande <b>${esc(order.ref)}</b> est bien reçue.</p>
   <div class="recap">
     ${items.map((i) => `<div><span>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ""}</span><b>${fmt(i.price * i.qty)} DH</b></div>`).join("")}
+    <div><span>Livraison</span><b>${order.delivery_fee == null ? "Annoncée à l'appel" : order.delivery_fee ? `${fmt(order.delivery_fee)} DH` : "Gratuite"}</b></div>
     <div><span>Total</span><b>${fmt(order.total ?? order.price)} DH</b></div>
     <div><span>Livraison</span><b>${esc(order.city)}</b></div>
     <div><span>Paiement</span><b>À la livraison</b></div>
   </div>
   <p>On vous appelle très vite au <b>${esc(order.phone)}</b> pour confirmer. Pour aller plus vite :</p>
   <a class="btn wa" href="https://wa.me/${esc(env.WHATSAPP)}?text=${waText}" target="_blank" rel="noopener">Confirmer sur WhatsApp</a>
+  <p class="fine">Gardez votre numéro <b>${esc(order.ref)}</b> : il permet de <a href="/suivi">suivre votre commande</a>.</p>
   <a class="link" href="/">Continuer mes achats</a>
 </section>`,
   });
@@ -533,6 +546,6 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=7" type="module"></script>
+<script src="/admin.js?v=8" type="module"></script>
 </body></html>`;
 }

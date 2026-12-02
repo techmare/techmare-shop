@@ -119,6 +119,16 @@ const SCHEMA = [
     last_used TEXT,
     created_at TEXT DEFAULT (datetime('now'))
   )`,
+  `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`,
+  `CREATE TABLE IF NOT EXISTS sell_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref TEXT UNIQUE NOT NULL,
+    name TEXT, phone TEXT, city TEXT,
+    category TEXT, model TEXT, shutter_count INTEGER, condition TEXT, accessories TEXT,
+    asking_price INTEGER, note TEXT,
+    status TEXT DEFAULT 'new',
+    created_at TEXT DEFAULT (datetime('now'))
+  )`,
   `CREATE TABLE IF NOT EXISTS rate_limits (key TEXT NOT NULL, ts INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_rl ON rate_limits(key, ts)`,
   `CREATE TABLE IF NOT EXISTS audit_log (
@@ -144,6 +154,7 @@ export async function ensureSchema(db) {
   await addColumn(db, "orders", "review_token", "TEXT");
   await addColumn(db, "orders", "total", "INTEGER");
   await addColumn(db, "products", "demo", "INTEGER DEFAULT 0");
+  await addColumn(db, "orders", "delivery_fee", "INTEGER");
   ready = true;
 }
 
@@ -376,9 +387,9 @@ function makeRef() {
 
 // Cart order: items = [{ product, qty }]. Stock for every item is reserved in one transaction;
 // if any item ran out meanwhile, the whole order is rolled back and null is returned.
-export async function createOrder(db, items, form) {
+export async function createOrder(db, items, form, deliveryFee = null) {
   const ref = makeRef();
-  const total = items.reduce((sum, i) => sum + i.product.price * i.qty, 0);
+  const total = items.reduce((sum, i) => sum + i.product.price * i.qty, 0) + (deliveryFee || 0);
   const summary = items.length === 1
     ? `${items[0].product.name}${items[0].qty > 1 ? ` ×${items[0].qty}` : ""}`
     : `${items[0].product.name} + ${items.length - 1} autre${items.length > 2 ? "s" : ""}`;
@@ -389,9 +400,9 @@ export async function createOrder(db, items, form) {
   }
   stmts.push(
     db.prepare(
-      `INSERT INTO orders (ref, product_id, product_name, price, total, customer_name, phone, city, address, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(ref, items[0].product.id, summary, total, total, form.name, form.phone, form.city, form.address, form.note)
+      `INSERT INTO orders (ref, product_id, product_name, price, total, delivery_fee, customer_name, phone, city, address, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(ref, items[0].product.id, summary, total, total, deliveryFee, form.name, form.phone, form.city, form.address, form.note)
   );
   for (const { product, qty } of items) {
     stmts.push(
@@ -537,4 +548,80 @@ export async function setReviewStatus(db, id, status) {
   if (!["pending", "approved", "hidden"].includes(status)) throw new Error("Unknown review status");
   const r = await db.prepare(`UPDATE reviews SET status = ? WHERE id = ?`).bind(status, id).run();
   if (!r.meta.changes) throw new Error("Review not found");
+}
+
+// ---------- Settings (delivery fees etc.) ----------
+export async function getSettings(db) {
+  const { results } = await db.prepare(`SELECT key, value FROM settings`).all();
+  return Object.fromEntries(results.map((r) => [r.key, r.value]));
+}
+
+export async function saveSettings(db, values) {
+  const stmts = Object.entries(values).map(([k, v]) =>
+    v === null || v === "" ? db.prepare(`DELETE FROM settings WHERE key = ?`).bind(k) : db.prepare(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(k, String(v))
+  );
+  if (stmts.length) await db.batch(stmts);
+}
+
+const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+
+// Delivery rules from settings: { default: 35|null, freeOver: 3000|null, cities: [{ city, fee }] }
+export function deliveryRules(settings) {
+  const int = (v) => (v === undefined || v === null || v === "" || isNaN(+v) ? null : Math.max(0, Math.round(+v)));
+  const cities = String(settings.delivery_cities || "")
+    .split("\n")
+    .map((l) => l.split(/[=:]/))
+    .filter((p) => p.length === 2 && p[0].trim() && int(p[1]) !== null)
+    .map(([c, f]) => ({ city: c.trim(), key: norm(c), fee: int(f) }));
+  return { default: int(settings.delivery_default), freeOver: int(settings.delivery_free_over), cities };
+}
+
+// Returns the fee in DH, 0 if free, or null if unknown (fee then given on the confirmation call).
+export function deliveryFee(rules, city, subtotal) {
+  if (rules.freeOver !== null && subtotal >= rules.freeOver) return 0;
+  const match = rules.cities.find((c) => c.key === norm(city));
+  if (match) return match.fee;
+  return rules.default;
+}
+
+// ---------- Order tracking ----------
+export async function trackOrder(db, ref, phone) {
+  const o = await getOrder(db, String(ref || "").trim().toUpperCase());
+  if (!o) return null;
+  const digits = (p) => String(p).replace(/\D/g, "").replace(/^212/, "0");
+  if (digits(o.phone) !== digits(phone)) return null;
+  o.items = await orderItems(db, o);
+  return o;
+}
+
+// ---------- Sell requests ("Vendez votre matériel") ----------
+export const SELL_STATUSES = ["new", "contacted", "bought", "declined"];
+
+export async function createSellRequest(db, f) {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let ref = "VR-";
+  for (const b of crypto.getRandomValues(new Uint8Array(5))) ref += chars[b % chars.length];
+  const int = (v) => (v === "" || v == null || isNaN(+v) ? null : Math.max(0, Math.round(+v)));
+  await db
+    .prepare(
+      `INSERT INTO sell_requests (ref, name, phone, city, category, model, shutter_count, condition, accessories, asking_price, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(ref, f.name, f.phone, f.city, CATEGORIES[f.category] ? f.category : "boitier", f.model, int(f.shutter_count), f.condition, f.accessories, int(f.asking_price), f.note)
+    .run();
+  return ref;
+}
+
+export async function listSellRequests(db, status) {
+  const { results } = await db
+    .prepare(`SELECT * FROM sell_requests ${status ? "WHERE status = ?" : ""} ORDER BY id DESC LIMIT 200`)
+    .bind(...(status ? [status] : []))
+    .all();
+  return results;
+}
+
+export async function setSellStatus(db, id, status) {
+  if (!SELL_STATUSES.includes(status)) throw new Error("Unknown status");
+  const r = await db.prepare(`UPDATE sell_requests SET status = ? WHERE id = ?`).bind(status, id).run();
+  if (!r.meta.changes) throw new Error("Request not found");
 }

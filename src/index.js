@@ -5,6 +5,7 @@ import { notifyNewOrder } from "./notify.js";
 import { infoPage, INFO_PAGES } from "./pages.js";
 import * as cart from "./cart.js";
 import { loadDemo, removeDemo } from "./demo.js";
+import { faqPage, trackPage, sellPage } from "./pages2.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 
 // Hash of the inlined CSS, so the CSP allows exactly that <style> block and nothing else.
@@ -116,13 +117,54 @@ async function route(request, env, ctx) {
     }
 
     if (INFO_PAGES.includes(path) && method === "GET") return html(infoPage(env, url.origin, path));
+    if (path === "/faq" && method === "GET") return html(faqPage(env, url.origin));
+
+    if (path === "/suivi") {
+      if (method === "GET") return html(trackPage(env), 200, NO_STORE);
+      if (method === "POST") {
+        if (!auth.sameOrigin(request)) return new Response("Forbidden", { status: 403 });
+        const f = await request.formData();
+        const ref = String(f.get("ref") || "").trim().toUpperCase().slice(0, 12);
+        const phone = String(f.get("phone") || "").slice(0, 20);
+        // Limit guesses: an order is only shown with its reference AND the right phone number.
+        if (await auth.rateLimited(env.DB, `track:${auth.clientIp(request)}`, 15, 3600))
+          return html(trackPage(env, { ref, phone, error: "Trop de recherches. Réessayez dans une heure ou écrivez-nous sur WhatsApp." }), 429, NO_STORE);
+        const order = await db.trackOrder(env.DB, ref, phone);
+        if (!order) return html(trackPage(env, { ref, phone, error: "Aucune commande trouvée avec ce numéro et ce téléphone." }), 404, NO_STORE);
+        return html(trackPage(env, { order, ref, phone }), 200, NO_STORE);
+      }
+    }
+
+    if (path === "/vendre") {
+      if (method === "GET") return html(sellPage(env));
+      if (method === "POST") {
+        if (!auth.sameOrigin(request)) return new Response("Forbidden", { status: 403 });
+        const f = await request.formData();
+        const get = (k, max) => String(f.get(k) || "").trim().slice(0, max);
+        if (get("website", 100)) return redirect("/");
+        const form = {
+          name: get("name", 80), phone: get("phone", 20), city: get("city", 60), category: get("category", 20), model: get("model", 100),
+          shutter_count: get("shutter_count", 9), condition: get("condition", 40), accessories: get("accessories", 200), asking_price: get("asking_price", 9), note: get("note", 400),
+        };
+        const digits = form.phone.replace(/\D/g, "");
+        if (!form.name || !form.city || !form.model || !(/^0[5-7]\d{8}$/.test(digits) || /^212[5-7]\d{8}$/.test(digits)))
+          return html(sellPage(env, { form, error: "Vérifiez le modèle, votre nom, votre ville et votre téléphone (ex : 06 12 34 56 78)." }), 400, NO_STORE);
+        if (await auth.rateLimited(env.DB, `sell:${auth.clientIp(request)}`, 5, 3600))
+          return html(sellPage(env, { form, error: "Trop de demandes. Écrivez-nous directement sur WhatsApp." }), 429, NO_STORE);
+        const ref = await db.createSellRequest(env.DB, form);
+        const { sendTelegram } = await import("./notify.js");
+        ctx.waitUntil(sendTelegram(env, `📷 New buy-in request ${ref}\n${form.model} (${form.condition})${form.asking_price ? ` — asks ${form.asking_price} DH` : ""}\n👤 ${form.name} · ${form.phone} · ${form.city}\nBackoffice: ${url.origin}/admin#buyins`));
+        return html(sellPage(env, { done: ref }), 200, NO_STORE);
+      }
+    }
 
     if (path === "/panier" && method === "GET") {
       const lines = cart.readCart(request);
       const c = await cart.loadCart(env.DB, lines);
       const fixed = new Map(c.items.map((i) => [i.product.id, i.qty]));
       const headers = { "cache-control": "no-store", ...(c.notes.length ? { "set-cookie": cart.cartCookie(fixed) } : {}) };
-      return html(views.cartPage(env, c), 200, headers);
+      const rules = db.deliveryRules(await db.getSettings(env.DB));
+      return html(views.cartPage(env, c, { rules, fee: db.deliveryFee(rules, "", c.total) }), 200, headers);
     }
     if (path === "/panier" && method === "POST") {
       const f = await request.formData();
@@ -168,14 +210,14 @@ async function route(request, env, ctx) {
     }
 
     if (path === "/robots.txt")
-      return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
+      return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /suivi\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
         headers: { "content-type": "text/plain; charset=utf-8" },
       });
 
     if (path === "/sitemap.xml") {
       const rows = await db.sitemapRows(env.DB);
       const urls = [`<url><loc>${url.origin}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`]
-        .concat([`<url><loc>${url.origin}/avis</loc><changefreq>weekly</changefreq></url>`])
+        .concat([`<url><loc>${url.origin}/avis</loc><changefreq>weekly</changefreq></url>`, `<url><loc>${url.origin}/faq</loc><changefreq>monthly</changefreq></url>`, `<url><loc>${url.origin}/vendre</loc><changefreq>monthly</changefreq></url>`])
         .concat(INFO_PAGES.map((p) => `<url><loc>${url.origin}${p}</loc><changefreq>monthly</changefreq></url>`))
         .concat(rows.map((r) => `<url><loc>${url.origin}/p/${r.slug}</loc><lastmod>${r.created_at.slice(0, 10)}</lastmod></url>`));
       return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, {
@@ -210,18 +252,21 @@ async function placeOrder(request, env, ctx, url) {
 
   const c = await cart.loadCart(env.DB, cart.readCart(request));
   if (!c.items.length) return redirect("/panier");
-  const form = { name: get("name", 80), phone: get("phone", 20), city: get("city", 60), address: get("address", 200), note: get("note", 300) };
+  const titleCase = (t) => t.replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+  const form = { name: get("name", 80), phone: get("phone", 20), city: titleCase(get("city", 60)), address: get("address", 200), note: get("note", 300) };
   const digits = form.phone.replace(/\D/g, "");
   const validPhone = /^0[5-7]\d{8}$/.test(digits) || /^212[5-7]\d{8}$/.test(digits);
+  const rules = db.deliveryRules(await db.getSettings(env.DB));
+  const fee = db.deliveryFee(rules, form.city, c.total);
   if (!form.name || !form.city || !validPhone) {
-    return html(views.cartPage(env, c, { form, error: "Vérifiez votre nom, ville et numéro de téléphone (ex : 06 12 34 56 78)." }), 400, NO_STORE);
+    return html(views.cartPage(env, c, { form, rules, fee, error: "Vérifiez votre nom, ville et numéro de téléphone (ex : 06 12 34 56 78)." }), 400, NO_STORE);
   }
   // Max 5 orders per hour from the same connection: stops fake-order spam from emptying stock.
   if (await auth.rateLimited(env.DB, `order:${auth.clientIp(request)}`, 5, 3600)) {
     return views.messagePage(env, "Trop de commandes", "Merci de nous contacter directement sur WhatsApp.", 429);
   }
-  const ref = await db.createOrder(env.DB, c.items, form);
-  if (!ref) return html(views.cartPage(env, await cart.loadCart(env.DB, cart.readCart(request)), { form, error: "Un article vient d'être vendu. Vérifiez votre panier puis réessayez." }), 409, NO_STORE);
+  const ref = await db.createOrder(env.DB, c.items, form, fee);
+  if (!ref) return html(views.cartPage(env, await cart.loadCart(env.DB, cart.readCart(request)), { form, rules, fee, error: "Un article vient d'être vendu. Vérifiez votre panier puis réessayez." }), 409, NO_STORE);
   const order = await db.getOrder(env.DB, ref);
   ctx.waitUntil(notifyNewOrder(env, order, await db.orderItems(env.DB, order), url.origin));
   return redirect(`/merci/${ref}`, { "set-cookie": cart.cartCookie(new Map()) });
@@ -390,6 +435,32 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   if ((m = path.match(/^\/orders\/(\d+)$/)) && method === "PATCH") {
     await db.setOrderStatus(DB, +m[1], body.status);
     await log("order.status", `#${m[1]} → ${STATUS_EN[body.status] || body.status}`);
+    return json({ ok: true });
+  }
+
+  // --- settings (owner) ---
+  if (path === "/settings" && method === "GET") {
+    ownerOnly();
+    const st = await db.getSettings(DB);
+    return json({ delivery_default: st.delivery_default ?? "", delivery_free_over: st.delivery_free_over ?? "", delivery_cities: st.delivery_cities ?? "" });
+  }
+  if (path === "/settings" && method === "PUT") {
+    ownerOnly();
+    const clean = (v) => (v === "" || v == null ? "" : String(Math.max(0, Math.round(+v)) || 0));
+    await db.saveSettings(DB, {
+      delivery_default: clean(body.delivery_default),
+      delivery_free_over: clean(body.delivery_free_over),
+      delivery_cities: String(body.delivery_cities || "").slice(0, 4000),
+    });
+    await log("settings.updated", "delivery fees");
+    return json({ ok: true, rules: db.deliveryRules(await db.getSettings(DB)) });
+  }
+
+  // --- buy-in requests ---
+  if (path === "/sell" && method === "GET") return json(await db.listSellRequests(DB, url.searchParams.get("status") || ""));
+  if ((m = path.match(/^\/sell\/(\d+)$/)) && method === "PATCH") {
+    await db.setSellStatus(DB, +m[1], body.status);
+    await log("buyin.status", `#${m[1]} → ${body.status}`);
     return json({ ok: true });
   }
 

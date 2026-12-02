@@ -310,6 +310,7 @@ const orderOut = (o, origin) => ({
   ref: o.ref,
   status: STATUS_FROM_DB[o.status] || o.status,
   total_dh: o.total ?? o.price,
+  delivery_fee_dh: o.delivery_fee ?? null,
   items: (o.items || []).map((i) => ({ product_id: i.product_id, name: i.name, qty: i.qty, price_dh: i.price })),
   customer: { name: o.customer_name, phone: o.phone, city: o.city, address: o.address || null },
   note: o.note || null,
@@ -486,6 +487,48 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     ownerOnly: true,
     run: async (_, { env }) => removeDemo(env),
+  },
+  {
+    name: "list_buyin_requests",
+    title: "List buy-in requests",
+    description: "Requests from people who want to sell their gear to the store (from the 'Vendez votre matériel' page). Status: new, contacted, bought, declined.",
+    inputSchema: { type: "object", properties: { status: { type: "string", enum: ["new", "contacted", "bought", "declined"] } } },
+    annotations: { readOnlyHint: true },
+    run: async (a, { env }) => ({ requests: await db.listSellRequests(env.DB, a.status || "") }),
+  },
+  {
+    name: "update_buyin_request",
+    title: "Update a buy-in request",
+    description: "Change the status of a buy-in request by its id.",
+    inputSchema: { type: "object", properties: { id: { type: "integer" }, status: { type: "string", enum: ["new", "contacted", "bought", "declined"] } }, required: ["id", "status"] },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    run: async (a, { env }) => {
+      await db.setSellStatus(env.DB, +a.id, a.status);
+      return { id: +a.id, status: a.status };
+    },
+  },
+  {
+    name: "set_delivery_fees",
+    title: "Set delivery fees",
+    description: "Owner only. Set delivery fees shown in the cart: default fee for all cities, optional free-delivery threshold, and per-city prices. Pass null/omit to leave a value unchanged; pass an empty cities list to clear per-city prices.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        default_fee_dh: { type: ["integer", "null"], minimum: 0 },
+        free_over_dh: { type: ["integer", "null"], minimum: 0 },
+        cities: { type: "array", items: { type: "object", properties: { city: { type: "string" }, fee_dh: { type: "integer", minimum: 0 } }, required: ["city", "fee_dh"] } },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    ownerOnly: true,
+    run: async (a, { env }) => {
+      const v = {};
+      if (a.default_fee_dh !== undefined) v.delivery_default = a.default_fee_dh === null ? "" : String(a.default_fee_dh);
+      if (a.free_over_dh !== undefined) v.delivery_free_over = a.free_over_dh === null ? "" : String(a.free_over_dh);
+      if (Array.isArray(a.cities)) v.delivery_cities = a.cities.map((c) => `${String(c.city).replace(/[=:\n]/g, " ").trim()} = ${Math.max(0, Math.round(+c.fee_dh))}`).join("\n");
+      await db.saveSettings(env.DB, v);
+      return db.deliveryRules(await db.getSettings(env.DB));
+    },
   },
   {
     name: "list_reviews",
