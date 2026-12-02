@@ -1,3 +1,4 @@
+import { POPULAR } from "./search.js";
 import { CATEGORIES, CONDITIONS, SORTS, PRICE_RANGES } from "./db.js";
 import { fmt } from "./notify.js";
 import CSS from "../public/style.css";
@@ -118,7 +119,7 @@ ${lang === "en" ? "" : `<div class="announce">Livraison partout au Maroc<span ar
 <header class="top">
   <a href="/" class="brand" aria-label="Techmare Camera — accueil">${LOGO}<span class="sub">camera</span></a>
   ${lang === "en" ? "" : `<nav class="main-nav" aria-label="Catégories">${Object.entries(CATEGORIES).map(([k, v]) => `<a href="/?cat=${k}">${v}</a>`).join("")}<a href="/?cond=occasion">Occasions</a></nav>`}
-  ${lang === "en" ? `<a class="wa-top" href="/">View store</a>` : `<div class="top-actions">
+  ${lang === "en" ? `<a class="signout" href="/">View store</a>` : `<div class="top-actions">
     <a class="cart-link" href="/recherche" aria-label="Rechercher">${ICONS.search}</a>
     <a class="wa-top" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICONS.whatsapp}<span class="wa-label">WhatsApp</span></a>
     <a class="cart-link" href="/panier" aria-label="Panier">${ICONS.bag}<!--CARTCOUNT--></a>
@@ -205,7 +206,7 @@ export function homePage(env, products, f, origin = "", { brands = [], reviews =
       <span class="cat-img">${key === "" ? ICONS.grid : c?.cover ? `<img src="/img/${c.cover}/t" width="480" height="480" alt="" decoding="async">` : ICONS["cam_" + key] || ""}</span>
       <span class="cat-label">${label}</span></a>`;
   };
-  const title = q ? `Résultats pour « ${esc(q)} »` : cat ? esc(CATEGORIES[cat]) : cond === "occasion" ? "Occasions vérifiées" : cond === "neuf" ? "Matériel neuf" : "Nouveautés";
+  const title = q ? `Résultats pour « ${esc(q)} »` : cat ? esc(CATEGORIES[cat]) + (brand ? ` ${esc(brand)}` : "") : brand ? esc(brand) : cond === "occasion" ? "Occasions vérifiées" : cond === "neuf" ? "Matériel neuf" : "Nouveautés";
 
   return layout(env, {
     url: filtered ? "" : `${origin}/`,
@@ -269,7 +270,7 @@ ${partial ? `<p class="notice">Pas de résultat exact pour « ${esc(q)} ». Voic
 ${products.length
   ? `<section class="grid" aria-label="Produits">${productCards(products)}</section>`
   : `<div class="empty">${q
-      ? `<p>Aucun résultat pour « ${esc(q)} ».</p><p>Essayez un autre mot, ou <a href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je cherche : ${q}`)}" target="_blank" rel="noopener">demandez-nous sur WhatsApp</a> : on peut vous le trouver.</p>`
+      ? `<p>Aucun résultat pour « ${esc(q)} ».</p><p>Essayez un autre mot, ou <a href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je cherche : ${q}`)}" target="_blank" rel="noopener">demandez-nous sur WhatsApp</a> : on peut vous le trouver.</p><div class="popular center">${POPULAR.map((t) => `<a class="chip" href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>`
       : filtered ? `Aucun produit ne correspond. <a href="/">Voir tout</a>` : "Aucun produit pour l'instant. Revenez bientôt !"}</div>`}
 ${!filtered && showReviews ? reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length }) : ""}
 <script src="/search.js?v=1" defer></script>
@@ -480,7 +481,7 @@ export function reviewsPage(env, reviews, summary, origin) {
     body: summary.count
       ? `<div class="info-wide">${reviewsSection(reviews, summary, { title: "Avis clients" })}
   <p class="note">Seuls les clients ayant reçu leur commande peuvent laisser un avis, grâce à un lien personnel envoyé après la livraison.</p></div>`
-      : `<section class="thanks"><h1>Avis clients</h1><p>Les premiers avis arrivent bientôt. Seuls les clients ayant reçu leur commande peuvent en laisser un.</p><a class="link" href="/">Retour à la boutique</a></section>`,
+      : `<section class="thanks"><h1>Avis clients</h1><p>Les premiers avis arrivent bientôt. Seuls les clients ayant reçu leur commande peuvent en laisser un.</p><a class="btn" href="/">Retour à la boutique</a></section>`,
   });
 }
 
@@ -519,7 +520,7 @@ export function thanksPage(env, order, items = []) {
     ${items.map((i) => `<div><span>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ""}</span><b>${fmt(i.price * i.qty)} DH</b></div>`).join("")}
     <div><span>Livraison</span><b>${order.delivery_fee == null ? "Annoncée à l'appel" : order.delivery_fee ? `${fmt(order.delivery_fee)} DH` : "Gratuite"}</b></div>
     <div><span>Total</span><b>${fmt(order.total ?? order.price)} DH</b></div>
-    <div><span>Livraison</span><b>${esc(order.city)}</b></div>
+    <div><span>Ville</span><b>${esc(order.city)}</b></div>
     <div><span>Paiement</span><b>À la livraison</b></div>
   </div>
   <p>On vous appelle très vite au <b>${esc(order.phone)}</b> pour confirmer. Pour aller plus vite :</p>
@@ -532,7 +533,7 @@ export function thanksPage(env, order, items = []) {
 
 export function messagePage(env, title, text, status = 200) {
   return new Response(
-    layout(env, { title, body: `<section class="thanks"><h1>${esc(title)}</h1><p>${esc(text)}</p><a class="link" href="/">Retour à la boutique</a></section>` }),
+    layout(env, { title, body: `<section class="thanks"><h1>${esc(title)}</h1><p>${esc(text)}</p><a class="btn" href="/">Retour à la boutique</a></section>` }),
     { status, headers: { "content-type": "text/html; charset=utf-8" } }
   );
 }
@@ -599,7 +600,7 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=12">
+<link rel="stylesheet" href="/style.css?v=13">
 <link rel="stylesheet" href="/admin.css?v=11">
 </head><body class="admin">
 <header class="top">

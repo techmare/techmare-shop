@@ -303,7 +303,10 @@ async function route(request, env, ctx) {
       return await backoffice(request, env, url, path, method);
     }
 
-    return env.ASSETS.fetch(request);
+    const asset = await env.ASSETS.fetch(request);
+    if (asset.status === 404 && method === "GET" && (request.headers.get("Accept") || "").includes("text/html"))
+      return views.messagePage(env, "Page introuvable", "Cette page n'existe pas ou a été déplacée. Retrouvez tout notre matériel sur l'accueil.", 404);
+    return asset;
   } catch (e) {
     const status = e.status || 400;
     if (status >= 500 || !e.status) console.error(e);

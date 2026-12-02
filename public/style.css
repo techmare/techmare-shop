@@ -555,3 +555,7 @@ h1, h2, h3, .price, .sum b, .feature-info b, .page-title, .track-head b, .review
 .lb-stage img.zoomed { cursor: grab; transition: none; }
 .lb-nav { display: flex; justify-content: center; gap: 16px; padding: 12px; }
 .lb-hint { opacity: .7; font-size: 13px; text-align: center; padding-bottom: 14px; }
+
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.popular.center { justify-content: center; margin-top: 14px; }
+.signout { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; cursor: pointer; white-space: nowrap; }

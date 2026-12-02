@@ -179,7 +179,7 @@ export function searchPage(env) {
     body: `<section class="search-page">
   <h1 class="sr-only">Rechercher</h1>
   <form class="search big" action="/" method="get" role="search">
-    <input type="search" name="q" placeholder="Que cherchez-vous ? Sony, objectif 50mm, drone…" aria-label="Rechercher un produit" enterkeyhint="search" autofocus data-suggest>
+    <input type="search" name="q" placeholder="Sony, objectif 50mm, drone…" aria-label="Rechercher un produit" enterkeyhint="search" autofocus data-suggest>
   </form>
   <p class="muted">Recherches populaires</p>
   <div class="popular">${POPULAR.map((t) => `<a class="chip" href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>
