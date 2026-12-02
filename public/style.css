@@ -559,3 +559,5 @@ h1, h2, h3, .price, .sum b, .feature-info b, .page-title, .track-head b, .review
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
 .popular.center { justify-content: center; margin-top: 14px; }
 .signout { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; cursor: pointer; white-space: nowrap; }
+.kit .added { margin: 0 0 10px; }
+.in-cart { font-size: 13px; font-weight: 700; color: var(--green); background: var(--ok-bg); padding: 9px 12px; border-radius: 999px; text-decoration: none; white-space: nowrap; }

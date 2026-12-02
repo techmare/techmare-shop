@@ -295,7 +295,7 @@ function descHtml(text) {
   return `<div class="desc">${html}</div>`;
 }
 
-export function productPage(env, p, origin, { reviews = [], summary = { count: 0 }, similar = [], added = false, kit = [], alerted = false, alertError = "" } = {}) {
+export function productPage(env, p, origin, { reviews = [], summary = { count: 0 }, similar = [], added = false, kitAdded = false, inCart = new Set(), kit = [], alerted = false, alertError = "" } = {}) {
   const gallery = p.images.length
     ? p.images
         .map(
@@ -403,10 +403,11 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
     ${p.description ? descHtml(p.description) : ""}
     ${kit.length ? `<section class="kit" id="kit" aria-labelledby="kit-title">
       <h2 id="kit-title">Complétez votre kit</h2>
+      ${kitAdded ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/panier">Voir le panier</a></div>` : ""}
       <ul>${kit.map((k) => `<li>
         <a href="/p/${esc(k.slug)}" class="kit-img" tabindex="-1" aria-hidden="true">${k.cover ? `<img src="/img/${k.cover}/t" width="480" height="480" alt="" loading="lazy" decoding="async">` : PLACEHOLDER}</a>
         <a href="/p/${esc(k.slug)}" class="kit-name">${esc([k.brand, k.name].filter(Boolean).join(" "))}<span>${fmt(k.price)} DH</span></a>
-        <form method="post" action="/panier"><input type="hidden" name="id" value="${k.id}"><input type="hidden" name="action" value="add"><input type="hidden" name="back" value="${esc(p.slug)}"><button type="submit" name="go" value="stay" aria-label="Ajouter ${esc(k.name)} au panier">+ Ajouter</button></form>
+        ${inCart.has(k.id) ? `<a class="in-cart" href="/panier" aria-label="${esc(k.name)} est dans le panier">✓ Dans le panier</a>` : `<form method="post" action="/panier"><input type="hidden" name="id" value="${k.id}"><input type="hidden" name="action" value="add"><input type="hidden" name="back" value="${esc(p.slug)}"><button type="submit" name="go" value="stay" aria-label="Ajouter ${esc(k.name)} au panier">+ Ajouter</button></form>`}
       </li>`).join("")}</ul>
     </section>` : ""}
   </div>
@@ -600,7 +601,7 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=13">
+<link rel="stylesheet" href="/style.css?v=14">
 <link rel="stylesheet" href="/admin.css?v=11">
 </head><body class="admin">
 <header class="top">

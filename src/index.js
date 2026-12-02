@@ -132,6 +132,8 @@ async function route(request, env, ctx) {
         reviews, summary, kit,
         similar: similar.filter((x) => !kitIds.has(x.id)),
         added: url.searchParams.has("ajoute"),
+        kitAdded: url.searchParams.has("kit"),
+        inCart: new Set(cart.readCart(request).keys()),
         alerted: url.searchParams.has("alerte"),
       }));
     }
@@ -236,7 +238,7 @@ async function route(request, env, ctx) {
       const cookie = { "set-cookie": cart.cartCookie(lines) };
       if (f.get("go") === "stay") {
         const back = String(f.get("back") || "");
-        if (/^[a-z0-9-]{1,80}$/.test(back)) return redirect(`/p/${back}?ajoute=1#kit`, cookie);
+        if (/^[a-z0-9-]{1,80}$/.test(back)) return redirect(`/p/${back}?kit=1#kit`, cookie);
         const p = await db.getProduct(env.DB, { id: +f.get("id") });
         if (p) return redirect(`/p/${p.slug}?ajoute=1`, cookie);
       }
