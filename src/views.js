@@ -600,7 +600,7 @@ export function adminPage(env, user, csrf) {
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css?v=12">
-<link rel="stylesheet" href="/admin.css?v=10">
+<link rel="stylesheet" href="/admin.css?v=11">
 </head><body class="admin">
 <header class="top">
   <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>
@@ -609,6 +609,6 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=12" type="module"></script>
+<script src="/admin.js?v=13" type="module"></script>
 </body></html>`;
 }

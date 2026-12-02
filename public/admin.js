@@ -687,6 +687,12 @@ const ACTIONS = {
   "order.status": "Order status changed", "user.created": "Team member added", "user.deleted": "Team member removed", "user.reset": "Password reset",
   "review.status": "Review moderated", "demo.loaded": "Demo products added", "settings.updated": "Settings changed", "photo.imported": "Photo imported", "buyin.status": "Buy-in request updated", "demo.removed": "Demo products removed", "app.connected": "App connected", "app.revoked": "App disconnected",
 };
+// Older Claude entries were logged as raw JSON: show just the field names (and short values).
+const niceDetail = (d) => {
+  if (!d.startsWith("{")) return d;
+  const parts = [...d.matchAll(/"(\w+)":\s*("((?:[^"\\]|\\.)*)"?|[\d.]+|true|false|null)/g)].map(([, k, raw, str]) => (str !== undefined ? (str.length > 30 ? k : `${k}: ${str}`) : `${k}: ${raw}`));
+  return parts.length ? "changed " + parts.join(", ") : d.slice(0, 80);
+};
 let auditShown = 40, auditSec = false;
 async function showAudit() {
   const all = await api("/audit");
@@ -700,7 +706,7 @@ async function showAudit() {
     .map(
       (r) => `<div class="item log ${r.action.startsWith("login.") && r.action !== "login.ok" ? "warn" : ""}">
       <div class="item-head"><b>${esc(ACTIONS[r.action] || (r.action.startsWith("mcp.") ? "Claude: " + r.action.slice(4).replace(/_/g, " ") : r.action))}</b><span class="muted">${when(r.created_at)}</span></div>
-      <div class="muted">${esc(r.user_email)}${r.detail ? " · " + esc(r.detail) : ""}${r.ip ? " · " + esc(r.ip) : ""}</div>
+      <div class="muted">${esc(r.user_email)}${r.detail ? " · " + esc(niceDetail(r.detail)) : ""}${r.ip ? " · " + esc(r.ip) : ""}</div>
     </div>`
     )
     .join("")}</div>

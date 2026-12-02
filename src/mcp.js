@@ -27,6 +27,9 @@ const CORS = {
   "Access-Control-Allow-Headers": "Authorization, Content-Type, Mcp-Protocol-Version, Mcp-Session-Id",
   "Access-Control-Expose-Headers": "WWW-Authenticate",
 };
+// Short, readable log line: "id: 12, price: 3990, description" (long texts show only their field name).
+const argSummary = (a = {}) =>
+  Object.entries(a).map(([k, v]) => (v != null && typeof v === "object") || String(v).length > 30 ? k : `${k}: ${v}`).join(", ").slice(0, 200);
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS, ...headers } });
 const pkce = async (verifier) => auth.b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
@@ -274,7 +277,7 @@ async function rpc(m, c) {
       if (tool.ownerOnly && c.user.role !== "owner") return ok(toolError("Only the store owner can do this."));
       try {
         const data = await tool.run(params.arguments || {}, c);
-        if (!tool.annotations?.readOnlyHint) await auth.audit(c.env.DB, c.user, `mcp.${tool.name}`, JSON.stringify(params.arguments || {}).slice(0, 200), c.ip);
+        if (!tool.annotations?.readOnlyHint) await auth.audit(c.env.DB, c.user, `mcp.${tool.name}`, argSummary(params.arguments), c.ip);
         return ok({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }], structuredContent: data });
       } catch (e) {
         return ok(toolError(e.message));

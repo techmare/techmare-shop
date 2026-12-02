@@ -29,7 +29,7 @@
 .pthumb { width: 56px; height: 56px; border-radius: 10px; background: var(--soft); overflow: hidden; }
 .pthumb img { width: 100%; height: 100%; object-fit: cover; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.photos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 140px)); gap: 8px; }
 .photos:empty { display: none; }
 .ph-item { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--soft); }
 .ph-item img { width: 100%; height: 100%; object-fit: cover; }
@@ -81,7 +81,7 @@
 .cand.done span::before { content: "✓ Added · "; color: var(--green); font-weight: 700; }
 .tag.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .order.waiting { margin-top: 14px; }
-.tabs { position: sticky; top: 0; z-index: 5; padding-bottom: 10px; background: var(--bg); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.tabs { padding-bottom: 10px; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
 @media (min-width: 900px) { .tabs { -webkit-mask-image: none; mask-image: none; } }
 .tabs button { display: inline-flex; align-items: center; gap: 6px; }
 .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--red-ink); color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
