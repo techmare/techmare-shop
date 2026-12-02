@@ -39,7 +39,54 @@ const SCHEMA = [
     status TEXT DEFAULT 'nouvelle',
     created_at TEXT DEFAULT (datetime('now'))
   )`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status)`,
+  `CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT UNIQUE NOT NULL,
+    name TEXT,
+    role TEXT DEFAULT 'staff',
+    pass_hash TEXT NOT NULL,
+    must_change INTEGER DEFAULT 0,
+    totp_secret TEXT,
+    totp_pending TEXT,
+    totp_enabled INTEGER DEFAULT 0,
+    totp_last_step INTEGER DEFAULT 0,
+    failed_count INTEGER DEFAULT 0,
+    locked_until INTEGER,
+    last_login TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT UNIQUE NOT NULL,
+    user_id INTEGER NOT NULL,
+    csrf TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    ip TEXT,
+    user_agent TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS login_challenges (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    attempts INTEGER DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS rate_limits (key TEXT NOT NULL, ts INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_rl ON rate_limits(key, ts)`,
+  `CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    user_email TEXT,
+    action TEXT NOT NULL,
+    detail TEXT,
+    ip TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+  )`,
 ];
+
+// Only real image types are accepted and served (blocks uploading HTML/SVG disguised as a photo).
+export const IMAGE_MIMES = ["image/webp", "image/jpeg", "image/png"];
 
 let ready = false;
 export async function ensureSchema(db) {
@@ -129,6 +176,17 @@ function cleanProduct(input) {
   return p;
 }
 
+function validateImages(images) {
+  if (images == null) return;
+  if (!Array.isArray(images) || images.length > 8) throw new Error("8 photos maximum");
+  for (const img of images) {
+    if (img.id) continue;
+    if (typeof img.data !== "string" || img.data.length > 1_500_000 || !/^[A-Za-z0-9+/=]+$/.test(img.data))
+      throw new Error("Photo trop lourde ou invalide");
+    if (!IMAGE_MIMES.includes(img.mime)) throw new Error("Format de photo non accepté");
+  }
+}
+
 async function saveImages(db, productId, images) {
   // images: array of either {id} (keep existing) or {data, mime} (new upload)
   if (!Array.isArray(images)) return;
@@ -142,10 +200,9 @@ async function saveImages(db, productId, images) {
     if (img.id) {
       stmts.push(db.prepare(`UPDATE images SET position = ? WHERE id = ? AND product_id = ?`).bind(pos, +img.id, productId));
     } else if (img.data) {
-      if (img.data.length > 1_500_000) throw new Error("Photo trop lourde");
       stmts.push(
         db.prepare(`INSERT INTO images (product_id, position, mime, data) VALUES (?, ?, ?, ?)`)
-          .bind(productId, pos, img.mime || "image/webp", img.data)
+          .bind(productId, pos, img.mime, img.data)
       );
     }
   });
@@ -154,6 +211,7 @@ async function saveImages(db, productId, images) {
 
 export async function createProduct(db, input) {
   const p = cleanProduct(input);
+  validateImages(input.images);
   const slug = await uniqueSlug(db, slugify(`${p.brand} ${p.name}`));
   const row = await db
     .prepare(
@@ -168,6 +226,7 @@ export async function createProduct(db, input) {
 
 export async function updateProduct(db, id, input) {
   const p = cleanProduct(input);
+  validateImages(input.images);
   await db
     .prepare(
       `UPDATE products SET name=?, brand=?, category=?, condition=?, shutter_count=?, price=?, old_price=?, description=?, stock=?, active=? WHERE id=?`
@@ -212,9 +271,32 @@ export async function getOrder(db, ref) {
   return db.prepare(`SELECT * FROM orders WHERE ref = ?`).bind(ref).first();
 }
 
-export async function listOrders(db) {
-  const { results } = await db.prepare(`SELECT * FROM orders ORDER BY id DESC LIMIT 300`).all();
+export async function listOrders(db, { status, q } = {}) {
+  const where = [], args = [];
+  if (status && ORDER_STATUSES.includes(status)) { where.push("status = ?"); args.push(status); }
+  if (q) { where.push("(ref LIKE ? OR customer_name LIKE ? OR phone LIKE ? OR city LIKE ?)"); args.push(...Array(4).fill(`%${q}%`)); }
+  const { results } = await db
+    .prepare(`SELECT * FROM orders ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY id DESC LIMIT 300`)
+    .bind(...args)
+    .all();
   return results;
+}
+
+export async function stats(db) {
+  const [counts, month, stock, recent] = await db.batch([
+    db.prepare(`SELECT status, COUNT(*) AS n FROM orders GROUP BY status`),
+    db.prepare(`SELECT COALESCE(SUM(price),0) AS revenue, COUNT(*) AS n FROM orders
+                WHERE status = 'livrée' AND created_at >= date('now','start of month')`),
+    db.prepare(`SELECT COUNT(*) AS products, COALESCE(SUM(CASE WHEN stock > 0 THEN 1 ELSE 0 END),0) AS in_stock,
+                COALESCE(SUM(CASE WHEN stock > 0 THEN price * stock ELSE 0 END),0) AS stock_value FROM products WHERE active = 1`),
+    db.prepare(`SELECT * FROM orders ORDER BY id DESC LIMIT 5`),
+  ]);
+  return {
+    byStatus: Object.fromEntries(counts.results.map((r) => [r.status, r.n])),
+    month: month.results[0],
+    stock: stock.results[0],
+    recent: recent.results,
+  };
 }
 
 export async function setOrderStatus(db, id, status) {

@@ -5,7 +5,27 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Storefront** (French): product grid, filters, search, product pages with photo gallery and shutter count
 - **Cash-on-delivery orders**: order form, Moroccan phone check, spam trap, stock reserved automatically
 - **Alerts**: each new order is sent to your Telegram, and the customer gets a WhatsApp confirm button
-- **Admin** at `/admin`: add products from your phone (photos are shrunk before upload) and manage order status. Cancelling an order puts the item back in stock.
+- **Backoffice** at `/admin`:
+  - Dashboard: orders to confirm or ship, revenue this month, stock value
+  - Orders: search, status filter, one-tap call or WhatsApp
+  - Products: photos are shrunk before upload
+  - Team accounts: owner and staff roles
+  - Security settings and an activity log
+
+## Security
+
+- Real accounts: each person has their own email and password. Passwords are hashed with **PBKDF2-SHA256** (100k rounds, random salt) and are never stored in plain text.
+- **Sessions**: a random 256-bit token in a `__Host-` cookie (HttpOnly, Secure, SameSite). Only its SHA-256 hash is stored in the database. Sessions expire after 14 days, you can log out other devices one by one, and changing your password logs out your other devices.
+- **2FA (TOTP)**: optional, works with Google Authenticator, Authy or 2FAS. Codes can't be reused, and the code step is its own screen, so you don't retype your password.
+- **Brute-force protection**: 10 login attempts per IP per 15 minutes. After 5 wrong passwords, the account is locked for 15 minutes. A wrong email takes as long as a wrong password, so attackers can't use timing to find which emails exist.
+- **CSRF protection**: every backoffice API call needs the session's token. Login, logout and order forms also check that the request comes from your own site.
+- **Roles**: staff can manage orders and products. Only the owner can delete products, manage the team or read the activity log.
+- **Temporary passwords**: new team members must choose their own password before they can do anything.
+- **Activity log** of logins, failed attempts, lockouts and every change.
+- **Strict security headers**: CSP with no inline scripts, HSTS, frame blocking, nosniff, and a referrer policy.
+- **Uploads**: only real image types (WebP, JPEG, PNG) are accepted and served, so an HTML file can't be disguised as a photo.
+- **Order spam limit**: 5 orders per hour per connection, plus a hidden trap field for bots.
+- **No account setup by strangers**: creating the first (owner) account requires the `SETUP_KEY` secret. The setup page turns itself off once that account exists.
 
 ## Deploy (from your phone or computer)
 
@@ -13,10 +33,12 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 2. Go to **Workers & Pages → Create → Import a repository** and pick this GitHub repo. Keep the default settings and press **Deploy**.
    The database is created automatically on the first deploy.
 3. Open the Worker, go to **Settings → Variables and Secrets**, and add:
-   - `ADMIN_PASSWORD` (Secret): your admin password
+   - `SETUP_KEY` (Secret): any long random text. It's only used once, to create your owner account.
    - `TELEGRAM_BOT_TOKEN` (Secret): optional, see below
    - `TELEGRAM_CHAT_ID` (Secret): optional
-4. Your shop is live at `https://techmare-shop.<your-subdomain>.workers.dev`. Go to `/admin` to add your first product.
+4. Your shop is live at `https://techmare-shop.<your-subdomain>.workers.dev`.
+5. Open `/admin`. It sends you to the setup page, where you enter the `SETUP_KEY` and create your owner account.
+   Then go to **Sécurité** and turn on 2FA.
 
 ### Telegram order alerts (optional, free)
 
@@ -34,6 +56,6 @@ In `wrangler.jsonc`:
 
 ```
 npm install
-echo "ADMIN_PASSWORD=test123" > .dev.vars
+echo "SETUP_KEY=dev-setup-key" > .dev.vars
 npx wrangler dev
 ```

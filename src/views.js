@@ -12,7 +12,7 @@ const LOGO = `<svg class="logo" viewBox="0 0 220 56" role="img" aria-label="tech
   <circle cx="181" cy="17" r="4.5" fill="#e5484d"/>
 </svg>`;
 
-export function layout(env, { title, description = "", image = "", body, url = "" }) {
+export function layout(env, { title, description = "", image = "", body, url = "", noindex = false }) {
   const shop = env.SHOP_NAME || "Techmare Camera";
   const fullTitle = title ? `${title} — ${shop}` : `${shop} — Matériel photo & vidéo au Maroc`;
   const desc = description || "Appareils photo, objectifs et accessoires vidéo. Livraison partout au Maroc, paiement à la livraison.";
@@ -29,8 +29,9 @@ export function layout(env, { title, description = "", image = "", body, url = "
 ${url ? `<meta property="og:url" content="${esc(url)}">` : ""}
 ${image ? `<meta property="og:image" content="${esc(image)}">` : ""}
 <meta name="theme-color" content="#f6f4f0">
+${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=2">
+<link rel="stylesheet" href="/style.css?v=3">
 </head>
 <body>
 <header class="top">
@@ -194,37 +195,75 @@ export function messagePage(env, title, text, status = 200) {
   );
 }
 
-export function loginPage(env, error = "") {
+export function codePage(env, { challenge, error = "" }) {
   return layout(env, {
-    title: "Admin",
+    title: "Validation",
+    noindex: true,
     body: `
 <form class="order login" method="post" action="/admin/login">
-  <h2>Espace admin</h2>
-  ${!env.ADMIN_PASSWORD ? `<p class="error">Ajoutez le secret ADMIN_PASSWORD dans Cloudflare pour activer l'admin.</p>` : ""}
+  <h2>Validation en deux étapes</h2>
+  <p class="fine left">Ouvrez votre application d'authentification et entrez le code à 6 chiffres.</p>
   ${error ? `<p class="error">${esc(error)}</p>` : ""}
-  <label>Mot de passe<input type="password" name="password" required autocomplete="current-password" autofocus></label>
-  <button type="submit">Entrer</button>
+  <input type="hidden" name="challenge" value="${esc(challenge)}">
+  <label>Code<input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" required autofocus></label>
+  <button type="submit">Valider</button>
+  <a class="link" href="/admin">Annuler</a>
 </form>`,
   });
 }
 
-export function adminPage(env) {
+export function loginPage(env, { error = "", email = "" } = {}) {
+  return layout(env, {
+    title: "Connexion",
+    noindex: true,
+    body: `
+<form class="order login" method="post" action="/admin/login" autocomplete="on">
+  <h2>Backoffice</h2>
+  ${error ? `<p class="error">${esc(error)}</p>` : ""}
+  <label>Email<input type="email" name="email" required value="${esc(email)}" autocomplete="username" autofocus></label>
+  <label>Mot de passe<input type="password" name="password" required autocomplete="current-password"></label>
+  <button type="submit">Se connecter</button>
+</form>`,
+  });
+}
+
+export function setupPage(env, error = "") {
+  return layout(env, {
+    title: "Configuration",
+    noindex: true,
+    body: `
+<form class="order login" method="post" action="/admin/setup">
+  <h2>Créer le compte propriétaire</h2>
+  ${!env.SETUP_KEY ? `<p class="error">Ajoutez d'abord le secret SETUP_KEY dans Cloudflare (Settings → Variables and Secrets).</p>` : ""}
+  ${error ? `<p class="error">${esc(error)}</p>` : ""}
+  <label>Clé de configuration<input type="password" name="setup_key" required autocomplete="off"></label>
+  <label>Nom<input name="name" required maxlength="60"></label>
+  <label>Email<input type="email" name="email" required autocomplete="username"></label>
+  <label><span>Mot de passe <small>(10 caractères min.)</small></span><input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
+  <button type="submit">Créer le compte</button>
+  <p class="fine">Cette page se désactive dès que le premier compte existe.</p>
+</form>`,
+  });
+}
+
+export function adminPage(env, user, csrf) {
+  const config = { categories: CATEGORIES, conditions: CONDITIONS, user, csrf };
   return `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Admin — ${esc(env.SHOP_NAME)}</title>
-<meta name="robots" content="noindex">
+<title>Backoffice — ${esc(env.SHOP_NAME)}</title>
+<meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=2">
-<link rel="stylesheet" href="/admin.css?v=1">
+<link rel="stylesheet" href="/style.css?v=3">
+<link rel="stylesheet" href="/admin.css?v=3">
 </head><body class="admin">
 <header class="top">
-  <a href="/" class="brand">${LOGO}<span class="sub">admin</span></a>
-  <form method="post" action="/admin/logout"><button class="wa-top" type="submit">Sortir</button></form>
+  <a href="/" class="brand">${LOGO}<span class="sub">backoffice</span></a>
+  <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="wa-top" type="submit">Déconnexion</button></form>
 </header>
-<nav class="tabs"><button data-tab="orders" class="on">Commandes</button><button data-tab="products">Produits</button></nav>
+<nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Chargement…</p></main>
-<script>window.TM = ${JSON.stringify({ categories: CATEGORIES, conditions: CONDITIONS })};</script>
-<script src="/admin.js?v=1" type="module"></script>
+<script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
+<script src="/admin.js?v=3" type="module"></script>
 </body></html>`;
 }
