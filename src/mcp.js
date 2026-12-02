@@ -478,7 +478,7 @@ const TOOLS = [
   {
     name: "load_demo_products",
     title: "Load demo products",
-    description: "Fill the store with 19 example products (cameras, lenses, video gear, accessories) with illustrations, flagged as demo. Owner only. Loads a few per call: call again until `remaining` is 0.",
+    description: "Fill the store with 18 example products (cameras, lenses, video gear, accessories) with illustrations, flagged as demo. Owner only. Loads a few per call: call again until `remaining` is 0.",
     inputSchema: { type: "object", properties: {} },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     ownerOnly: true,

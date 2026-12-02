@@ -27,8 +27,6 @@ export const DEMO_PRODUCTS = [
     description: "Objectif Viltrox 33 mm f/1.4 AF neuf, focale fixe lumineuse pour APS-C (équivalent 50 mm).\n• Joli flou d'arrière-plan pour le portrait\n• Autofocus STM rapide, compatible détection des yeux\n• Monture Fujifilm X\nInclus : objectif, pare-soleil, bouchons." }),
   D("RS 4 Mini (stabilisateur)", "DJI", "video", "neuf", 3990, ["rs4mini"], { stock: 2,
     description: "Stabilisateur DJI RS 4 Mini neuf, gimbal 3 axes compact pour hybrides et objectifs légers.\n• Charge jusqu'à 2 kg, passage au format vertical en un geste\n• Équilibrage rapide, écran tactile, application Ronin\n• Idéal pour le vlog, les mariages et les vidéos produits\nInclus : stabilisateur, plateau, trépied, câbles. Garantie fabricant." }),
-  D("Mini 4 Pro (drone)", "DJI", "video", "neuf", 9490, ["mini4pro"], { stock: 1, old_price: 9990,
-    description: "Drone DJI Mini 4 Pro neuf, moins de 249 g, vidéo 4K HDR et photo 48 Mpx.\n• Détection d'obstacles omnidirectionnelle\n• Ralenti 4K 100 i/s, mode vertical natif\n• Suivi intelligent ActiveTrack\nInclus : drone, radiocommande, batterie, hélices de rechange. Garantie fabricant." }),
   D("HERO12 Black", "GoPro", "video", "neuf", 3790, ["hero12"], { stock: 3,
     description: "Caméra d'action GoPro HERO12 Black neuve, vidéo 5,3K et photo 27 Mpx.\n• Stabilisation HyperSmooth 6.0, horizon toujours droit\n• Étanche jusqu'à 10 m sans caisson\n• Parfaite pour le sport, la moto, la mer et le voyage\nInclus : caméra, batterie Enduro, support, câble USB-C. Garantie fabricant." }),
   D("Panneau LED SL60W", "Godox", "video", "neuf", 1590, ["sl60w"], { stock: 3,

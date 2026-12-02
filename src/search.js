@@ -14,8 +14,8 @@ export const norm = (s) =>
 
 const STOP = new Set(["de", "du", "des", "le", "la", "les", "un", "une", "pour", "et", "avec", "a", "en", "mm"]);
 
-// Generic words → the category/condition they stand for. Specific words (drone, micro, batterie…)
-// are NOT here: they must match the product itself, so "drone" only returns drones.
+// Generic words → the category/condition they stand for. Specific words (micro, batterie, trépied…)
+// are NOT here: they must match the product itself, so "micro" only returns microphones.
 const SYNONYMS = {
   boitier: ["appareil", "appareils", "camera", "cameras", "boitier", "boitiers", "hybride", "hybrides", "reflex", "dslr", "mirrorless", "body", "photo"],
   objectif: ["objectif", "objectifs", "lens", "lense", "zoom", "focale", "optique", "grand-angle", "teleobjectif"],
@@ -135,4 +135,4 @@ export function rank(products, q) {
   return { results: results.map((s) => s.p), tokens, partial };
 }
 
-export const POPULAR = ["Sony", "Canon", "Objectif", "Occasion", "Drone", "Micro"];
+export const POPULAR = ["Sony", "Canon", "Objectif", "Occasion", "Micro", "Trépied"];

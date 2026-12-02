@@ -21,7 +21,6 @@ export const PHOTO_HINTS = {
   "RF 24-105mm f/4L IS USM": { q: "Canon RF 24-105mm F4L", must: /rf ?24-?105/i },
   "33mm f/1.4 AF": { q: "Viltrox 33mm", must: /viltrox/i },
   "RS 4 Mini (stabilisateur)": { q: "DJI RS 3 Mini gimbal", must: /dji.*(rs|ronin)/i },
-  "Mini 4 Pro (drone)": { titles: ["File:2024 Dron DJI Mini 4 Pro (04).jpg", "File:2024 Dron DJI Mini 4 Pro (05).jpg"], q: "DJI Mini 4 Pro drone", must: /mini 4 pro/i },
   "HERO12 Black": { q: "GoPro HERO12 camera", must: /gopro.*hero ?1[12]|hero ?12/i },
   "Panneau LED SL60W": { q: "Godox SL60W", must: /godox/i },
   "Micro VideoMic GO II": { q: "Rode VideoMic", must: /videomic/i },
