@@ -41,6 +41,7 @@ const TABS = [
   ["dashboard", "Dashboard", showDashboard],
   ["orders", "Orders", showOrders],
   ["products", "Products", showProducts],
+  ["reviews", "Reviews", showReviews],
   ...(isOwner ? [["team", "Team", showTeam]] : []),
   ["security", "Security", showSecurity],
   ...(isOwner ? [["audit", "Activity log", showAudit]] : []),
@@ -104,7 +105,10 @@ async function showOrders() {
 function orderCard(o) {
   return `<div class="item" data-status="${esc(o.status)}">
     <div class="item-head"><b>${esc(o.ref)}</b><span class="muted">${when(o.created_at)}</span></div>
-    <div class="item-title">${esc(o.product_name)} · <b>${fmt(o.price)} DH</b></div>
+    <div class="item-title">${(o.items || []).length > 1
+      ? `${o.items.length} items · <b>${fmt(o.total ?? o.price)} DH</b>`
+      : `${esc(o.product_name)} · <b>${fmt(o.total ?? o.price)} DH</b>`}</div>
+    ${(o.items || []).length > 1 ? `<ul class="items">${o.items.map((i) => `<li>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ""} <span class="muted">${fmt(i.price * i.qty)} DH</span></li>`).join("")}</ul>` : ""}
     <div>${esc(o.customer_name)} — ${esc(o.city)}${o.address ? ", " + esc(o.address) : ""}</div>
     ${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ""}
     <div class="item-actions">
@@ -112,7 +116,16 @@ function orderCard(o) {
       <a class="mini wa" href="https://wa.me/${intl(o.phone)}" target="_blank" rel="noopener">WhatsApp</a>
       <select data-order="${o.id}">${STATUSES.map((s) => `<option value="${s}"${s === o.status ? " selected" : ""}>${STATUS_EN[s]}</option>`).join("")}</select>
     </div>
+    ${o.review_token ? reviewAsk(o) : ""}
   </div>`;
+}
+
+// After delivery: one tap to ask the customer for a review on WhatsApp (message in French for them).
+function reviewAsk(o) {
+  const link = `${location.origin}/avis/${o.review_token}`;
+  const msg = `Bonjour ${o.customer_name.split(" ")[0]}, merci pour votre commande ${o.ref} ! Votre avis nous aide beaucoup : ${link}`;
+  return `<div class="review-ask"><span class="muted">Delivered — ask for a review:</span>
+    <a class="mini wa" href="https://wa.me/${intl(o.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Send review link</a></div>`;
 }
 
 function bindOrderSelects() {
@@ -122,6 +135,7 @@ function bindOrderSelects() {
         await api(`/orders/${s.dataset.order}`, { method: "PATCH", body: { status: s.value } });
         s.closest(".item").dataset.status = s.value;
         toast("Status updated");
+        if (s.value === "livrée") setTimeout(() => go(location.hash.slice(1) || "orders"), 400); // show the review link
       } catch (e) { toast(e.message, true); }
     })
   );
@@ -258,6 +272,36 @@ async function compress(file) {
   return { data: full.split(",")[1], thumb: thumb.split(",")[1], mime, preview: thumb };
 }
 
+// ---------- Reviews ----------
+let reviewFilter = "pending";
+const starStr = (n) => "★".repeat(n) + "☆".repeat(5 - n);
+async function showReviews() {
+  const list = await api("/reviews?status=" + reviewFilter);
+  app.innerHTML = `
+  <div class="bar"><h2>Reviews</h2></div>
+  <div class="seg">${["pending", "approved", "hidden"].map((k) => `<button data-f="${k}" class="${k === reviewFilter ? "on" : ""}">${{ pending: "To moderate", approved: "Published", hidden: "Hidden" }[k]}</button>`).join("")}</div>
+  <p class="fine left">Only customers with a delivered order can leave a review (they get a private link). Publish honest reviews, including negative ones: hide only abuse, spam or personal data.</p>
+  ${list.length ? "" : `<p class="empty">Nothing here.</p>`}
+  <div class="list">${list
+    .map(
+      (r) => `<div class="item">
+      <div class="item-head"><b class="stars-txt">${starStr(r.rating)}</b><span class="muted">${when(r.created_at)}</span></div>
+      ${r.text ? `<div>“${esc(r.text)}”</div>` : `<div class="muted">(no comment)</div>`}
+      <div class="muted">${esc(r.name)} · ${esc(r.city || "")} · ${esc(r.ref)} · ${esc(r.product_name)}</div>
+      <div class="item-actions">
+        ${r.status !== "approved" ? `<button class="mini wa" data-rv="${r.id}" data-s="approved">Publish</button>` : ""}
+        ${r.status !== "hidden" ? `<button class="mini danger" data-rv="${r.id}" data-s="hidden">Hide</button>` : ""}
+      </div>
+    </div>`
+    )
+    .join("")}</div>`;
+  app.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { reviewFilter = b.dataset.f; showReviews(); }));
+  app.querySelectorAll("[data-rv]").forEach((b) => (b.onclick = async () => {
+    try { await api(`/reviews/${b.dataset.rv}`, { method: "PATCH", body: { status: b.dataset.s } }); toast(b.dataset.s === "approved" ? "Published ✓" : "Hidden"); showReviews(); }
+    catch (e) { toast(e.message, true); }
+  }));
+}
+
 // ---------- Team (owner) ----------
 async function showTeam() {
   const users = await api("/users");
@@ -327,7 +371,7 @@ function showForcedPassword() {
 }
 
 async function showSecurity() {
-  const sessions = await api("/me/sessions");
+  const [sessions, apps] = await Promise.all([api("/me/sessions"), api("/apps")]);
   app.innerHTML = `
   <div class="bar"><h2>Security</h2></div>
   <div class="order">
@@ -349,6 +393,17 @@ async function showSecurity() {
     </div>`
     )
     .join("")}</div>`;
+  app.insertAdjacentHTML("beforeend", `
+  <div class="bar"><h2>Connected apps</h2></div>
+  <p class="fine left">Apps like Claude that you allowed to manage the store through the MCP server (${esc(location.origin)}/mcp).</p>
+  ${apps.length ? `<div class="list">${apps.map((a) => `<div class="item">
+      <div class="item-head"><b>${esc(a.name || "App")}</b><button class="mini danger" data-app="${a.id}">Disconnect</button></div>
+      <div class="muted">Connected ${when(a.created_at)} · last used ${when(a.last_used)}</div>
+    </div>`).join("")}</div>` : `<p class="empty">No connected apps.</p>`}`);
+  app.querySelectorAll("[data-app]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Disconnect this app? It will lose access immediately.")) return;
+    await api(`/apps/${b.dataset.app}`, { method: "DELETE" }); toast("App disconnected"); showSecurity();
+  }));
   bindPasswordForm(showSecurity);
   app.querySelectorAll("[data-kill]").forEach((b) => (b.onclick = async () => { await api(`/me/sessions/${b.dataset.kill}`, { method: "DELETE" }); toast("Device signed out"); showSecurity(); }));
 
@@ -391,6 +446,7 @@ const ACTIONS = {
   "2fa.enabled": "2FA turned on", "2fa.disabled": "2FA turned off", "session.revoked": "Device signed out",
   "product.created": "Product added", "product.updated": "Product edited", "product.deleted": "Product deleted",
   "order.status": "Order status changed", "user.created": "Team member added", "user.deleted": "Team member removed", "user.reset": "Password reset",
+  "review.status": "Review moderated", "app.connected": "App connected", "app.revoked": "App disconnected",
 };
 async function showAudit() {
   const rows = await api("/audit");
@@ -399,7 +455,7 @@ async function showAudit() {
   <div class="list">${rows
     .map(
       (r) => `<div class="item log ${r.action.startsWith("login.") && r.action !== "login.ok" ? "warn" : ""}">
-      <div class="item-head"><b>${esc(ACTIONS[r.action] || r.action)}</b><span class="muted">${when(r.created_at)}</span></div>
+      <div class="item-head"><b>${esc(ACTIONS[r.action] || (r.action.startsWith("mcp.") ? "Claude: " + r.action.slice(4).replace(/_/g, " ") : r.action))}</b><span class="muted">${when(r.created_at)}</span></div>
       <div class="muted">${esc(r.user_email)}${r.detail ? " · " + esc(r.detail) : ""}${r.ip ? " · " + esc(r.ip) : ""}</div>
     </div>`
     )

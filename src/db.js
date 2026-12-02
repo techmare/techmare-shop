@@ -72,6 +72,53 @@ const SCHEMA = [
     expires_at INTEGER NOT NULL,
     attempts INTEGER DEFAULT 0
   )`,
+  `CREATE TABLE IF NOT EXISTS order_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL,
+    product_id INTEGER,
+    name TEXT,
+    price INTEGER,
+    qty INTEGER DEFAULT 1
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_items_order ON order_items(order_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_items_product ON order_items(product_id)`,
+  // Inserting NULL here makes a batch fail on purpose (used to roll back an order when stock runs out).
+  `CREATE TABLE IF NOT EXISTS guard (x INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER UNIQUE NOT NULL,
+    rating INTEGER NOT NULL,
+    text TEXT,
+    name TEXT,
+    city TEXT,
+    status TEXT DEFAULT 'pending',
+    created_at TEXT DEFAULT (datetime('now'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS oauth_clients (
+    client_id TEXT PRIMARY KEY,
+    name TEXT,
+    redirect_uris TEXT NOT NULL,
+    created_at TEXT DEFAULT (datetime('now'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS oauth_codes (
+    code_hash TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    redirect_uri TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS oauth_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT UNIQUE NOT NULL,
+    refresh_hash TEXT UNIQUE,
+    client_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    refresh_expires_at INTEGER,
+    last_used TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+  )`,
   `CREATE TABLE IF NOT EXISTS rate_limits (key TEXT NOT NULL, ts INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_rl ON rate_limits(key, ts)`,
   `CREATE TABLE IF NOT EXISTS audit_log (
@@ -93,9 +140,15 @@ export async function ensureSchema(db) {
   if (ready) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
   // Upgrade older databases: small thumbnail per photo for fast product grids.
-  const col = await db.prepare(`SELECT COUNT(*) AS n FROM pragma_table_info('images') WHERE name = 'thumb'`).first();
-  if (!col.n) await db.prepare(`ALTER TABLE images ADD COLUMN thumb TEXT`).run();
+  await addColumn(db, "images", "thumb", "TEXT");
+  await addColumn(db, "orders", "review_token", "TEXT");
+  await addColumn(db, "orders", "total", "INTEGER");
   ready = true;
+}
+
+async function addColumn(db, table, col, type) {
+  const r = await db.prepare(`SELECT COUNT(*) AS n FROM pragma_table_info('${table}') WHERE name = ?`).bind(col).first();
+  if (!r.n) await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run();
 }
 
 export const CATEGORIES = {
@@ -121,15 +174,34 @@ export function slugify(s) {
 
 const PRODUCT_COLS = `p.*, (SELECT id FROM images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS cover`;
 
-export async function listProducts(db, { cat, cond, q, all } = {}) {
+export const SORTS = { recent: "Nouveautés", "prix-asc": "Prix croissant", "prix-desc": "Prix décroissant" };
+export const PRICE_RANGES = {
+  "0-1000": ["Moins de 1 000 DH", 0, 999],
+  "1000-3000": ["1 000 – 3 000 DH", 1000, 3000],
+  "3000-7000": ["3 000 – 7 000 DH", 3000, 7000],
+  "7000-": ["Plus de 7 000 DH", 7000, null],
+};
+
+export async function listBrands(db) {
+  const { results } = await db.prepare(`SELECT brand, COUNT(*) AS n FROM products WHERE active = 1 AND brand != '' GROUP BY brand ORDER BY n DESC, brand`).all();
+  return results.map((r) => r.brand);
+}
+
+export async function listProducts(db, { cat, cond, q, all, brand, price, sort } = {}) {
   const where = [];
   const args = [];
   if (!all) where.push("p.active = 1");
+  if (brand) { where.push("p.brand = ?"); args.push(brand); }
+  const range = PRICE_RANGES[price];
+  if (range) {
+    where.push("p.price >= ?"); args.push(range[1]);
+    if (range[2] != null) { where.push("p.price <= ?"); args.push(range[2]); }
+  }
   if (cat && CATEGORIES[cat]) { where.push("p.category = ?"); args.push(cat); }
   if (cond && CONDITIONS[cond]) { where.push("p.condition = ?"); args.push(cond); }
   if (q) { where.push("(p.name LIKE ? OR p.brand LIKE ?)"); args.push(`%${q}%`, `%${q}%`); }
   const sql = `SELECT ${PRODUCT_COLS} FROM products p ${where.length ? "WHERE " + where.join(" AND ") : ""}
-    ORDER BY (p.stock > 0) DESC, p.created_at DESC LIMIT 200`;
+    ORDER BY (p.stock > 0) DESC, ${sort === "prix-asc" ? "p.price ASC," : sort === "prix-desc" ? "p.price DESC," : ""} p.created_at DESC, p.id DESC LIMIT 200`;
   const { results } = await db.prepare(sql).bind(...args).all();
   return results;
 }
@@ -145,6 +217,17 @@ export async function getProduct(db, { slug, id }) {
     .all();
   p.images = results.map((r) => r.id);
   return p;
+}
+
+export async function similarProducts(db, p, limit = 4) {
+  const { results } = await db
+    .prepare(
+      `SELECT ${PRODUCT_COLS} FROM products p WHERE p.active = 1 AND p.id != ? AND (p.category = ? OR p.brand = ?)
+       ORDER BY (p.stock > 0) DESC, (p.category = ?) + (p.brand = ?) DESC, ABS(p.price - ?) ASC LIMIT ?`
+    )
+    .bind(p.id, p.category, p.brand || "~", p.category, p.brand || "~", p.price, limit)
+    .all();
+  return results;
 }
 
 export async function getImage(db, id, thumb = false) {
@@ -261,20 +344,44 @@ function makeRef() {
   return `TM-${s}`;
 }
 
-export async function createOrder(db, product, form) {
+// Cart order: items = [{ product, qty }]. Stock for every item is reserved in one transaction;
+// if any item ran out meanwhile, the whole order is rolled back and null is returned.
+export async function createOrder(db, items, form) {
   const ref = makeRef();
-  // Reserve the item: stock goes down now, comes back if the order is cancelled.
-  const res = await db.batch([
-    db.prepare(`UPDATE products SET stock = stock - 1 WHERE id = ? AND stock > 0`).bind(product.id),
-    db
-      .prepare(
-        `INSERT INTO orders (ref, product_id, product_name, price, customer_name, phone, city, address, note)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0`
-      )
-      .bind(ref, product.id, product.name, product.price, form.name, form.phone, form.city, form.address, form.note),
-  ]);
-  if (!res[1].meta.changes) return null; // sold out in the meantime
+  const total = items.reduce((sum, i) => sum + i.product.price * i.qty, 0);
+  const summary = items.length === 1
+    ? `${items[0].product.name}${items[0].qty > 1 ? ` ×${items[0].qty}` : ""}`
+    : `${items[0].product.name} + ${items.length - 1} autre${items.length > 2 ? "s" : ""}`;
+  const stmts = [];
+  for (const { product, qty } of items) {
+    stmts.push(db.prepare(`UPDATE products SET stock = stock - ? WHERE id = ? AND active = 1 AND stock >= ?`).bind(qty, product.id, qty));
+    stmts.push(db.prepare(`INSERT INTO guard (x) SELECT NULL WHERE changes() = 0`)); // aborts the batch if that item is short
+  }
+  stmts.push(
+    db.prepare(
+      `INSERT INTO orders (ref, product_id, product_name, price, total, customer_name, phone, city, address, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(ref, items[0].product.id, summary, total, total, form.name, form.phone, form.city, form.address, form.note)
+  );
+  for (const { product, qty } of items) {
+    stmts.push(
+      db.prepare(`INSERT INTO order_items (order_id, product_id, name, price, qty) SELECT id, ?, ?, ?, ? FROM orders WHERE ref = ?`)
+        .bind(product.id, product.name, product.price, qty, ref)
+    );
+  }
+  try {
+    await db.batch(stmts);
+  } catch (e) {
+    if (/NOT NULL|constraint/i.test(String(e.message || e))) return null;
+    throw e;
+  }
   return ref;
+}
+
+export async function orderItems(db, order) {
+  const { results } = await db.prepare(`SELECT * FROM order_items WHERE order_id = ? ORDER BY id`).bind(order.id).all();
+  // Orders placed before the cart existed have no rows here: rebuild one from the order itself.
+  return results.length ? results : [{ product_id: order.product_id, name: order.product_name, price: order.price, qty: 1 }];
 }
 
 export async function getOrder(db, ref) {
@@ -289,7 +396,18 @@ export async function listOrders(db, { status, q } = {}) {
     .prepare(`SELECT * FROM orders ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY id DESC LIMIT 300`)
     .bind(...args)
     .all();
-  return results;
+  return attachItems(db, results);
+}
+
+async function attachItems(db, orders) {
+  if (!orders.length) return orders;
+  const ids = orders.map((o) => o.id);
+  const { results } = await db.prepare(`SELECT * FROM order_items WHERE order_id IN (${ids.map(() => "?").join(",")}) ORDER BY id`).bind(...ids).all();
+  for (const o of orders) {
+    const mine = results.filter((r) => r.order_id === o.id);
+    o.items = mine.length ? mine : [{ product_id: o.product_id, name: o.product_name, price: o.price, qty: 1 }];
+  }
+  return orders;
 }
 
 export async function stats(db) {
@@ -301,6 +419,7 @@ export async function stats(db) {
                 COALESCE(SUM(CASE WHEN stock > 0 THEN price * stock ELSE 0 END),0) AS stock_value FROM products WHERE active = 1`),
     db.prepare(`SELECT * FROM orders ORDER BY id DESC LIMIT 5`),
   ]);
+  recent.results = await attachItems(db, recent.results);
   return {
     byStatus: Object.fromEntries(counts.results.map((r) => [r.status, r.n])),
     month: month.results[0],
@@ -313,11 +432,79 @@ export async function setOrderStatus(db, id, status) {
   if (!ORDER_STATUSES.includes(status)) throw new Error("Unknown status");
   const order = await db.prepare(`SELECT * FROM orders WHERE id = ?`).bind(id).first();
   if (!order) throw new Error("Order not found");
+  const items = await orderItems(db, order);
   const stmts = [db.prepare(`UPDATE orders SET status = ? WHERE id = ?`).bind(status, id)];
-  // Give the item back to stock when cancelling (and take it again if un-cancelled).
-  if (status === "annulée" && order.status !== "annulée")
-    stmts.push(db.prepare(`UPDATE products SET stock = stock + 1 WHERE id = ?`).bind(order.product_id));
-  if (status !== "annulée" && order.status === "annulée")
-    stmts.push(db.prepare(`UPDATE products SET stock = MAX(stock - 1, 0) WHERE id = ?`).bind(order.product_id));
+  // Give items back to stock when cancelling (and take them again if un-cancelled).
+  for (const it of items) {
+    if (!it.product_id) continue;
+    if (status === "annulée" && order.status !== "annulée")
+      stmts.push(db.prepare(`UPDATE products SET stock = stock + ? WHERE id = ?`).bind(it.qty, it.product_id));
+    if (status !== "annulée" && order.status === "annulée")
+      stmts.push(db.prepare(`UPDATE products SET stock = MAX(stock - ?, 0) WHERE id = ?`).bind(it.qty, it.product_id));
+  }
+  // A delivered order gets a private link the customer can use to leave a review.
+  if (status === "livrée" && !order.review_token)
+    stmts.push(db.prepare(`UPDATE orders SET review_token = ? WHERE id = ?`).bind(reviewToken(), id));
   await db.batch(stmts);
+}
+
+function reviewToken() {
+  const b = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+// ---------- Reviews ----------
+export async function orderByReviewToken(db, token) {
+  if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) return null;
+  return db.prepare(`SELECT * FROM orders WHERE review_token = ? AND status = 'livrée'`).bind(token).first();
+}
+
+export async function reviewForOrder(db, orderId) {
+  return db.prepare(`SELECT * FROM reviews WHERE order_id = ?`).bind(orderId).first();
+}
+
+export async function createReview(db, order, { rating, text, name }) {
+  rating = Math.round(+rating);
+  if (!(rating >= 1 && rating <= 5)) throw new Error("Choisissez une note de 1 à 5 étoiles.");
+  text = String(text || "").trim().slice(0, 1000);
+  name = String(name || "").trim().slice(0, 40) || order.customer_name.split(" ")[0];
+  await db
+    .prepare(`INSERT INTO reviews (order_id, rating, text, name, city) VALUES (?, ?, ?, ?, ?)`)
+    .bind(order.id, rating, text, name, order.city)
+    .run();
+}
+
+const REVIEW_COLS = `r.id, r.rating, r.text, r.name, r.city, r.status, r.created_at, o.ref, o.product_name`;
+
+export async function approvedReviews(db, { productId, limit = 20 } = {}) {
+  const sql = productId
+    ? `SELECT ${REVIEW_COLS} FROM reviews r JOIN orders o ON o.id = r.order_id WHERE r.status = 'approved'
+       AND (EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = r.order_id AND oi.product_id = ?) OR o.product_id = ?)
+       ORDER BY r.id DESC LIMIT ?`
+    : `SELECT ${REVIEW_COLS} FROM reviews r JOIN orders o ON o.id = r.order_id WHERE r.status = 'approved' ORDER BY r.id DESC LIMIT ?`;
+  const stmt = productId ? db.prepare(sql).bind(productId, productId, limit) : db.prepare(sql).bind(limit);
+  return (await stmt.all()).results;
+}
+
+export async function reviewSummary(db, productId) {
+  const sql = productId
+    ? `SELECT COUNT(*) AS n, AVG(r.rating) AS avg FROM reviews r JOIN orders o ON o.id = r.order_id WHERE r.status = 'approved'
+       AND (EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = r.order_id AND oi.product_id = ?) OR o.product_id = ?)`
+    : `SELECT COUNT(*) AS n, AVG(rating) AS avg FROM reviews WHERE status = 'approved'`;
+  const row = await (productId ? db.prepare(sql).bind(productId, productId) : db.prepare(sql)).first();
+  return { count: row.n, avg: row.avg ? Math.round(row.avg * 10) / 10 : null };
+}
+
+export async function listReviews(db, status) {
+  const { results } = await db
+    .prepare(`SELECT ${REVIEW_COLS} FROM reviews r JOIN orders o ON o.id = r.order_id ${status ? "WHERE r.status = ?" : ""} ORDER BY r.id DESC LIMIT 200`)
+    .bind(...(status ? [status] : []))
+    .all();
+  return results;
+}
+
+export async function setReviewStatus(db, id, status) {
+  if (!["pending", "approved", "hidden"].includes(status)) throw new Error("Unknown review status");
+  const r = await db.prepare(`UPDATE reviews SET status = ? WHERE id = ?`).bind(status, id).run();
+  if (!r.meta.changes) throw new Error("Review not found");
 }

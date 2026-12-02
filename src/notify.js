@@ -1,23 +1,7 @@
-// New-order alert to your Telegram. Silently skipped if the bot isn't set up yet.
+// Alerts to your Telegram. Silently skipped if the bot isn't set up yet.
 
-export async function notifyNewOrder(env, order, siteUrl) {
+export async function sendTelegram(env, text) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
-  const text = [
-    `🛒 New order ${order.ref}`,
-    ``,
-    `📦 ${order.product_name}`,
-    `💰 ${fmt(order.price)} DH (cash on delivery)`,
-    ``,
-    `👤 ${order.customer_name}`,
-    `📞 ${order.phone}`,
-    `📍 ${order.city}${order.address ? " — " + order.address : ""}`,
-    order.note ? `📝 ${order.note}` : null,
-    ``,
-    `WhatsApp : https://wa.me/${toIntl(order.phone)}`,
-    `Backoffice: ${siteUrl}/admin`,
-  ]
-    .filter((l) => l !== null)
-    .join("\n");
   try {
     await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST",
@@ -27,6 +11,26 @@ export async function notifyNewOrder(env, order, siteUrl) {
   } catch (e) {
     console.error("telegram failed", e);
   }
+}
+
+export async function notifyNewOrder(env, order, items, siteUrl) {
+  const text = [
+    `🛒 New order ${order.ref}`,
+    ``,
+    ...items.map((i) => `📦 ${i.name}${i.qty > 1 ? ` ×${i.qty}` : ""} — ${fmt(i.price * i.qty)} DH`),
+    `💰 Total ${fmt(order.total ?? order.price)} DH (cash on delivery)`,
+    ``,
+    `👤 ${order.customer_name}`,
+    `📞 ${order.phone}`,
+    `📍 ${order.city}${order.address ? " — " + order.address : ""}`,
+    order.note ? `📝 ${order.note}` : null,
+    ``,
+    `WhatsApp: https://wa.me/${toIntl(order.phone)}`,
+    `Backoffice: ${siteUrl}/admin`,
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+  await sendTelegram(env, text);
 }
 
 export const fmt = (n) => (n == null ? "" : Number(n).toLocaleString("fr-FR").replace(/ | /g, " "));

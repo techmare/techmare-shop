@@ -3,7 +3,12 @@
 An online store for camera gear. It runs for free on Cloudflare Workers, with a D1 database.
 
 - **Storefront** (French): product grid, filters, search, product pages with photo gallery and shutter count
-- **Cash-on-delivery orders**: order form, Moroccan phone check, spam trap, stock reserved automatically
+- **Shopping cart**: works without JavaScript, so it runs on any phone. Each item's stock is reserved in a single transaction, so an item can never be sold twice.
+- **Cash-on-delivery checkout**: checks Moroccan phone numbers, has a spam trap, and limits orders per connection.
+- **Filters**: by category, new/used, brand and price, plus sorting. Product pages show "Vous aimerez aussi" suggestions.
+- **Verified reviews**: after delivery, the backoffice gives you a private review link to send to the customer on WhatsApp. Only those customers can leave a review. You moderate reviews before they go live, and the star ratings appear in Google results through structured data.
+- **Info pages**: À propos, Livraison & retours, Garantie, Avis clients.
+- **MCP server** at `/mcp`: manage the store from Claude (see below).
 - **Alerts**: each new order is sent to your Telegram, and the customer gets a WhatsApp confirm button
 - **Backoffice** at `/admin` (in English; the store itself is in French):
   - Dashboard: orders to confirm or ship, revenue this month, stock value
@@ -55,11 +60,27 @@ Lighthouse scores, mobile and desktop, on the home and product pages: **100 / 10
 2. Send any message to your new bot, then open
    `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser. Copy the number after `"chat":{"id":` into `TELEGRAM_CHAT_ID`.
 
+## Manage the store from Claude (MCP)
+
+1. In Claude, go to **Settings → Connectors → Add custom connector**. Name it "Techmare shop" and use the URL `https://<your-site>/mcp`.
+2. Claude opens your backoffice login (password + 2FA). Press **Allow**.
+3. Then just ask, for example: "What orders are waiting?", "Mark TM-AB12C as shipped", "Lower the A7 III price to 9000 DH", or "Add a used Canon RF 50mm at 1490 DH".
+
+How it's secured:
+- Sign-in uses OAuth 2.1 with PKCE and dynamic client registration.
+- Access tokens last 1 hour and are refreshed automatically. Refresh tokens rotate, and only hashes of the tokens are stored.
+- Claude acts with your account and role, and every change it makes is written to the activity log.
+- You can disconnect it anytime in **Backoffice → Security → Connected apps**.
+
+Tools: `get_dashboard`, `list_orders`, `get_order`, `update_order_status`, `list_products`, `get_product`, `create_product`, `update_product`, `delete_product` (owner only), `list_reviews`, `moderate_review`. Photos are still added in the backoffice.
+
 ## Change settings
 
 In `wrangler.jsonc`:
 - `WHATSAPP`: the shop's WhatsApp number in international format (212…)
 - `SHOP_NAME`: the shop name shown in titles
+- `WARRANTY_USED_MONTHS`, `DELIVERY_DELAY`: shown on product pages and the Garantie / Livraison pages
+- `TIKTOK_URL`, `INSTAGRAM_URL`: the social links in the footer and on À propos
 
 ## Run locally
 

@@ -1,4 +1,4 @@
-import { CATEGORIES, CONDITIONS } from "./db.js";
+import { CATEGORIES, CONDITIONS, SORTS, PRICE_RANGES } from "./db.js";
 import { fmt } from "./notify.js";
 import CSS from "../public/style.css";
 
@@ -17,6 +17,7 @@ const LOGO = `<svg class="logo" viewBox="0 0 220 56" role="img" aria-label="tech
 </svg>`;
 
 const ICONS = {
+  bag: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>`,
   whatsapp: `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3Z"/></svg>`,
   tiktok: `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M16.6 2h-3.3v13.3a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.1a6.3 6.3 0 1 0 5.3 6.2V8.6a8 8 0 0 0 4.7 1.5V6.8a4.7 4.7 0 0 1-4.7-4.8Z"/></svg>`,
   instagram: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>`,
@@ -24,6 +25,40 @@ const ICONS = {
   truck: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>`,
   eye: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>`,
 };
+
+export function stars(rating, size = 16) {
+  const r = Math.round(rating * 2) / 2;
+  let out = "";
+  for (let i = 1; i <= 5; i++) {
+    const fill = r >= i ? "full" : r >= i - 0.5 ? "half" : "empty";
+    out += `<svg class="star ${fill}" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8L12 2.8Z"/></svg>`;
+  }
+  return `<span class="stars" role="img" aria-label="${rating} sur 5">${out}</span>`;
+}
+
+function reviewCards(reviews) {
+  return reviews
+    .map(
+      (r) => `<figure class="review">
+    <div class="review-head">${stars(r.rating)}<span class="verified">✓ Achat vérifié</span></div>
+    ${r.text ? `<blockquote>${esc(r.text)}</blockquote>` : ""}
+    <figcaption><b>${esc(r.name)}</b>${r.city ? ` · ${esc(r.city)}` : ""} · ${esc(String(r.created_at).slice(0, 10).split("-").reverse().join("/"))}</figcaption>
+  </figure>`
+    )
+    .join("");
+}
+
+export function reviewsSection(reviews, summary, { title = "Avis clients", more = false } = {}) {
+  if (!summary.count) return "";
+  return `<section class="reviews" aria-labelledby="avis-title">
+  <div class="reviews-head">
+    <h2 id="avis-title">${title}</h2>
+    <div class="score">${stars(summary.avg, 18)}<b>${String(summary.avg).replace(".", ",")}</b><span>· ${summary.count} avis</span></div>
+  </div>
+  <div class="review-grid">${reviewCards(reviews)}</div>
+  ${more ? `<a class="link" href="/avis">Voir tous les avis</a>` : ""}
+</section>`;
+}
 
 // Short reassurance block shown on every product page.
 function trustBlock(env, p) {
@@ -65,7 +100,10 @@ ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <body>
 <header class="top">
   <a href="/" class="brand" aria-label="Techmare Camera — accueil">${LOGO}<span class="sub">camera</span></a>
-  ${lang === "en" ? `<a class="wa-top" href="/">View store</a>` : `<a class="wa-top" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp</a>`}
+  ${lang === "en" ? `<a class="wa-top" href="/">View store</a>` : `<div class="top-actions">
+    <a class="wa-top" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp</a>
+    <a class="cart-link" href="/panier" aria-label="Panier">${ICONS.bag}<!--CARTCOUNT--></a>
+  </div>`}
 </header>
 <main>${body}</main>
 ${lang === "en" ? "" : `<footer class="foot">
@@ -77,6 +115,7 @@ ${lang === "en" ? "" : `<footer class="foot">
   </div>
   <nav class="foot-links" aria-label="Informations">
     <a href="/a-propos">À propos</a>
+    <a href="/avis">Avis clients</a>
     <a href="/livraison-retours">Livraison &amp; retours</a>
     <a href="/garantie">Garantie</a>
   </nav>
@@ -112,15 +151,8 @@ function cardImg(p, i) {
 
 const PLACEHOLDER = `<div class="ph"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="6" y="18" width="52" height="36" rx="6"/><path d="M22 18l4-7h12l4 7"/><circle cx="32" cy="36" r="10"/></svg></div>`;
 
-export function homePage(env, products, { cat, cond, q }, origin = "") {
-  const chip = (key, val, label) => {
-    const params = new URLSearchParams();
-    const next = { cat, cond, q, [key]: val };
-    for (const [k, v] of Object.entries(next)) if (v) params.set(k, v);
-    const active = (key === "cat" ? cat : cond) === val;
-    return `<a class="chip${active ? " on" : ""}" href="/?${params}">${label}</a>`;
-  };
-  const cards = products
+export function productCards(products) {
+  return products
     .map(
       (p, i) => `<a class="card${p.stock <= 0 ? " is-sold" : ""}" href="/p/${esc(p.slug)}">
   <div class="thumb">${p.cover ? cardImg(p, i) : PLACEHOLDER}<div class="badges">${badges(p)}</div></div>
@@ -133,8 +165,25 @@ export function homePage(env, products, { cat, cond, q }, origin = "") {
 </a>`
     )
     .join("");
+}
+
+export function homePage(env, products, f, origin = "", { brands = [], reviews = [], summary = { count: 0 } } = {}) {
+  const { cat, cond, q, brand, price: priceRange, sort } = f;
+  const filtered = !!(cat || cond || q || brand || priceRange || (sort && sort !== "recent"));
+  const link = (changes) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries({ cat, cond, q, brand, price: priceRange, sort, ...changes })) if (v && !(k === "sort" && v === "recent")) params.set(k, v);
+    const qs = params.toString();
+    return qs ? `/?${qs}` : "/";
+  };
+  const chip = (key, val, label) => {
+    const active = (key === "cat" ? cat : cond) === val || (key === "cat" && !val && !cat);
+    return `<a class="chip${active ? " on" : ""}" href="${link({ [key]: val })}">${label}</a>`;
+  };
+  const hidden = (names) => names.filter((n) => f[n]).map((n) => `<input type="hidden" name="${n}" value="${esc(f[n])}">`).join("");
+  const opt = (val, label, cur) => `<option value="${esc(val)}"${val === (cur || "") ? " selected" : ""}>${esc(label)}</option>`;
   return layout(env, {
-    url: cat || cond || q ? "" : `${origin}/`,
+    url: filtered ? "" : `${origin}/`,
     jsonld: {
       "@context": "https://schema.org",
       "@type": "Store",
@@ -144,31 +193,45 @@ export function homePage(env, products, { cat, cond, q }, origin = "") {
       address: { "@type": "PostalAddress", addressCountry: "MA" },
       paymentAccepted: "Cash",
       currenciesAccepted: "MAD",
+      ...(summary.count ? { aggregateRating: { "@type": "AggregateRating", ratingValue: summary.avg, reviewCount: summary.count, bestRating: 5 } } : {}),
     },
     body: `
 <section class="hero">
   <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Notre première boutique 100&nbsp;% en ligne</p>
   <h1>Matériel photo &amp; vidéo,<br>prêt à filmer.</h1>
   <p class="lead">Commandez en 1 minute, sans compte et sans carte bancaire. Livraison partout au Maroc, vous payez à la réception.</p>
+  ${summary.count ? `<a class="hero-score" href="/avis">${stars(summary.avg)}<b>${String(summary.avg).replace(".", ",")}/5</b><span>· ${summary.count} avis clients vérifiés</span></a>` : ""}
   <form class="search" action="/" method="get">
     <input type="search" name="q" value="${esc(q || "")}" placeholder="Rechercher : Sony, Canon, 50mm…" aria-label="Rechercher un produit" enterkeyhint="search">
-    ${cat ? `<input type="hidden" name="cat" value="${esc(cat)}">` : ""}
-    ${cond ? `<input type="hidden" name="cond" value="${esc(cond)}">` : ""}
+    ${hidden(["cat", "cond", "brand", "price", "sort"])}
   </form>
 </section>
-<nav class="chips" aria-label="Filtres">
+<nav class="chips" aria-label="Catégories">
   ${chip("cat", "", "Tout")}
   ${Object.entries(CATEGORIES).map(([k, v]) => chip("cat", k, v)).join("")}
   <span class="sep"></span>
-  ${Object.entries(CONDITIONS).map(([k, v]) => chip("cond", cond === k ? "" : k, v)).join("")}
+  ${Object.entries(CONDITIONS).map(([k, v]) => `<a class="chip${cond === k ? " on" : ""}" href="${link({ cond: cond === k ? "" : k })}">${v}</a>`).join("")}
 </nav>
-${products.length ? `<h2 class="sr-only">Produits</h2><section class="grid">${cards}</section>` : `<p class="empty">Aucun produit pour l'instant. Revenez bientôt !</p>`}`,
+<details class="filters-panel"${brand || priceRange || (sort && sort !== "recent") ? " open" : ""}>
+  <summary>Filtres et tri${brand || priceRange ? ` <span class="pill-mini">${[brand, priceRange && PRICE_RANGES[priceRange]?.[0]].filter(Boolean).map(esc).join(" · ")}</span>` : ""}</summary>
+  <form action="/" method="get" class="filters-form">
+    ${hidden(["cat", "cond", "q"])}
+    <label>Marque<select name="brand">${opt("", "Toutes", brand)}${brands.map((b) => opt(b, b, brand)).join("")}</select></label>
+    <label>Prix<select name="price">${opt("", "Tous les prix", priceRange)}${Object.entries(PRICE_RANGES).map(([k, [label]]) => opt(k, label, priceRange)).join("")}</select></label>
+    <label>Trier par<select name="sort">${Object.entries(SORTS).map(([k, label]) => opt(k, label, sort || "recent")).join("")}</select></label>
+    <div class="filter-btns"><button type="submit" class="btn">Appliquer</button>${filtered ? `<a class="link" href="/">Tout effacer</a>` : ""}</div>
+  </form>
+</details>
+${products.length
+  ? `<h2 class="sr-only">Produits</h2><section class="grid">${productCards(products)}</section>`
+  : `<p class="empty">${filtered ? `Aucun produit ne correspond. <a href="/">Voir tout</a>` : "Aucun produit pour l'instant. Revenez bientôt !"}</p>`}
+${filtered ? "" : reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length })}`,
   });
 }
 
 const CITIES = ["Agadir", "Marrakech", "Ouarzazate", "Casablanca", "Rabat", "Fès", "Tanger", "Meknès", "Oujda", "Kénitra", "Tétouan", "Safi", "El Jadida", "Béni Mellal", "Nador", "Laâyoune", "Essaouira", "Taroudant", "Tiznit", "Errachidia"];
 
-export function productPage(env, p, origin, error = "") {
+export function productPage(env, p, origin, { reviews = [], summary = { count: 0 }, similar = [], added = false } = {}) {
   const gallery = p.images.length
     ? p.images
         .map(
@@ -185,23 +248,16 @@ export function productPage(env, p, origin, error = "") {
     p.condition === "occasion" && p.shutter_count != null && ["Déclenchements", `${fmt(p.shutter_count)}`],
     ["Disponibilité", p.stock > 0 ? (p.stock === 1 ? "Dernière pièce" : "En stock") : "Vendu"],
   ].filter(Boolean);
-  const form =
+  const buy =
     p.stock > 0
-      ? `<form class="order" method="post" action="/commande" id="commander">
-  <h2>Commander — paiement à la livraison</h2>
-  ${error ? `<p class="error">${esc(error)}</p>` : ""}
-  <input type="hidden" name="product_id" value="${p.id}">
-  <label>Nom complet<input name="name" required maxlength="80" autocomplete="name"></label>
-  <label>Téléphone<input name="phone" type="tel" required inputmode="tel" placeholder="06 12 34 56 78" autocomplete="tel"></label>
-  <label>Ville<input name="city" required list="cities" maxlength="60" autocomplete="address-level2"></label>
-  <datalist id="cities">${CITIES.map((c) => `<option value="${c}">`).join("")}</datalist>
-  <label><span>Adresse <small>(facultatif)</small></span><input name="address" maxlength="200" autocomplete="street-address"></label>
-  <label><span>Remarque <small>(facultatif)</small></span><textarea name="note" rows="2" maxlength="300"></textarea></label>
-  <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-  <button type="submit">Commander · ${fmt(p.price)} DH</button>
-  <p class="fine">On vous appelle pour confirmer avant l'envoi. Aucun paiement en ligne.</p>
-</form>`
-      : `<div class="order sold-box"><h2>Cet article est vendu</h2><p>Écrivez-nous, on peut vous trouver le même ou un équivalent.</p></div>`;
+      ? `<form class="buy" method="post" action="/panier">
+      <input type="hidden" name="id" value="${p.id}">
+      <input type="hidden" name="action" value="add">
+      ${p.stock > 1 ? `<label class="qty">Quantité<select name="qty">${Array.from({ length: Math.min(p.stock, 10) }, (_, i) => `<option>${i + 1}</option>`).join("")}</select></label>` : ""}
+      <button type="submit" name="go" value="checkout" class="btn primary-btn">Commander</button>
+      <button type="submit" name="go" value="stay" class="btn ghost">Ajouter au panier</button>
+    </form>`
+      : `<div class="sold-box"><b>Cet article est vendu.</b> Écrivez-nous : on peut vous trouver le même ou un équivalent.</div>`;
 
   const jsonld = {
     "@context": "https://schema.org",
@@ -222,6 +278,18 @@ export function productPage(env, p, origin, error = "") {
       seller: { "@type": "Organization", name: env.SHOP_NAME || "Techmare Camera" },
       shippingDetails: { "@type": "OfferShippingDetails", shippingDestination: { "@type": "DefinedRegion", addressCountry: "MA" } },
     },
+    ...(summary.count
+      ? {
+          aggregateRating: { "@type": "AggregateRating", ratingValue: summary.avg, reviewCount: summary.count, bestRating: 5 },
+          review: reviews.slice(0, 5).map((r) => ({
+            "@type": "Review",
+            reviewRating: { "@type": "Rating", ratingValue: r.rating, bestRating: 5 },
+            author: { "@type": "Person", name: r.name },
+            datePublished: String(r.created_at).slice(0, 10),
+            ...(r.text ? { reviewBody: r.text } : {}),
+          })),
+        }
+      : {}),
   };
   return layout(env, {
     jsonld,
@@ -231,6 +299,7 @@ export function productPage(env, p, origin, error = "") {
     url: `${origin}/p/${p.slug}`,
     body: `
 <a class="back" href="/">← Tous les produits</a>
+${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/panier">Voir le panier</a></div>` : ""}
 <article class="product">
   <div class="media">
     <div class="gallery" tabindex="0" aria-label="Photos du produit">${gallery}</div>
@@ -240,34 +309,111 @@ export function productPage(env, p, origin, error = "") {
     <div class="badges inline">${badges(p)}</div>
     ${p.brand ? `<div class="brand-name">${esc(p.brand)}</div>` : ""}
     <h1>${esc(p.name)}</h1>
+    ${summary.count ? `<a class="mini-score" href="#avis-title">${stars(summary.avg)} <span>${summary.count} avis</span></a>` : ""}
     <div class="row big">${price(p)}</div>
-    <div class="actions">
-      ${p.stock > 0 ? `<a class="btn" href="#commander">Commander</a>` : ""}
-      <a class="btn ghost" href="https://wa.me/${esc(env.WHATSAPP)}?text=${waText}" target="_blank" rel="noopener">Demander sur WhatsApp</a>
-    </div>
+    ${buy}
+    <a class="btn ghost wa-ask" href="https://wa.me/${esc(env.WHATSAPP)}?text=${waText}" target="_blank" rel="noopener">Une question ? Demander sur WhatsApp</a>
     ${trustBlock(env, p)}
     <dl class="specs">${specs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
     ${p.description ? `<div class="desc">${esc(p.description).replace(/\n/g, "<br>")}</div>` : ""}
-    ${form}
   </div>
-</article>`,
+</article>
+${reviewsSection(reviews, summary, { title: "Avis sur ce produit" })}
+${similar.length ? `<section class="similar"><h2>Vous aimerez aussi</h2><div class="grid">${productCards(similar).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`,
   });
 }
 
-export function thanksPage(env, order) {
+export function cartPage(env, { items, total, notes }, { error = "", form = {} } = {}) {
+  const line = ({ product: p, qty }) => `<li class="line">
+    <a href="/p/${esc(p.slug)}" class="line-img">${p.images[0] ? `<img src="/img/${p.images[0]}/t" width="480" height="480" alt="" loading="lazy">` : PLACEHOLDER}</a>
+    <div class="line-info">
+      <a href="/p/${esc(p.slug)}" class="line-name">${esc(p.name)}</a>
+      <span class="muted">${esc(CONDITIONS[p.condition])} · ${fmt(p.price)} DH</span>
+      <div class="line-qty">
+        <form method="post" action="/panier"><input type="hidden" name="id" value="${p.id}"><button name="action" value="dec" aria-label="Retirer un">−</button></form>
+        <span aria-label="Quantité">${qty}</span>
+        <form method="post" action="/panier"><input type="hidden" name="id" value="${p.id}"><button name="action" value="inc" aria-label="Ajouter un"${qty >= Math.min(p.stock, 10) ? " disabled" : ""}>+</button></form>
+        <form method="post" action="/panier" class="rm-form"><input type="hidden" name="id" value="${p.id}"><button name="action" value="remove" class="link">Retirer</button></form>
+      </div>
+    </div>
+    <b class="line-total">${fmt(p.price * qty)} DH</b>
+  </li>`;
+  const v = (k) => esc(form[k] || "");
+  return layout(env, {
+    title: "Panier",
+    noindex: true,
+    body: `
+<h1 class="page-title">Votre panier</h1>
+${notes.map((n) => `<p class="notice">${esc(n)}</p>`).join("")}
+${items.length
+  ? `<div class="cart">
+  <ul class="lines">${items.map(line).join("")}</ul>
+  <form class="order checkout" method="post" action="/commande" id="commande">
+    <div class="sum"><span>Total</span><b>${fmt(total)} DH</b></div>
+    <p class="fine left">Frais de livraison annoncés à l'appel de confirmation. Vous testez avant de payer.</p>
+    <h2>Vos coordonnées</h2>
+    ${error ? `<p class="error">${esc(error)}</p>` : ""}
+    <label>Nom complet<input name="name" required maxlength="80" autocomplete="name" value="${v("name")}"></label>
+    <label>Téléphone<input name="phone" type="tel" required inputmode="tel" placeholder="06 12 34 56 78" autocomplete="tel" value="${v("phone")}"></label>
+    <label>Ville<input name="city" required list="cities" maxlength="60" autocomplete="address-level2" value="${v("city")}"></label>
+    <datalist id="cities">${CITIES.map((c) => `<option value="${c}">`).join("")}</datalist>
+    <label><span>Adresse <small>(facultatif)</small></span><input name="address" maxlength="200" autocomplete="street-address" value="${v("address")}"></label>
+    <label><span>Remarque <small>(facultatif)</small></span><textarea name="note" rows="2" maxlength="300">${v("note")}</textarea></label>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <button type="submit">Commander · ${fmt(total)} DH</button>
+    <p class="fine">Paiement à la livraison. On vous appelle pour confirmer avant l'envoi.</p>
+  </form>
+</div>`
+  : `<div class="empty-cart"><p>Votre panier est vide.</p><a class="btn" href="/">Voir les produits</a></div>`}`,
+  });
+}
+
+export function reviewsPage(env, reviews, summary, origin) {
+  return layout(env, {
+    title: "Avis clients",
+    description: summary.count ? `Note moyenne ${summary.avg}/5 sur ${summary.count} avis de clients vérifiés.` : "Avis de nos clients.",
+    url: `${origin}/avis`,
+    body: summary.count
+      ? `<div class="info-wide">${reviewsSection(reviews, summary, { title: "Avis clients" })}
+  <p class="note">Seuls les clients ayant reçu leur commande peuvent laisser un avis, grâce à un lien personnel envoyé après la livraison.</p></div>`
+      : `<section class="thanks"><h1>Avis clients</h1><p>Les premiers avis arrivent bientôt. Seuls les clients ayant reçu leur commande peuvent en laisser un.</p><a class="link" href="/">Retour à la boutique</a></section>`,
+  });
+}
+
+export function reviewFormPage(env, order, items, { error = "", done = false } = {}) {
+  const body = done
+    ? `<section class="thanks"><div class="check">✓</div><h1>Merci pour votre avis !</h1><p>Il sera publié après une rapide vérification.</p><a class="btn" href="/">Retour à la boutique</a></section>`
+    : `<form class="order review-form" method="post">
+  <h1>Votre avis compte</h1>
+  <p class="fine left">Commande ${esc(order.ref)} : ${items.map((i) => esc(i.name)).join(", ")}</p>
+  ${error ? `<p class="error">${esc(error)}</p>` : ""}
+  <fieldset class="rate">
+    <legend>Votre note</legend>
+    <div class="rate-stars">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" id="r${n}" name="rating" value="${n}" required><label for="r${n}" title="${n} sur 5"><span class="sr-only">${n} étoile${n > 1 ? "s" : ""}</span><svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8L12 2.8Z"/></svg></label>`).join("")}</div>
+  </fieldset>
+  <label><span>Votre commentaire <small>(facultatif)</small></span><textarea name="text" rows="4" maxlength="1000" placeholder="Qualité du matériel, livraison, échange avec nous…"></textarea></label>
+  <label>Prénom affiché<input name="name" maxlength="40" value="${esc(order.customer_name.split(" ")[0])}"></label>
+  <button type="submit">Publier mon avis</button>
+  <p class="fine">Votre ville et votre prénom seront affichés. Jamais votre téléphone.</p>
+</form>`;
+  return layout(env, { title: "Donner mon avis", noindex: true, body });
+}
+
+export function thanksPage(env, order, items = []) {
   const waText = encodeURIComponent(
-    `Bonjour, je confirme ma commande ${order.ref} : ${order.product_name} (${fmt(order.price)} DH). Livraison à ${order.city}.`
+    `Bonjour, je confirme ma commande ${order.ref} : ${items.map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ""}`).join(", ") || order.product_name} (${fmt(order.total ?? order.price)} DH). Livraison à ${order.city}.`
   );
   return layout(env, {
     title: "Commande reçue",
+    noindex: true,
     body: `
 <section class="thanks">
   <div class="check">✓</div>
   <h1>Merci ${esc(order.customer_name.split(" ")[0])} !</h1>
   <p>Votre commande <b>${esc(order.ref)}</b> est bien reçue.</p>
   <div class="recap">
-    <div><span>Produit</span><b>${esc(order.product_name)}</b></div>
-    <div><span>Total</span><b>${fmt(order.price)} DH</b></div>
+    ${items.map((i) => `<div><span>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ""}</span><b>${fmt(i.price * i.qty)} DH</b></div>`).join("")}
+    <div><span>Total</span><b>${fmt(order.total ?? order.price)} DH</b></div>
     <div><span>Livraison</span><b>${esc(order.city)}</b></div>
     <div><span>Paiement</span><b>À la livraison</b></div>
   </div>
@@ -347,8 +493,8 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=5">
-<link rel="stylesheet" href="/admin.css?v=5">
+<link rel="stylesheet" href="/style.css?v=6">
+<link rel="stylesheet" href="/admin.css?v=6">
 </head><body class="admin">
 <header class="top">
   <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>
@@ -357,6 +503,6 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=5" type="module"></script>
+<script src="/admin.js?v=6" type="module"></script>
 </body></html>`;
 }

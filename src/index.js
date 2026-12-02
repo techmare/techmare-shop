@@ -3,6 +3,8 @@ import * as views from "./views.js";
 import * as auth from "./auth.js";
 import { notifyNewOrder } from "./notify.js";
 import { infoPage, INFO_PAGES } from "./pages.js";
+import * as cart from "./cart.js";
+import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 
 // Hash of the inlined CSS, so the CSP allows exactly that <style> block and nothing else.
 let cssHash;
@@ -39,12 +41,21 @@ class HttpError extends Error {
 
 export default {
   async fetch(request, env, ctx) {
-    const res = await route(request, env, ctx);
+    let res = await route(request, env, ctx);
+    // Fill in the cart badge in the header (pages are rendered without knowing the cookie).
+    if ((res.headers.get("content-type") || "").startsWith("text/html")) {
+      const n = cart.cartCount(cart.readCart(request));
+      const text = await res.text();
+      res = new Response(text.replace("<!--CARTCOUNT-->", n ? `<span class="cart-count">${n}</span>` : ""), res);
+    }
     const out = new Response(res.body, res);
+    // The OAuth consent form redirects to the app's callback (e.g. claude.ai), so that origin must be allowed for this page only.
+    const extraFormAction = out.headers.get("X-Form-Action-Extra") || "";
+    out.headers.delete("X-Form-Action-Extra");
     out.headers.set(
       "Content-Security-Policy",
       `default-src 'self'; img-src 'self' data: blob:; style-src 'self' ${await getCssHash()}; script-src 'self'; connect-src 'self'; ` +
-        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+        `form-action 'self'${extraFormAction ? " " + extraFormAction : ""}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`
     );
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
     return out;
@@ -60,19 +71,34 @@ async function route(request, env, ctx) {
   try {
     // ---------- Storefront ----------
     if (path === "/" && method === "GET") {
+      const sp = url.searchParams;
       const filters = {
-        cat: url.searchParams.get("cat") || "",
-        cond: url.searchParams.get("cond") || "",
-        q: (url.searchParams.get("q") || "").trim().slice(0, 60),
+        cat: sp.get("cat") || "",
+        cond: sp.get("cond") || "",
+        q: (sp.get("q") || "").trim().slice(0, 60),
+        brand: (sp.get("brand") || "").slice(0, 40),
+        price: db.PRICE_RANGES[sp.get("price")] ? sp.get("price") : "",
+        sort: db.SORTS[sp.get("sort")] ? sp.get("sort") : "recent",
       };
-      return html(views.homePage(env, await db.listProducts(env.DB, filters), filters, url.origin));
+      const [products, brands, reviews, summary] = await Promise.all([
+        db.listProducts(env.DB, filters),
+        db.listBrands(env.DB),
+        db.approvedReviews(env.DB, { limit: 6 }),
+        db.reviewSummary(env.DB),
+      ]);
+      return html(views.homePage(env, products, filters, url.origin, { brands, reviews, summary }));
     }
 
     let m;
     if ((m = path.match(/^\/p\/([a-z0-9-]+)$/)) && method === "GET") {
       const p = await db.getProduct(env.DB, { slug: m[1] });
       if (!p || !p.active) return views.messagePage(env, "Produit introuvable", "Ce produit n'existe pas ou n'est plus en ligne.", 404);
-      return html(views.productPage(env, p, url.origin));
+      const [reviews, summary, similar] = await Promise.all([
+        db.approvedReviews(env.DB, { productId: p.id, limit: 10 }),
+        db.reviewSummary(env.DB, p.id),
+        db.similarProducts(env.DB, p),
+      ]);
+      return html(views.productPage(env, p, url.origin, { reviews, summary, similar, added: url.searchParams.has("ajoute") }));
     }
 
     if ((m = path.match(/^\/img\/(\d+)(\/t)?$/)) && method === "GET") {
@@ -86,28 +112,76 @@ async function route(request, env, ctx) {
 
     if (INFO_PAGES.includes(path) && method === "GET") return html(infoPage(env, url.origin, path));
 
+    if (path === "/panier" && method === "GET") {
+      const lines = cart.readCart(request);
+      const c = await cart.loadCart(env.DB, lines);
+      const fixed = new Map(c.items.map((i) => [i.product.id, i.qty]));
+      const headers = { "cache-control": "no-store", ...(c.notes.length ? { "set-cookie": cart.cartCookie(fixed) } : {}) };
+      return html(views.cartPage(env, c), 200, headers);
+    }
+    if (path === "/panier" && method === "POST") {
+      const f = await request.formData();
+      const lines = cart.applyAction(cart.readCart(request), f.get("action"), f.get("id"), f.get("qty"));
+      const cookie = { "set-cookie": cart.cartCookie(lines) };
+      if (f.get("go") === "stay") {
+        const p = await db.getProduct(env.DB, { id: +f.get("id") });
+        if (p) return redirect(`/p/${p.slug}?ajoute=1`, cookie);
+      }
+      return redirect(f.get("go") === "checkout" ? "/panier#commande" : "/panier", cookie);
+    }
+
     if (path === "/commande" && method === "POST") return placeOrder(request, env, ctx, url);
+
+    if (path === "/avis" && method === "GET") {
+      const [reviews, summary] = await Promise.all([db.approvedReviews(env.DB, { limit: 100 }), db.reviewSummary(env.DB)]);
+      return html(views.reviewsPage(env, reviews, summary, url.origin));
+    }
+    if ((m = path.match(/^\/avis\/([A-Za-z0-9_-]{20,40})$/))) {
+      const order = await db.orderByReviewToken(env.DB, m[1]);
+      if (!order) return views.messagePage(env, "Lien invalide", "Ce lien d'avis n'existe pas ou n'est pas encore actif.", 404);
+      const items = await db.orderItems(env.DB, order);
+      if (await db.reviewForOrder(env.DB, order.id)) return html(views.reviewFormPage(env, order, items, { done: true }), 200, NO_STORE);
+      if (method === "GET") return html(views.reviewFormPage(env, order, items), 200, NO_STORE);
+      if (method === "POST") {
+        if (!auth.sameOrigin(request)) return new Response("Forbidden", { status: 403 });
+        if (await auth.rateLimited(env.DB, `review:${auth.clientIp(request)}`, 10, 3600)) return views.messagePage(env, "Trop de tentatives", "Réessayez plus tard.", 429);
+        const f = await request.formData();
+        try {
+          await db.createReview(env.DB, order, { rating: f.get("rating"), text: f.get("text"), name: f.get("name") });
+        } catch (e) {
+          return html(views.reviewFormPage(env, order, items, { error: e.message }), 400, NO_STORE);
+        }
+        ctx.waitUntil(notifyReview(env, order, +f.get("rating"), url.origin));
+        return html(views.reviewFormPage(env, order, items, { done: true }), 200, NO_STORE);
+      }
+    }
 
     if ((m = path.match(/^\/merci\/(TM-[A-Z0-9]{5})$/)) && method === "GET") {
       const order = await db.getOrder(env.DB, m[1]);
       if (!order) return views.messagePage(env, "Commande introuvable", "Vérifiez le lien ou contactez-nous sur WhatsApp.", 404);
-      return html(views.thanksPage(env, order), 200, NO_STORE);
+      return html(views.thanksPage(env, order, await db.orderItems(env.DB, order)), 200, NO_STORE);
     }
 
     if (path === "/robots.txt")
-      return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
+      return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
         headers: { "content-type": "text/plain; charset=utf-8" },
       });
 
     if (path === "/sitemap.xml") {
       const rows = await db.sitemapRows(env.DB);
       const urls = [`<url><loc>${url.origin}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`]
+        .concat([`<url><loc>${url.origin}/avis</loc><changefreq>weekly</changefreq></url>`])
         .concat(INFO_PAGES.map((p) => `<url><loc>${url.origin}${p}</loc><changefreq>monthly</changefreq></url>`))
         .concat(rows.map((r) => `<url><loc>${url.origin}/p/${r.slug}</loc><lastmod>${r.created_at.slice(0, 10)}</lastmod></url>`));
       return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, {
         headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" },
       });
     }
+
+    // ---------- MCP server + its OAuth sign-in ----------
+    if (path === "/mcp") return await handleMcp(request, env, ctx);
+    const oauth = await oauthRoutes(request, env, url);
+    if (oauth) return oauth;
 
     // ---------- Backoffice ----------
     if (path === "/admin" || path.startsWith("/admin/") || path.startsWith("/api/")) {
@@ -128,24 +202,29 @@ async function placeOrder(request, env, ctx, url) {
   const f = await request.formData();
   const get = (k, max) => String(f.get(k) || "").trim().slice(0, max);
   if (get("website", 100)) return redirect("/"); // spam bot filled the hidden field
-  const p = await db.getProduct(env.DB, { id: +f.get("product_id") });
-  if (!p || !p.active) return views.messagePage(env, "Produit introuvable", "Ce produit n'est plus disponible.", 404);
 
+  const c = await cart.loadCart(env.DB, cart.readCart(request));
+  if (!c.items.length) return redirect("/panier");
   const form = { name: get("name", 80), phone: get("phone", 20), city: get("city", 60), address: get("address", 200), note: get("note", 300) };
   const digits = form.phone.replace(/\D/g, "");
   const validPhone = /^0[5-7]\d{8}$/.test(digits) || /^212[5-7]\d{8}$/.test(digits);
   if (!form.name || !form.city || !validPhone) {
-    return html(views.productPage(env, p, url.origin, "Vérifiez votre nom, ville et numéro de téléphone (ex : 06 12 34 56 78)."), 400);
+    return html(views.cartPage(env, c, { form, error: "Vérifiez votre nom, ville et numéro de téléphone (ex : 06 12 34 56 78)." }), 400, NO_STORE);
   }
   // Max 5 orders per hour from the same connection: stops fake-order spam from emptying stock.
   if (await auth.rateLimited(env.DB, `order:${auth.clientIp(request)}`, 5, 3600)) {
     return views.messagePage(env, "Trop de commandes", "Merci de nous contacter directement sur WhatsApp.", 429);
   }
-  const ref = await db.createOrder(env.DB, p, form);
-  if (!ref) return views.messagePage(env, "Article déjà vendu", "Désolé, quelqu'un vient de le commander. Écrivez-nous sur WhatsApp.", 409);
+  const ref = await db.createOrder(env.DB, c.items, form);
+  if (!ref) return html(views.cartPage(env, await cart.loadCart(env.DB, cart.readCart(request)), { form, error: "Un article vient d'être vendu. Vérifiez votre panier puis réessayez." }), 409, NO_STORE);
   const order = await db.getOrder(env.DB, ref);
-  ctx.waitUntil(notifyNewOrder(env, order, url.origin));
-  return redirect(`/merci/${ref}`);
+  ctx.waitUntil(notifyNewOrder(env, order, await db.orderItems(env.DB, order), url.origin));
+  return redirect(`/merci/${ref}`, { "set-cookie": cart.cartCookie(new Map()) });
+}
+
+async function notifyReview(env, order, rating, origin) {
+  const { sendTelegram } = await import("./notify.js");
+  await sendTelegram(env, `⭐ New review (${rating}/5) for order ${order.ref}\nModerate it: ${origin}/admin#reviews`);
 }
 
 async function backoffice(request, env, url, path, method) {
@@ -179,7 +258,12 @@ async function backoffice(request, env, url, path, method) {
     const r = await auth.login(DB, creds, ip);
     if (r.challenge) return html(views.codePage(env, { challenge: r.challenge, error: r.error }), r.error ? 401 : 200, NO_STORE);
     if (r.error) return html(views.loginPage(env, { error: r.error, email: String(creds.email || "") }), 401, NO_STORE);
-    return redirect("/admin", { "set-cookie": await auth.startSession(DB, r.user, request) });
+    // If Claude (or another app) was waiting for this login to connect, continue there.
+    const next = pendingOauthRedirect(request);
+    const headers = new Headers({ location: next || "/admin" });
+    headers.append("set-cookie", await auth.startSession(DB, r.user, request));
+    if (next) headers.append("set-cookie", clearNextCookie);
+    return new Response(null, { status: 303, headers });
   }
 
   const s = await auth.getSession(DB, request);
@@ -301,6 +385,28 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   if ((m = path.match(/^\/orders\/(\d+)$/)) && method === "PATCH") {
     await db.setOrderStatus(DB, +m[1], body.status);
     await log("order.status", `#${m[1]} → ${STATUS_EN[body.status] || body.status}`);
+    return json({ ok: true });
+  }
+
+  // --- reviews ---
+  if (path === "/reviews" && method === "GET") return json(await db.listReviews(DB, url.searchParams.get("status") || ""));
+  if ((m = path.match(/^\/reviews\/(\d+)$/)) && method === "PATCH") {
+    await db.setReviewStatus(DB, +m[1], body.status);
+    await log("review.status", `#${m[1]} → ${body.status}`);
+    return json({ ok: true });
+  }
+
+  // --- connected apps (MCP / Claude) ---
+  if (path === "/apps" && method === "GET") {
+    const { results } = await DB.prepare(
+      `SELECT t.id, c.name, t.created_at, t.last_used FROM oauth_tokens t LEFT JOIN oauth_clients c ON c.client_id = t.client_id
+       WHERE t.user_id = ? AND (t.refresh_expires_at > ? OR t.expires_at > ?) ORDER BY t.id DESC`
+    ).bind(user.id, Date.now(), Date.now()).all();
+    return json(results);
+  }
+  if ((m = path.match(/^\/apps\/(\d+)$/)) && method === "DELETE") {
+    await DB.prepare(`DELETE FROM oauth_tokens WHERE id = ? AND user_id = ?`).bind(+m[1], user.id).run();
+    await log("app.revoked", m[1]);
     return json({ ok: true });
   }
 
