@@ -249,7 +249,15 @@ img { display: block; max-width: 100%; }
 /* ---------- product buy box ---------- */
 .buy { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 .buy .qty { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
-.buy .qty select { font: inherit; font-size: 16px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--card); padding: 3px; }
+.stepper button { width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--ink); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+.stepper button:hover:not(:disabled) { background: var(--bg); }
+.stepper button:disabled { opacity: .35; cursor: default; }
+.stepper input { width: 40px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 17px; font-weight: 700; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.stepper input:focus-visible { outline: 2px solid var(--ink); border-radius: 8px; }
+.qty-left { color: var(--muted); font-size: 13px; }
+.qty-left.low { color: var(--red-text); font-weight: 600; }
 .buy .btn { font: inherit; font-weight: 700; cursor: pointer; padding: 14px 12px; }
 .primary-btn { background: var(--red-ink); border-color: var(--red-ink); color: #fff; }
 .wa-ask { display: block; margin-bottom: 18px; padding: 12px; font-size: 15px; }

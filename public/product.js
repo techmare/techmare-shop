@@ -58,3 +58,23 @@
     z = 2.5; tx = -px * (z - 1); ty = -py * (z - 1); apply();
   });
 })();
+
+// Quantity stepper: − / + buttons, clamped to stock
+document.querySelectorAll("[data-stepper]").forEach((st) => {
+  const input = st.querySelector("input");
+  const [minus, plus] = st.querySelectorAll("button");
+  const min = +input.min || 1, max = +input.max || 10;
+  const sync = () => {
+    let v = parseInt(input.value, 10);
+    if (!Number.isFinite(v)) return;
+    v = Math.min(max, Math.max(min, v));
+    input.value = v; minus.disabled = v <= min; plus.disabled = v >= max;
+  };
+  st.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-step]"); if (!b) return;
+    input.value = (parseInt(input.value, 10) || min) + +b.dataset.step; sync();
+  });
+  input.addEventListener("input", sync);
+  input.addEventListener("blur", () => { if (!input.value) input.value = min; sync(); });
+  sync();
+});

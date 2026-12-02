@@ -316,7 +316,13 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
       ? `<form class="buy" method="post" action="/panier">
       <input type="hidden" name="id" value="${p.id}">
       <input type="hidden" name="action" value="add">
-      ${p.stock > 1 ? `<label class="qty">Quantité<select name="qty">${Array.from({ length: Math.min(p.stock, 10) }, (_, i) => `<option>${i + 1}</option>`).join("")}</select></label>` : ""}
+      ${p.stock > 1 ? `<div class="qty"><label for="qty">Quantité</label>
+        <div class="stepper" data-stepper>
+          <button type="button" data-step="-1" aria-label="Retirer un" disabled>−</button>
+          <input id="qty" name="qty" type="number" inputmode="numeric" min="1" max="${Math.min(p.stock, 10)}" value="1">
+          <button type="button" data-step="1" aria-label="Ajouter un">+</button>
+        </div>
+        <small class="qty-left${p.stock <= 5 ? " low" : ""}">${p.stock <= 5 ? `Plus que ${p.stock} en stock` : `${p.stock} en stock`}</small></div>` : ""}
       <button type="submit" name="go" value="checkout" class="btn primary-btn">Commander</button>
       <button type="submit" name="go" value="stay" class="btn ghost">Ajouter au panier</button>
     </form>`
@@ -405,7 +411,7 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
   </div>
 </article>
 ${reviewsSection(reviews, summary, { title: "Avis sur ce produit" })}
-<script src="/product.js?v=1" defer></script>
+<script src="/product.js?v=2" defer></script>
 ${similar.length ? `<section class="similar"><h2>Vous aimerez aussi</h2><div class="grid">${productCards(similar).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`,
   });
 }
@@ -593,7 +599,7 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=10">
+<link rel="stylesheet" href="/style.css?v=11">
 <link rel="stylesheet" href="/admin.css?v=9">
 </head><body class="admin">
 <header class="top">
