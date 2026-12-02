@@ -8,6 +8,7 @@
 .linkbtn { font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; }
 .list { display: grid; gap: 10px; }
 .item {
+  min-width: 0; overflow-wrap: anywhere;
   display: grid; gap: 6px; text-align: left; font: inherit; color: inherit; width: 100%;
   background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 14px; padding: 14px;
 }
@@ -80,3 +81,21 @@
 .cand.done span::before { content: "✓ Added · "; color: var(--green); font-weight: 700; }
 .tag.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .order.waiting { margin-top: 14px; }
+.tabs { position: sticky; top: 0; z-index: 5; padding-bottom: 10px; background: var(--bg); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+@media (min-width: 900px) { .tabs { -webkit-mask-image: none; mask-image: none; } }
+.tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--red-ink); color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
+.badge[hidden] { display: none; }
+.signout { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; white-space: nowrap; }
+button.kpi { cursor: pointer; }
+button.kpi:hover { border-color: var(--ink); }
+.todos { display: grid; gap: 8px; margin: 4px 0 6px; }
+.todo { font: inherit; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--warn-ink); background: var(--warn-bg); color: var(--warn-ink); cursor: pointer; }
+.mini.next { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 600; }
+.mini:disabled { opacity: .5; }
+.filters.one { grid-template-columns: 1fr; }
+.seg .n { opacity: .6; font-size: 12px; margin-left: 2px; }
+.savebar { position: sticky; bottom: 0; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); margin-bottom: -10px; background: linear-gradient(transparent, var(--card) 30%); z-index: 2; }
+.savebar button { width: 100%; }
+.more { display: block; margin: 12px auto 0; font-weight: 600; color: var(--ink); }
+.prod { border-left-width: 1px; }

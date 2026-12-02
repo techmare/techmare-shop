@@ -599,16 +599,16 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=11">
-<link rel="stylesheet" href="/admin.css?v=9">
+<link rel="stylesheet" href="/style.css?v=12">
+<link rel="stylesheet" href="/admin.css?v=10">
 </head><body class="admin">
 <header class="top">
   <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>
-  <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="wa-top" type="submit">Sign out</button></form>
+  <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="signout" type="submit">Sign out</button></form>
 </header>
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=11" type="module"></script>
+<script src="/admin.js?v=12" type="module"></script>
 </body></html>`;
 }

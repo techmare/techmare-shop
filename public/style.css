@@ -124,12 +124,12 @@ img { display: block; max-width: 100%; }
 .order label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; min-width: 0; }
 .order > *, .two > * { min-width: 0; }
 .order input, .order textarea, .order select { width: 100%; }
-.order > button[type=submit]:disabled { opacity: .6; }
+.order > button[type=submit]:disabled, .savebar > button[type=submit]:disabled { opacity: .6; }
 .order small { color: var(--muted); font-weight: 400; }
 .order input, .order textarea, .order select {
   font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg);
 }
-.order > button[type=submit] {
+.order > button[type=submit], .savebar > button[type=submit] {
   font: inherit; font-weight: 800; font-size: 16px; padding: 15px; border: 0; border-radius: 999px;
   background: var(--red-ink); color: #fff; cursor: pointer;
 }

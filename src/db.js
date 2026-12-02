@@ -465,13 +465,19 @@ async function attachItems(db, orders) {
 }
 
 export async function stats(db) {
-  const [counts, month, stock, recent] = await db.batch([
+  const [counts, month, stock, recent, todo] = await db.batch([
     db.prepare(`SELECT status, COUNT(*) AS n FROM orders GROUP BY status`),
     db.prepare(`SELECT COALESCE(SUM(price),0) AS revenue, COUNT(*) AS n FROM orders
                 WHERE status = 'livrée' AND created_at >= date('now','start of month')`),
     db.prepare(`SELECT COUNT(*) AS products, COALESCE(SUM(CASE WHEN stock > 0 THEN 1 ELSE 0 END),0) AS in_stock,
                 COALESCE(SUM(CASE WHEN stock > 0 THEN price * stock ELSE 0 END),0) AS stock_value FROM products WHERE active = 1`),
     db.prepare(`SELECT * FROM orders ORDER BY id DESC LIMIT 5`),
+    db.prepare(`SELECT
+      (SELECT COUNT(*) FROM reviews WHERE status = 'pending') AS reviews,
+      (SELECT COUNT(*) FROM sell_requests WHERE status = 'new') AS buyins,
+      (SELECT COUNT(*) FROM stock_alerts a JOIN products p ON p.id = a.product_id WHERE a.notified_at IS NULL) AS alerts,
+      (SELECT COUNT(*) FROM stock_alerts a JOIN products p ON p.id = a.product_id WHERE a.notified_at IS NULL AND p.stock > 0) AS alerts_ready,
+      (SELECT COUNT(*) FROM products WHERE active = 1 AND stock = 0) AS sold_out`),
   ]);
   recent.results = await attachItems(db, recent.results);
   return {
@@ -479,6 +485,7 @@ export async function stats(db) {
     month: month.results[0],
     stock: stock.results[0],
     recent: recent.results,
+    todo: todo.results[0],
   };
 }
 

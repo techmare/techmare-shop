@@ -13,6 +13,7 @@ const isOwner = user.role === "owner";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (n) => (n == null ? "" : Number(n).toLocaleString("en-US"));
 const intl = (p) => { const d = String(p).replace(/\D/g, ""); return d.startsWith("0") ? "212" + d.slice(1) : d; };
+const title = (s) => String(s ?? "").trim().toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 const when = (s) => (s ? new Date(s.replace(" ", "T") + "Z").toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "—");
 
 async function api(path, opts = {}) {
@@ -52,6 +53,8 @@ const TABS = [
 function go(tab) {
   const t = TABS.find((x) => x[0] === tab) || TABS[0];
   tabsEl.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t[0]));
+  tabsEl.querySelector("button.on")?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  window.scrollTo(0, 0);
   history.replaceState(null, "", "#" + t[0]);
   app.innerHTML = `<p class="empty">Loading…</p>`;
   t[2]().catch((e) => (app.innerHTML = `<p class="error">${esc(e.message)}</p>`));
@@ -61,28 +64,50 @@ if (user.must_change) {
   tabsEl.remove();
   showForcedPassword();
 } else {
-  tabsEl.innerHTML = TABS.map(([k, label]) => `<button data-tab="${k}">${label}</button>`).join("");
+  tabsEl.innerHTML = TABS.map(([k, label]) => `<button data-tab="${k}">${label}<span class="badge" hidden></span></button>`).join("");
   tabsEl.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.tab)));
   go(location.hash.slice(1) || "dashboard");
+  refreshBadges();
+}
+
+// Red counters on the tabs for things that need you: new orders, reviews to moderate, buy-in requests, restock alerts.
+async function refreshBadges(s) {
+  try {
+    s = s || (await api("/stats"));
+    const set = (tab, n) => { const b = tabsEl?.querySelector(`[data-tab="${tab}"] .badge`); if (b) { b.textContent = n; b.hidden = !n; } };
+    set("orders", s.byStatus.nouvelle || 0);
+    set("reviews", s.todo.reviews);
+    set("buyins", s.todo.buyins);
+    set("products", s.todo.alerts_ready);
+  } catch {}
 }
 
 // ---------- Dashboard ----------
 async function showDashboard() {
   const s = await api("/stats");
   const n = (k) => s.byStatus[k] || 0;
+  refreshBadges(s);
+  const t = s.todo;
+  const todo = [
+    t.alerts_ready && `<button class="todo" data-tab-go="products">🔔 <b>${t.alerts_ready}</b> customer${t.alerts_ready > 1 ? "s" : ""} waiting for an item that's back in stock</button>`,
+    t.reviews && `<button class="todo" data-tab-go="reviews">⭐ <b>${t.reviews}</b> review${t.reviews > 1 ? "s" : ""} to moderate</button>`,
+    t.buyins && `<button class="todo" data-tab-go="buyins">💬 <b>${t.buyins}</b> new buy-in request${t.buyins > 1 ? "s" : ""}</button>`,
+  ].filter(Boolean);
   app.innerHTML = `
   <div class="bar"><h2>Hi ${esc(user.name)} 👋</h2></div>
   <div class="kpis">
-    <button class="kpi alert" data-go="orders"><span>To confirm</span><b>${n("nouvelle")}</b></button>
-    <div class="kpi"><span>To ship</span><b>${n("confirmée")}</b></div>
-    <div class="kpi"><span>Out for delivery</span><b>${n("expédiée")}</b></div>
+    <button class="kpi${n("nouvelle") ? " alert" : ""}" data-status-go="nouvelle"><span>To confirm</span><b>${n("nouvelle")}</b></button>
+    <button class="kpi" data-status-go="confirmée"><span>To ship</span><b>${n("confirmée")}</b></button>
+    <button class="kpi" data-status-go="expédiée"><span>Out for delivery</span><b>${n("expédiée")}</b></button>
     <div class="kpi"><span>Collected this month</span><b>${fmt(s.month.revenue)} DH</b><small>${s.month.n} delivered</small></div>
-    <div class="kpi"><span>Products in stock</span><b>${s.stock.in_stock}</b><small>of ${s.stock.products} online</small></div>
+    <button class="kpi" data-tab-go="products"><span>Products in stock</span><b>${s.stock.in_stock}</b><small>of ${s.stock.products} online${t.sold_out ? ` · ${t.sold_out} sold out` : ""}</small></button>
     <div class="kpi"><span>Stock value</span><b>${fmt(s.stock.stock_value)} DH</b></div>
   </div>
-  <div class="bar"><h2>Latest orders</h2></div>
+  ${todo.length ? `<div class="todos">${todo.join("")}</div>` : ""}
+  <div class="bar"><h2>Latest orders</h2><button class="linkbtn" data-tab-go="orders">See all →</button></div>
   ${s.recent.length ? `<div class="list">${s.recent.map(orderCard).join("")}</div>` : `<p class="empty">No orders yet.</p>`}`;
-  app.querySelector("[data-go]").onclick = () => go("orders");
+  app.querySelectorAll("[data-status-go]").forEach((b) => (b.onclick = () => { orderFilter = { status: b.dataset.statusGo, q: "" }; go("orders"); }));
+  app.querySelectorAll("[data-tab-go]").forEach((b) => (b.onclick = () => { if (b.dataset.tabGo === "products") productFilter.view = t.alerts_ready ? "waiting" : "all"; go(b.dataset.tabGo); }));
   bindOrderSelects();
 }
 
@@ -112,16 +137,20 @@ function orderCard(o) {
       : `${esc(o.product_name)} · <b>${fmt(o.total ?? o.price)} DH</b>`}</div>
     ${o.delivery_fee != null ? `<div class="muted">Delivery: ${o.delivery_fee ? fmt(o.delivery_fee) + " DH" : "free"} (included)</div>` : ""}
     ${(o.items || []).length > 1 ? `<ul class="items">${o.items.map((i) => `<li>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ""} <span class="muted">${fmt(i.price * i.qty)} DH</span></li>`).join("")}</ul>` : ""}
-    <div>${esc(o.customer_name)} — ${esc(o.city)}${o.address ? ", " + esc(o.address) : ""}</div>
+    <div>${esc(o.customer_name)} — ${esc(title(o.city))}${o.address ? ", " + esc(o.address) : ""}</div>
     ${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ""}
     <div class="item-actions">
       <a class="mini" href="tel:${esc(o.phone.replace(/[^\d+]/g, ""))}">📞 ${esc(o.phone)}</a>
       ${waTemplate(o)}
-      <select data-order="${o.id}">${STATUSES.map((s) => `<option value="${s}"${s === o.status ? " selected" : ""}>${STATUS_EN[s]}</option>`).join("")}</select>
+      ${NEXT[o.status] ? `<button class="mini next" data-next="${o.id}" data-to="${NEXT[o.status][0]}">${NEXT[o.status][1]}</button>` : ""}
+      <select data-order="${o.id}" aria-label="Status">${STATUSES.map((s) => `<option value="${s}"${s === o.status ? " selected" : ""}>${STATUS_EN[s]}</option>`).join("")}</select>
     </div>
     ${o.review_token ? reviewAsk(o) : ""}
   </div>`;
 }
+
+// The usual next step for each status, as one button.
+const NEXT = { nouvelle: ["confirmée", "✓ Mark confirmed"], "confirmée": ["expédiée", "Mark shipped →"], "expédiée": ["livrée", "Mark delivered ✓"] };
 
 // One-tap WhatsApp messages to the customer, in French, adapted to the order status.
 function waTemplate(o) {
@@ -151,40 +180,65 @@ function reviewAsk(o) {
     <a class="mini wa" href="https://wa.me/${intl(o.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Send review link</a></div>`;
 }
 
+async function setStatus(id, status) {
+  if (status === "annulée" && !confirm("Cancel this order? Its items go back in stock.")) return false;
+  await api(`/orders/${id}`, { method: "PATCH", body: { status } });
+  toast(`Marked ${STATUS_EN[status].toLowerCase()} ✓`);
+  go(location.hash.slice(1) || "orders"); // redraw: new WhatsApp message, next button, review link
+  refreshBadges();
+  return true;
+}
 function bindOrderSelects() {
-  app.querySelectorAll("select[data-order]").forEach((s) =>
+  app.querySelectorAll("select[data-order]").forEach((s) => {
+    const was = s.value;
     s.addEventListener("change", async () => {
-      try {
-        await api(`/orders/${s.dataset.order}`, { method: "PATCH", body: { status: s.value } });
-        s.closest(".item").dataset.status = s.value;
-        toast("Status updated");
-        if (s.value === "livrée") setTimeout(() => go(location.hash.slice(1) || "orders"), 400); // show the review link
-      } catch (e) { toast(e.message, true); }
-    })
-  );
+      try { if (!(await setStatus(s.dataset.order, s.value))) s.value = was; } catch (e) { toast(e.message, true); s.value = was; }
+    });
+  });
+  app.querySelectorAll("[data-next]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { await setStatus(b.dataset.next, b.dataset.to); } catch (e) { toast(e.message, true); b.disabled = false; }
+  }));
 }
 
 // ---------- Products ----------
+let productFilter = { q: "", view: "all" };
+const PVIEWS = {
+  all: ["All", () => true],
+  stock: ["In stock", (p) => p.active && p.stock > 0],
+  sold: ["Sold out", (p) => p.active && p.stock <= 0],
+  hidden: ["Hidden", (p) => !p.active],
+  waiting: ["🔔 Waiting", (p) => p.waiting > 0],
+};
+const pnorm = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 async function showProducts() {
-  const products = await api("/products");
+  const all = await api("/products");
+  const q = pnorm(productFilter.q);
+  const products = all.filter(PVIEWS[productFilter.view][1]).filter((p) => !q || q.split(/\s+/).every((w) => pnorm(`${p.brand} ${p.name} ${categories[p.category]}`).includes(w)));
   app.innerHTML = `
     <div class="bar"><h2>Products</h2><button class="primary" id="add">+ Add</button></div>
     ${isOwner ? `<div class="demo-bar">${products.some((p) => p.demo)
       ? `<span class="muted">Demo products are online (tagged “demo”). Remove them before sharing the store.</span><span class="row-btns"><button class="mini wa" id="photo-finder">Find real photos</button><button class="mini" id="demo-add">Finish loading</button><button class="mini danger" id="demo-rm">Remove demo products</button></span>`
       : `<span class="muted">Want the store to look full while you photograph real stock?</span><button class="mini" id="demo-add">Add demo products</button>`}</div>` : ""}
-    ${products.length ? "" : `<p class="empty">No products yet. Add your first one!</p>`}
+    <div class="filters one"><input type="search" id="pq" placeholder="Search products…" value="${esc(productFilter.q)}" aria-label="Search products"></div>
+    <div class="seg">${Object.entries(PVIEWS).map(([k, [label, f]]) => { const c = all.filter(f).length; return k !== "all" && !c && k !== productFilter.view ? "" : `<button data-view="${k}" class="${k === productFilter.view ? "on" : ""}">${label} <span class="n">${c}</span></button>`; }).join("")}</div>
+    ${products.length ? "" : `<p class="empty">${all.length ? "No products match." : "No products yet. Add your first one!"}</p>`}
     <div class="list">${products
       .map(
         (p) => `<button class="item prod" data-id="${p.id}">
         <div class="pthumb">${p.cover ? `<img src="/img/${p.cover}/t" alt="" loading="lazy">` : ""}</div>
         <div>
           <div class="item-title">${esc(p.name)}</div>
-          <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · stock ${p.stock}${p.active ? "" : " · hidden"}${p.demo ? ` · <span class="tag">demo</span>` : ""}${p.waiting ? ` · <span class="tag warn">🔔 ${p.waiting} waiting</span>` : ""}</div>
+          <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · ${p.stock > 0 ? `stock ${p.stock}` : `<span class="tag off">Sold out</span>`}${p.active ? "" : ` <span class="tag">Hidden</span>`}${p.demo ? ` <span class="tag">demo</span>` : ""}${p.waiting ? ` <span class="tag warn">🔔 ${p.waiting} waiting</span>` : ""}</div>
         </div>
       </button>`
       )
       .join("")}</div>`;
   app.querySelector("#add").onclick = () => editProduct(null);
+  let pt;
+  const pq = app.querySelector("#pq");
+  pq.oninput = () => { clearTimeout(pt); pt = setTimeout(() => { productFilter.q = pq.value; showProducts().then(() => { const i = app.querySelector("#pq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 250); };
+  app.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { productFilter.view = b.dataset.view; showProducts(); }));
   const demoAdd = app.querySelector("#demo-add"), demoRm = app.querySelector("#demo-rm"), finder = app.querySelector("#photo-finder");
   if (finder) finder.onclick = () => showPhotoFinder(products.filter((p) => p.demo));
   if (demoAdd) demoAdd.onclick = async () => {
@@ -236,7 +290,7 @@ function editProduct(p) {
       <label>Visibility<select name="active"><option value="1"${p.active ? " selected" : ""}>Online</option><option value="0"${p.active ? "" : " selected"}>Hidden</option></select></label>
     </div>
     <label>Description<textarea name="description" rows="6" maxlength="4000" placeholder="Shown to customers in French: condition, what's included, warranty…">${esc(p.description)}</textarea></label>
-    <button type="submit" id="save">${isNew ? "Publish" : "Save"}</button>
+    <div class="savebar"><button type="submit" id="save">${isNew ? "Publish" : "Save"}</button></div>
     ${isNew ? "" : `<div class="row-btns"><button type="button" class="mini wa" id="one-photo">Find free photos</button><a class="mini" href="/p/${esc(p.slug)}" target="_blank">View page</a>${isOwner ? `<button type="button" class="mini danger" id="del">Delete</button>` : ""}</div>`}
   </form>`;
 
@@ -265,7 +319,11 @@ function editProduct(p) {
     e.target.value = "";
   };
 
-  app.querySelector("#back").onclick = () => go("products");
+  let dirty = false;
+  app.querySelector("#pf").addEventListener("input", () => (dirty = true));
+  app.querySelector("#files").addEventListener("change", () => (dirty = true));
+  photos.addEventListener("click", (e) => { if (e.target.closest("button")) dirty = true; });
+  app.querySelector("#back").onclick = () => { if (!dirty || confirm("Leave without saving your changes?")) go("products"); };
   if (!isNew) showWaiting(p);
   const one = app.querySelector("#one-photo");
   if (one) one.onclick = () => showPhotoFinder([p]);
@@ -465,7 +523,10 @@ async function showSettings() {
   };
   app.querySelector("#sf").onsubmit = async (e) => {
     e.preventDefault();
-    try { const r = await api("/settings", { method: "PUT", body: Object.fromEntries(new FormData(e.target)) }); toast(`Saved ✓ (${r.rules.cities.length} cities)`); }
+    const body = Object.fromEntries(new FormData(e.target));
+    const bad = body.delivery_cities.split("\n").map((l) => l.trim()).filter((l) => l && !/^[^=:]+[=:]\s*\d+\s*(dh)?$/i.test(l));
+    if (bad.length && !confirm(`These lines will be ignored (use "City = fee"):\n\n${bad.join("\n")}\n\nSave anyway?`)) return;
+    try { const r = await api("/settings", { method: "PUT", body }); toast(`Saved ✓ (${r.rules.cities.length} cities)`); }
     catch (err) { toast(err.message, true); }
   };
 }
@@ -538,6 +599,7 @@ function showForcedPassword() {
   bindPasswordForm(() => location.reload());
 }
 
+let showAllSessions = false;
 async function showSecurity() {
   const [sessions, apps] = await Promise.all([api("/me/sessions"), api("/apps")]);
   app.innerHTML = `
@@ -552,15 +614,17 @@ async function showSecurity() {
       : `<button class="primary" id="tfstart">Turn on 2FA</button>`}</div>
   </div>
   ${passwordForm("Change my password", `<p class="fine left">Your other devices will be signed out.</p>`)}
-  <div class="bar"><h2>Signed-in devices</h2></div>
+  <div class="bar"><h2>Signed-in devices <span class="muted">${sessions.length}</span></h2>${sessions.length > 1 ? `<button class="mini danger" id="killall">Sign out all others</button>` : ""}</div>
   <div class="list">${sessions
+    .slice(0, showAllSessions ? 999 : 5)
     .map(
       (s) => `<div class="item">
       <div class="item-head"><b>${esc(device(s.user_agent))}</b>${s.current ? `<span class="tag ok">This device</span>` : `<button class="mini danger" data-kill="${s.id}">Sign out</button>`}</div>
       <div class="muted">${esc(s.ip)} · since ${when(s.created_at)}</div>
     </div>`
     )
-    .join("")}</div>`;
+    .join("")}</div>
+  ${sessions.length > 5 && !showAllSessions ? `<button class="linkbtn more" id="moresess">Show ${sessions.length - 5} more</button>` : ""}`;
   app.insertAdjacentHTML("beforeend", `
   <div class="bar"><h2>Connected apps</h2></div>
   <p class="fine left">Apps like Claude that you allowed to manage the store through the MCP server (${esc(location.origin)}/mcp).</p>
@@ -573,6 +637,13 @@ async function showSecurity() {
     await api(`/apps/${b.dataset.app}`, { method: "DELETE" }); toast("App disconnected"); showSecurity();
   }));
   bindPasswordForm(showSecurity);
+  const more = app.querySelector("#moresess");
+  if (more) more.onclick = () => { showAllSessions = true; showSecurity(); };
+  const killall = app.querySelector("#killall");
+  if (killall) killall.onclick = async () => {
+    if (!confirm("Sign out every other device? You stay signed in here.")) return;
+    try { const r = await api("/me/sessions", { method: "DELETE" }); toast(`${r.removed} device${r.removed === 1 ? "" : "s"} signed out`); showSecurity(); } catch (e) { toast(e.message, true); }
+  };
   app.querySelectorAll("[data-kill]").forEach((b) => (b.onclick = async () => { await api(`/me/sessions/${b.dataset.kill}`, { method: "DELETE" }); toast("Device signed out"); showSecurity(); }));
 
   const start = app.querySelector("#tfstart");
@@ -616,10 +687,15 @@ const ACTIONS = {
   "order.status": "Order status changed", "user.created": "Team member added", "user.deleted": "Team member removed", "user.reset": "Password reset",
   "review.status": "Review moderated", "demo.loaded": "Demo products added", "settings.updated": "Settings changed", "photo.imported": "Photo imported", "buyin.status": "Buy-in request updated", "demo.removed": "Demo products removed", "app.connected": "App connected", "app.revoked": "App disconnected",
 };
+let auditShown = 40, auditSec = false;
 async function showAudit() {
-  const rows = await api("/audit");
+  const all = await api("/audit");
+  const isSec = (a) => /^(login|logout|password|2fa|session|setup|user|app)/.test(a);
+  const filtered = auditSec ? all.filter((r) => isSec(r.action)) : all;
+  const rows = filtered.slice(0, auditShown);
   app.innerHTML = `
   <div class="bar"><h2>Activity log</h2></div>
+  <div class="seg"><button data-sec="0" class="${auditSec ? "" : "on"}">Everything</button><button data-sec="1" class="${auditSec ? "on" : ""}">Sign-ins & security</button></div>
   <div class="list">${rows
     .map(
       (r) => `<div class="item log ${r.action.startsWith("login.") && r.action !== "login.ok" ? "warn" : ""}">
@@ -627,5 +703,9 @@ async function showAudit() {
       <div class="muted">${esc(r.user_email)}${r.detail ? " · " + esc(r.detail) : ""}${r.ip ? " · " + esc(r.ip) : ""}</div>
     </div>`
     )
-    .join("")}</div>`;
+    .join("")}</div>
+  ${filtered.length > auditShown ? `<button class="linkbtn more" id="moreaudit">Show more</button>` : ""}`;
+  app.querySelectorAll("[data-sec]").forEach((b) => (b.onclick = () => { auditSec = b.dataset.sec === "1"; auditShown = 40; showAudit(); }));
+  const m = app.querySelector("#moreaudit");
+  if (m) m.onclick = () => { auditShown += 60; showAudit(); };
 }

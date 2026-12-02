@@ -465,6 +465,11 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     const { results } = await DB.prepare(`SELECT id, ip, user_agent, created_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY id DESC`).bind(user.id, Date.now()).all();
     return json(results.map((r) => ({ ...r, current: r.id === session.id })));
   }
+  if (path === "/me/sessions" && method === "DELETE") {
+    const r = await DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND id != ?`).bind(user.id, session.id).run();
+    await log("session.revoked", `all other devices (${r.meta.changes})`);
+    return json({ ok: true, removed: r.meta.changes });
+  }
   if ((m = path.match(/^\/me\/sessions\/(\d+)$/)) && method === "DELETE") {
     await DB.prepare(`DELETE FROM sessions WHERE id = ? AND user_id = ?`).bind(+m[1], user.id).run();
     await log("session.revoked", m[1]);
