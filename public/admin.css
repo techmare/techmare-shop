@@ -70,3 +70,11 @@
 .seg button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .stars-txt { color: #b7791f; letter-spacing: 1px; }
 .demo-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 12px; background: var(--card); border: 1px dashed var(--line); border-radius: 14px; }
+.cands { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 4px; }
+@media (min-width: 700px) { .cands { grid-template-columns: repeat(4, 1fr); } }
+.cand { font: inherit; text-align: left; padding: 6px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); cursor: pointer; display: grid; gap: 4px; }
+.cand img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: var(--soft); }
+.cand span { font-size: 11px; color: var(--muted); line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cand.busy { opacity: .5; }
+.cand.done { border-color: var(--green); }
+.cand.done span::before { content: "✓ Added · "; color: var(--green); font-weight: 700; }

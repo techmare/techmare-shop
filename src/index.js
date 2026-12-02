@@ -7,6 +7,7 @@ import * as cart from "./cart.js";
 import { loadDemo, removeDemo } from "./demo.js";
 import { faqPage, trackPage, sellPage, searchPage } from "./pages2.js";
 import { rank } from "./search.js";
+import { findCandidates, fetchForImport } from "./commons.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 
 // Hash of the inlined CSS, so the CSP allows exactly that <style> block and nothing else.
@@ -17,6 +18,19 @@ async function getCssHash() {
     cssHash = `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`;
   }
   return cssHash;
+}
+
+// While the store is a concept, search engines are told not to index it (Settings → "Show in Google").
+let indexCache = { at: 0, on: false };
+async function indexingOn(env) {
+  if (Date.now() - indexCache.at > 60000) {
+    try {
+      await db.ensureSchema(env.DB);
+      const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'indexing'`).first();
+      indexCache = { at: Date.now(), on: r?.value === "on" };
+    } catch { indexCache = { at: Date.now(), on: false }; }
+  }
+  return indexCache.on;
 }
 
 // Security headers added to every response.
@@ -55,9 +69,10 @@ export default {
     // The OAuth consent form redirects to the app's callback (e.g. claude.ai), so that origin must be allowed for this page only.
     const extraFormAction = out.headers.get("X-Form-Action-Extra") || "";
     out.headers.delete("X-Form-Action-Extra");
+    if (!(await indexingOn(env))) out.headers.set("X-Robots-Tag", "noindex, nofollow");
     out.headers.set(
       "Content-Security-Policy",
-      `default-src 'self'; img-src 'self' data: blob:; style-src 'self' ${await getCssHash()}; script-src 'self'; connect-src 'self'; ` +
+      `default-src 'self'; img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org; style-src 'self' ${await getCssHash()}; script-src 'self'; connect-src 'self'; ` +
         `form-action 'self'${extraFormAction ? " " + extraFormAction : ""}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`
     );
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
@@ -230,6 +245,8 @@ async function route(request, env, ctx) {
       return html(views.thanksPage(env, order, await db.orderItems(env.DB, order)), 200, NO_STORE);
     }
 
+    if (path === "/robots.txt" && !(await indexingOn(env)))
+      return new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
     if (path === "/robots.txt")
       return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /suivi\nDisallow: /recherche\nDisallow: /api\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
         headers: { "content-type": "text/plain; charset=utf-8" },
@@ -463,11 +480,17 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   if (path === "/settings" && method === "GET") {
     ownerOnly();
     const st = await db.getSettings(DB);
-    return json({ delivery_default: st.delivery_default ?? "", delivery_free_over: st.delivery_free_over ?? "", delivery_cities: st.delivery_cities ?? "" });
+    return json({ delivery_default: st.delivery_default ?? "", delivery_free_over: st.delivery_free_over ?? "", delivery_cities: st.delivery_cities ?? "", indexing: st.indexing === "on" });
   }
   if (path === "/settings" && method === "PUT") {
     ownerOnly();
     const clean = (v) => (v === "" || v == null ? "" : String(Math.max(0, Math.round(+v)) || 0));
+    if (body.indexing !== undefined) {
+      await db.saveSettings(DB, { indexing: body.indexing ? "on" : "" });
+      indexCache.at = 0;
+      await log("settings.updated", `indexing ${body.indexing ? "on" : "off"}`);
+      if (body.delivery_default === undefined) return json({ ok: true, rules: db.deliveryRules(await db.getSettings(DB)) });
+    }
     await db.saveSettings(DB, {
       delivery_default: clean(body.delivery_default),
       delivery_free_over: clean(body.delivery_free_over),
@@ -483,6 +506,22 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     await db.setSellStatus(DB, +m[1], body.status);
     await log("buyin.status", `#${m[1]} → ${body.status}`);
     return json({ ok: true });
+  }
+
+  // --- free photos from Wikimedia Commons ---
+  if (path === "/commons/candidates" && method === "GET") {
+    const p = await db.getProduct(DB, { id: +url.searchParams.get("product") });
+    if (!p) throw new HttpError(404, "Product not found");
+    return json({ product: { id: p.id, name: p.name, brand: p.brand, cover: p.images[0] || null, credited: p.credits.length }, candidates: await findCandidates(p) });
+  }
+  if (path === "/commons/import" && method === "POST") {
+    const p = await db.getProduct(DB, { id: +body.product_id });
+    if (!p) throw new HttpError(404, "Product not found");
+    if (p.credits.length >= 4) throw new HttpError(400, "This product already has 4 credited photos");
+    const img = await fetchForImport(String(body.title || ""));
+    await db.addCreditedImage(DB, p.id, img);
+    await log("photo.imported", `${p.id} ${p.name} ← ${body.title}`.slice(0, 280));
+    return json({ ok: true, credit: img.credit });
   }
 
   // --- demo catalogue (owner) ---

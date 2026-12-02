@@ -150,7 +150,7 @@ async function showProducts() {
   app.innerHTML = `
     <div class="bar"><h2>Products</h2><button class="primary" id="add">+ Add</button></div>
     ${isOwner ? `<div class="demo-bar">${products.some((p) => p.demo)
-      ? `<span class="muted">Demo products are online (tagged “demo”). Remove them before sharing the store.</span><span class="row-btns"><button class="mini" id="demo-add">Finish loading</button><button class="mini danger" id="demo-rm">Remove demo products</button></span>`
+      ? `<span class="muted">Demo products are online (tagged “demo”). Remove them before sharing the store.</span><span class="row-btns"><button class="mini wa" id="photo-finder">Find real photos</button><button class="mini" id="demo-add">Finish loading</button><button class="mini danger" id="demo-rm">Remove demo products</button></span>`
       : `<span class="muted">Want the store to look full while you photograph real stock?</span><button class="mini" id="demo-add">Add demo products</button>`}</div>` : ""}
     ${products.length ? "" : `<p class="empty">No products yet. Add your first one!</p>`}
     <div class="list">${products
@@ -165,7 +165,8 @@ async function showProducts() {
       )
       .join("")}</div>`;
   app.querySelector("#add").onclick = () => editProduct(null);
-  const demoAdd = app.querySelector("#demo-add"), demoRm = app.querySelector("#demo-rm");
+  const demoAdd = app.querySelector("#demo-add"), demoRm = app.querySelector("#demo-rm"), finder = app.querySelector("#photo-finder");
+  if (finder) finder.onclick = () => showPhotoFinder(products.filter((p) => p.demo));
   if (demoAdd) demoAdd.onclick = async () => {
     demoAdd.disabled = true;
     try {
@@ -216,7 +217,7 @@ function editProduct(p) {
     </div>
     <label>Description<textarea name="description" rows="6" maxlength="4000" placeholder="Shown to customers in French: condition, what's included, warranty…">${esc(p.description)}</textarea></label>
     <button type="submit" id="save">${isNew ? "Publish" : "Save"}</button>
-    ${isNew ? "" : `<div class="row-btns"><a class="mini" href="/p/${esc(p.slug)}" target="_blank">View page</a>${isOwner ? `<button type="button" class="mini danger" id="del">Delete</button>` : ""}</div>`}
+    ${isNew ? "" : `<div class="row-btns"><button type="button" class="mini wa" id="one-photo">Find free photos</button><a class="mini" href="/p/${esc(p.slug)}" target="_blank">View page</a>${isOwner ? `<button type="button" class="mini danger" id="del">Delete</button>` : ""}</div>`}
   </form>`;
 
   const photos = app.querySelector("#photos");
@@ -245,6 +246,8 @@ function editProduct(p) {
   };
 
   app.querySelector("#back").onclick = () => go("products");
+  const one = app.querySelector("#one-photo");
+  if (one) one.onclick = () => showPhotoFinder([p]);
   const del = app.querySelector("#del");
   if (del) del.onclick = async () => {
     if (!confirm("Delete this product?")) return;
@@ -326,6 +329,37 @@ async function showReviews() {
   }));
 }
 
+// ---------- Free photos from Wikimedia Commons ----------
+function showPhotoFinder(list) {
+  app.innerHTML = `
+  <div class="bar"><button class="linkbtn" id="back">← Products</button><h2>Real photos</h2></div>
+  <p class="fine left">Free-licensed photos from Wikimedia Commons. The author and licence come straight from Wikimedia, and the credit is shown under the photo on the product page, as the licence requires. Tap a photo to use it; it replaces the drawing.</p>
+  <div class="list" id="pf-list">${list.map((p) => `<div class="item" id="pf-${p.id}"><div class="item-head"><b>${esc(p.brand)} ${esc(p.name)}</b><span class="muted">Searching…</span></div><div class="cands"></div></div>`).join("")}</div>`;
+  app.querySelector("#back").onclick = () => go("products");
+  (async () => {
+    for (const p of list) {
+      const box = document.getElementById(`pf-${p.id}`);
+      if (!box) return; // left the page
+      try {
+        const r = await api(`/commons/candidates?product=${p.id}`);
+        box.querySelector(".muted").textContent = r.candidates.length ? `${r.candidates.length} free photo${r.candidates.length > 1 ? "s" : ""}` : "No free photo found — keeps the drawing";
+        box.querySelector(".cands").innerHTML = r.candidates.map((c, i) => `<button class="cand" data-i="${i}" title="${esc(c.title)}">
+          <img src="${esc(c.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+          <span>${esc(c.author)} · ${esc(c.license)}</span></button>`).join("");
+        box.querySelectorAll(".cand").forEach((b) => (b.onclick = async () => {
+          const c = r.candidates[+b.dataset.i];
+          b.disabled = true; b.classList.add("busy");
+          try {
+            await api("/commons/import", { method: "POST", body: { product_id: p.id, title: c.title } });
+            b.classList.remove("busy"); b.classList.add("done");
+            toast("Photo added ✓");
+          } catch (e) { b.disabled = false; b.classList.remove("busy"); toast(e.message, true); }
+        }));
+      } catch (e) { box.querySelector(".muted").textContent = e.message; }
+    }
+  })();
+}
+
 // ---------- Buy-in requests ("Vendez votre matériel") ----------
 const BUY_EN = { new: "New", contacted: "Contacted", bought: "Bought", declined: "Declined" };
 let buyFilter = "";
@@ -364,6 +398,13 @@ async function showSettings() {
   const st = await api("/settings");
   app.innerHTML = `
   <div class="bar"><h2>Settings</h2></div>
+  <div class="order">
+    <h2>Show in Google ${st.indexing ? `<span class="tag ok">On</span>` : `<span class="tag off">Hidden</span>`}</h2>
+    <p class="fine left">${st.indexing
+      ? "Search engines can list your store. Turn this off if you want it hidden again."
+      : "Your store is hidden from Google and other search engines (good while it's a concept or has demo products). People with the link can still open it."}</p>
+    <button class="${st.indexing ? "mini danger" : "primary"}" id="idx">${st.indexing ? "Hide from Google" : "Show in Google"}</button>
+  </div>
   <form class="order" id="sf">
     <h2>Delivery fees</h2>
     <p class="fine left">Shown to customers in the cart as soon as they type their city, and added to the order total. Leave everything empty to keep saying “fees given on the confirmation call”.</p>
@@ -374,6 +415,11 @@ async function showSettings() {
     <label><span>Price per city <small>(one per line: City = fee)</small></span><textarea name="delivery_cities" rows="8" placeholder="Agadir = 20&#10;Marrakech = 30&#10;Casablanca = 35&#10;Ouarzazate = 40">${esc(st.delivery_cities)}</textarea></label>
     <button type="submit">Save</button>
   </form>`;
+  app.querySelector("#idx").onclick = async () => {
+    if (!st.indexing && !confirm("Let Google list the store? Remove demo products first if it's going live for real.")) return;
+    try { await api("/settings", { method: "PUT", body: { indexing: !st.indexing } }); toast(st.indexing ? "Hidden from Google" : "Visible to Google ✓"); showSettings(); }
+    catch (e) { toast(e.message, true); }
+  };
   app.querySelector("#sf").onsubmit = async (e) => {
     e.preventDefault();
     try { const r = await api("/settings", { method: "PUT", body: Object.fromEntries(new FormData(e.target)) }); toast(`Saved ✓ (${r.rules.cities.length} cities)`); }
@@ -525,7 +571,7 @@ const ACTIONS = {
   "2fa.enabled": "2FA turned on", "2fa.disabled": "2FA turned off", "session.revoked": "Device signed out",
   "product.created": "Product added", "product.updated": "Product edited", "product.deleted": "Product deleted",
   "order.status": "Order status changed", "user.created": "Team member added", "user.deleted": "Team member removed", "user.reset": "Password reset",
-  "review.status": "Review moderated", "demo.loaded": "Demo products added", "settings.updated": "Settings changed", "buyin.status": "Buy-in request updated", "demo.removed": "Demo products removed", "app.connected": "App connected", "app.revoked": "App disconnected",
+  "review.status": "Review moderated", "demo.loaded": "Demo products added", "settings.updated": "Settings changed", "photo.imported": "Photo imported", "buyin.status": "Buy-in request updated", "demo.removed": "Demo products removed", "app.connected": "App connected", "app.revoked": "App disconnected",
 };
 async function showAudit() {
   const rows = await api("/audit");

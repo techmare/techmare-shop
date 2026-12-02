@@ -21,6 +21,14 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
   - Team accounts: owner and staff roles
   - Security settings and an activity log
 
+## Real photos from Wikimedia Commons
+
+Go to **Backoffice → Products → Find real photos** (or **Find free photos** inside a product). You'll see free-licensed photos for each product. The author and licence are read live from the Wikimedia API, and anything not under CC0, CC BY, CC BY-SA or public domain is filtered out. Tap a photo to import it. The required credit ("Photo : author, licence, via Wikimedia Commons", linked to the file page) is then shown under the photos on the product page.
+
+## Hidden from Google until launch
+
+While the store is a concept, every page carries `X-Robots-Tag: noindex` and `robots.txt` blocks all crawlers. When you launch, turn on **Backoffice → Settings → Show in Google**. Lighthouse's SEO score shows "blocked from indexing" until then; that's expected.
+
 ## Speed & SEO
 
 Lighthouse scores, mobile and desktop, on the home and product pages: **100 / 100 / 100 / 100** (Performance, Accessibility, Best Practices, SEO).

@@ -155,6 +155,8 @@ export async function ensureSchema(db) {
   await addColumn(db, "orders", "total", "INTEGER");
   await addColumn(db, "products", "demo", "INTEGER DEFAULT 0");
   await addColumn(db, "orders", "delivery_fee", "INTEGER");
+  await addColumn(db, "images", "credit", "TEXT");
+  await addColumn(db, "images", "credit_url", "TEXT");
   ready = true;
 }
 
@@ -225,10 +227,11 @@ export async function getProduct(db, { slug, id }) {
     : await db.prepare(`SELECT * FROM products WHERE id = ?`).bind(id).first();
   if (!p) return null;
   const { results } = await db
-    .prepare(`SELECT id FROM images WHERE product_id = ? ORDER BY position`)
+    .prepare(`SELECT id, credit, credit_url FROM images WHERE product_id = ? ORDER BY position`)
     .bind(p.id)
     .all();
   p.images = results.map((r) => r.id);
+  p.credits = results.filter((r) => r.credit).map((r) => ({ id: r.id, credit: r.credit, url: r.credit_url }));
   return p;
 }
 
@@ -624,4 +627,16 @@ export async function setSellStatus(db, id, status) {
   if (!SELL_STATUSES.includes(status)) throw new Error("Unknown status");
   const r = await db.prepare(`UPDATE sell_requests SET status = ? WHERE id = ?`).bind(status, id).run();
   if (!r.meta.changes) throw new Error("Request not found");
+}
+
+// Import a credited photo: replaces uncredited (illustration) images, keeps other credited photos.
+export async function addCreditedImage(db, productId, img) {
+  const { results } = await db.prepare(`SELECT id, credit FROM images WHERE product_id = ? ORDER BY position`).bind(productId).all();
+  const keep = results.filter((r) => r.credit);
+  const stmts = results.filter((r) => !r.credit).map((r) => db.prepare(`DELETE FROM images WHERE id = ?`).bind(r.id));
+  stmts.push(
+    db.prepare(`INSERT INTO images (product_id, position, mime, data, thumb, credit, credit_url) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .bind(productId, keep.length, img.mime, img.data, img.thumb, img.credit, img.credit_url)
+  );
+  await db.batch(stmts);
 }

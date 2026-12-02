@@ -343,6 +343,7 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
 <article class="product">
   <div class="media">
     <div class="gallery" tabindex="0" aria-label="Photos du produit">${gallery}</div>
+    ${p.credits && p.credits.length ? `<p class="credits">${p.credits.map((c) => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.credit)}</a>`).join("<br>")}</p>` : ""}
     ${p.images.length > 1 ? `<nav class="thumbs" aria-label="Choisir une photo">${p.images.map((id, i) => `<a href="#photo-${i + 1}" aria-label="Photo ${i + 1}"><img src="/img/${id}/t" width="480" height="480" alt="" loading="lazy" decoding="async"></a>`).join("")}</nav>` : ""}
   </div>
   <div class="details">
@@ -547,7 +548,7 @@ export function adminPage(env, user, csrf) {
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css?v=7">
-<link rel="stylesheet" href="/admin.css?v=7">
+<link rel="stylesheet" href="/admin.css?v=8">
 </head><body class="admin">
 <header class="top">
   <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>
@@ -556,6 +557,6 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=9" type="module"></script>
+<script src="/admin.js?v=10" type="module"></script>
 </body></html>`;
 }
