@@ -98,9 +98,10 @@ async function route(request, env, ctx) {
         brand: (sp.get("brand") || "").slice(0, 40),
         price: db.PRICE_RANGES[sp.get("price")] ? sp.get("price") : "",
         sort: db.SORTS[sp.get("sort")] ? sp.get("sort") : "recent",
+        grade: db.GRADES[sp.get("grade")] ? sp.get("grade") : "",
       };
-      const plain = !filters.cat && !filters.cond && !filters.q && !filters.brand && !filters.price && filters.sort === "recent";
-      const [rawProducts, brands, reviews, summary, sold, featured, covers] = await Promise.all([
+      const plain = !filters.cat && !filters.cond && !filters.q && !filters.brand && !filters.price && !filters.grade && filters.sort === "recent";
+      const [rawProducts, brands, reviews, summary, sold, featured, covers, photos] = await Promise.all([
         db.listProducts(env.DB, { ...filters, q: "", inStock: plain }),
         db.listBrands(env.DB),
         db.approvedReviews(env.DB, { limit: 6 }),
@@ -108,6 +109,7 @@ async function route(request, env, ctx) {
         plain ? db.soldProducts(env.DB, 4) : [],
         plain ? db.featuredProduct(env.DB) : null,
         db.categoryCovers(env.DB),
+        plain ? db.photoReviews(env.DB, 8) : [],
       ]);
       let products = rawProducts, partial = false;
       if (filters.q) {
@@ -115,7 +117,7 @@ async function route(request, env, ctx) {
         partial = r.partial;
         products = filters.sort === "recent" ? r.results : r.results.sort((a, b) => (filters.sort === "prix-asc" ? a.price - b.price : b.price - a.price));
       }
-      return html(views.homePage(env, products, filters, url.origin, { brands, reviews, summary, sold, featured, covers, partial }));
+      return html(views.homePage(env, products, filters, url.origin, { brands, reviews, summary, sold, featured, covers, partial, photos }));
     }
 
     let m;
@@ -137,6 +139,12 @@ async function route(request, env, ctx) {
         inCart: new Set(cart.readCart(request).keys()),
         alerted: url.searchParams.has("alerte"),
       }));
+    }
+
+    if ((m = path.match(/^\/rimg\/(\d+)$/)) && method === "GET") {
+      const r = await db.reviewPhoto(env.DB, +m[1]);
+      if (!r || !db.IMAGE_MIMES.includes(r.photo_mime)) return new Response("Not found", { status: 404 });
+      return new Response(Uint8Array.from(atob(r.photo), (c) => c.charCodeAt(0)), { headers: { "content-type": r.photo_mime, "cache-control": "public, max-age=86400" } });
     }
 
     if ((m = path.match(/^\/img\/(\d+)(\/t)?$/)) && method === "GET") {
@@ -263,7 +271,8 @@ async function route(request, env, ctx) {
         if (await auth.rateLimited(env.DB, `review:${auth.clientIp(request)}`, 10, 3600)) return views.messagePage(env, "Trop de tentatives", "Réessayez plus tard.", 429);
         const f = await request.formData();
         try {
-          await db.createReview(env.DB, order, { rating: f.get("rating"), text: f.get("text"), name: f.get("name") });
+          const photo = await reviewPhotoFrom(f.get("photo"));
+          await db.createReview(env.DB, order, { rating: f.get("rating"), text: f.get("text"), name: f.get("name"), ...photo });
         } catch (e) {
           return html(views.reviewFormPage(env, order, items, { error: e.message }), 400, NO_STORE);
         }
@@ -361,6 +370,23 @@ async function placeOrder(request, env, ctx, url) {
   return new Response(null, { status: 303, headers: h });
 }
 
+// Customer photo on a review: real JPEG/PNG/WebP only (checked by file signature, not by name), max 1.5 MB.
+// The review page shrinks big phone photos in the browser before sending.
+async function reviewPhotoFrom(file) {
+  if (!file || typeof file === "string" || !file.size) return {};
+  if (file.size > 1_500_000) throw new Error("Photo trop lourde (1,5 Mo maximum).");
+  const b = new Uint8Array(await file.arrayBuffer());
+  const mime =
+    b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? "image/jpeg"
+    : b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 ? "image/png"
+    : b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50 ? "image/webp"
+    : null;
+  if (!mime) throw new Error("Format de photo non accepté (JPEG, PNG ou WebP).");
+  let bin = "";
+  for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return { photo: btoa(bin), photoMime: mime };
+}
+
 async function notifyReview(env, order, rating, origin) {
   const { sendTelegram } = await import("./notify.js");
   await sendTelegram(env, `⭐ New review (${rating}/5) for order ${order.ref}\nModerate it: ${origin}/admin#reviews`);
@@ -427,7 +453,9 @@ async function backoffice(request, env, url, path, method) {
   if (path.startsWith("/api/admin/")) {
     if (!s) throw new HttpError(401, "Not signed in");
     // CSRF: every API call must carry the session's token in a header (other sites can't read or set it).
-    if (!auth.safeEqual(request.headers.get("X-CSRF-Token") || "", s.session.csrf)) throw new HttpError(403, "Invalid security token");
+    // Exception: viewing a review photo (read-only GET, loaded by an <img>, which can't send headers).
+    const readOnlyImg = method === "GET" && /^\/api\/admin\/reviews\/\d+\/photo$/.test(path);
+    if (!readOnlyImg && !auth.safeEqual(request.headers.get("X-CSRF-Token") || "", s.session.csrf)) throw new HttpError(403, "Invalid security token");
     if (+(request.headers.get("Content-Length") || 0) > 12_000_000) throw new HttpError(413, "Upload too large");
     return adminApi(request, env, path.slice("/api/admin".length), method, s, ip);
   }
@@ -611,6 +639,11 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
 
   // --- reviews ---
   if (path === "/reviews" && method === "GET") return json(await db.listReviews(DB, url.searchParams.get("status") || ""));
+  if ((m = path.match(/^\/reviews\/(\d+)\/photo$/)) && method === "GET") {
+    const r = await db.reviewPhoto(DB, +m[1], { any: true });
+    if (!r || !db.IMAGE_MIMES.includes(r.photo_mime)) return json({ error: "No photo" }, 404);
+    return new Response(Uint8Array.from(atob(r.photo), (c) => c.charCodeAt(0)), { headers: { "content-type": r.photo_mime, "cache-control": "private, no-store" } });
+  }
   if ((m = path.match(/^\/reviews\/(\d+)$/)) && method === "PATCH") {
     await db.setReviewStatus(DB, +m[1], body.status);
     await log("review.status", `#${m[1]} → ${body.status}`);

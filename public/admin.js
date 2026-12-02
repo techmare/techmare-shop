@@ -4,7 +4,8 @@ const { user, csrf, shop, delay } = CFG;
 // Order statuses are stored in French (the store's language); the backoffice shows them in English.
 const STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "annulée"];
 const STATUS_EN = { nouvelle: "New", "confirmée": "Confirmed", "expédiée": "Shipped", "livrée": "Delivered", "annulée": "Cancelled" };
-const categories = { boitier: "Camera bodies", objectif: "Lenses", video: "Video", accessoire: "Accessories" };
+const categories = { boitier: "Camera bodies", objectif: "Lenses", video: "Video", audio: "Audio", eclairage: "Lighting", accessoire: "Accessories" };
+const grades = { "": "— choose —", "comme-neuf": "Like new", excellent: "Excellent", bon: "Good", use: "Well used" };
 const conditions = { neuf: "New", occasion: "Used" };
 const app = document.getElementById("app");
 const tabsEl = document.getElementById("tabs");
@@ -278,9 +279,17 @@ function editProduct(p) {
       <label>Category<select name="category">${opt(categories, p.category)}</select></label>
     </div>
     <div class="two">
-      <label>Condition<select name="condition">${opt(conditions, p.condition)}</select></label>
+      <label>Condition<select name="condition" id="cond">${opt(conditions, p.condition)}</select></label>
       <label>Shutter count<input name="shutter_count" type="number" min="0" inputmode="numeric" value="${p.shutter_count ?? ""}" placeholder="used only"></label>
     </div>
+    <fieldset class="used-only" id="used-box">
+      <legend>Used item</legend>
+      <div class="two">
+        <label><span>Cosmetic grade <small>(shown to customers)</small></span><select name="grade">${opt(grades, p.grade || "")}</select></label>
+        <label><span>New price <small>(DH, for “you save”)</small></span><input name="new_price" type="number" min="0" inputmode="numeric" value="${p.new_price ?? ""}" placeholder="e.g. 24900"></label>
+      </div>
+      <label><span>Notes on this unit <small>(in French: small scratch, missing cap…)</small></span><textarea name="notes" rows="2" maxlength="600" placeholder="Petite rayure sur le capot, invisible sur les photos. Bouchon arrière manquant.">${esc(p.notes || "")}</textarea></label>
+    </fieldset>
     <div class="two">
       <label>Price (DH)<input name="price" type="number" min="0" inputmode="numeric" required value="${p.price ?? ""}"></label>
       <label><span>Old price <small>(struck out)</small></span><input name="old_price" type="number" min="0" inputmode="numeric" value="${p.old_price ?? ""}"></label>
@@ -290,6 +299,7 @@ function editProduct(p) {
       <label>Visibility<select name="active"><option value="1"${p.active ? " selected" : ""}>Online</option><option value="0"${p.active ? "" : " selected"}>Hidden</option></select></label>
     </div>
     <label>Description<textarea name="description" rows="6" maxlength="4000" placeholder="Shown to customers in French: condition, what's included, warranty…">${esc(p.description)}</textarea></label>
+    <label><span>Spec sheet <small>(one per line, “Label : value”, in French)</small></span><textarea name="specs" rows="5" maxlength="2000" placeholder="Capteur : plein format 33 Mpx&#10;Vidéo : 4K 60p 10 bits&#10;Monture : Sony E&#10;Poids : 658 g">${esc(p.specs || "")}</textarea></label>
     <div class="savebar"><button type="submit" id="save">${isNew ? "Publish" : "Save"}</button></div>
     ${isNew ? "" : `<div class="row-btns"><button type="button" class="mini wa" id="one-photo">Find free photos</button><a class="mini" href="/p/${esc(p.slug)}" target="_blank">View page</a>${isOwner ? `<button type="button" class="mini danger" id="del">Delete</button>` : ""}</div>`}
   </form>`;
@@ -319,6 +329,9 @@ function editProduct(p) {
     e.target.value = "";
   };
 
+  const condSel = app.querySelector("#cond"), usedBox = app.querySelector("#used-box");
+  const syncUsed = () => (usedBox.hidden = condSel.value !== "occasion");
+  condSel.addEventListener("change", syncUsed); syncUsed();
   let dirty = false;
   app.querySelector("#pf").addEventListener("input", () => (dirty = true));
   app.querySelector("#files").addEventListener("change", () => (dirty = true));
@@ -393,6 +406,7 @@ async function showReviews() {
       (r) => `<div class="item">
       <div class="item-head"><b class="stars-txt">${starStr(r.rating)}</b><span class="muted">${when(r.created_at)}</span></div>
       ${r.text ? `<div>“${esc(r.text)}”</div>` : `<div class="muted">(no comment)</div>`}
+      ${r.has_photo ? `<a href="/api/admin/reviews/${r.id}/photo" target="_blank"><img class="rev-photo" src="/api/admin/reviews/${r.id}/photo" alt="Customer photo" loading="lazy"></a>` : ""}
       <div class="muted">${esc(r.name)} · ${esc(r.city || "")} · ${esc(r.ref)} · ${esc(r.product_name)}</div>
       <div class="item-actions">
         ${r.status !== "approved" ? `<button class="mini wa" data-rv="${r.id}" data-s="approved">Publish</button>` : ""}

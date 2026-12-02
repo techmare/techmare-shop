@@ -29,6 +29,17 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Photo zoom:** tap a product photo for a full-screen viewer (tap to zoom, drag, swipe).
 - **Dark mode:** follows the phone's setting automatically.
 
+## Used gear, tags and trust (what customers see)
+
+- **Condition grades** for used items: Comme neuf, Excellent état, Bon état, Traces d'usure. Pick one in the product editor; it shows on cards, product pages and the "Usure" filter, and is explained on /garantie#etats.
+- **Notes on this unit** ("À savoir sur cet exemplaire") for honest details like a small scratch.
+- **New price**: enter what the item costs new and the page shows "Vous économisez X DH".
+- **Spec sheet**: one "Label : valeur" per line, shown as a "Caractéristiques" table.
+- **Photo labels**: photos you upload yourself show "📷 Photos réelles de l'article". Free Wikimedia photos and demo pictures say "Photo d'illustration" with a link to ask for real photos on WhatsApp.
+- **Automatic tags**, nothing to set: Retour en stock (back in stock in the last 14 days), Bonne affaire (used, 20%+ below the new price), Meilleure vente (3+ sold in 90 days), Nouveau (added in the last 14 days).
+- **Categories**: Boîtiers, Objectifs, Vidéo, Audio, Éclairage, Accessoires.
+- **Homepage**: a "buy here vs from a private seller" comparison, and a "Clients satisfaits" photo wall that appears once 3 approved reviews include a customer photo (customers can add one on the review page; you approve it in Reviews).
+
 ## Visitor stats (Cloudflare Web Analytics, free, no cookies)
 
 Cloudflare dashboard → **Analytics & Logs → Web Analytics → Add a site**, choose "manual" (JS snippet) and copy the `token` value from the snippet. Then in the Worker → **Settings → Variables and Secrets**, add `CF_BEACON_TOKEN` with that value. Nothing loads until it's set.

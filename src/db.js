@@ -166,6 +166,15 @@ export async function ensureSchema(db) {
   await addColumn(db, "orders", "delivery_fee", "INTEGER");
   await addColumn(db, "images", "credit", "TEXT");
   await addColumn(db, "images", "credit_url", "TEXT");
+  // Used-gear grading, defects, reference new price, spec sheet, restock date (for the "Retour en stock" tag).
+  await addColumn(db, "products", "grade", "TEXT");
+  await addColumn(db, "products", "notes", "TEXT");
+  await addColumn(db, "products", "new_price", "INTEGER");
+  await addColumn(db, "products", "specs", "TEXT");
+  await addColumn(db, "products", "restocked_at", "TEXT");
+  // Optional customer photo on a review (shown once the review is approved).
+  await addColumn(db, "reviews", "photo", "TEXT");
+  await addColumn(db, "reviews", "photo_mime", "TEXT");
   ready = true;
 }
 
@@ -178,7 +187,16 @@ export const CATEGORIES = {
   boitier: "Boîtiers",
   objectif: "Objectifs",
   video: "Vidéo",
+  audio: "Audio",
+  eclairage: "Éclairage",
   accessoire: "Accessoires",
+};
+// Cosmetic grades for used gear (inspired by MPB/KEH), shown on cards, product pages and explained on /garantie#etats.
+export const GRADES = {
+  "comme-neuf": { label: "Comme neuf", desc: "Aucune trace visible. Fonctionne parfaitement, souvent avec sa boîte." },
+  excellent: { label: "Excellent état", desc: "Très légères traces d'utilisation, visibles seulement de près. Aucun défaut sur le capteur, les lentilles ou l'écran." },
+  bon: { label: "Bon état", desc: "Traces d'usure normales (petites rayures, caoutchoucs patinés). Tout fonctionne parfaitement." },
+  use: { label: "Traces d'usure", desc: "Usure bien visible (marques, peinture usée), mais entièrement fonctionnel et testé. Le meilleur prix." },
 };
 export const CONDITIONS = { neuf: "Neuf", occasion: "Occasion" };
 export const ORDER_STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "annulée"];
@@ -196,7 +214,10 @@ export function slugify(s) {
 }
 
 const PRODUCT_COLS = `p.*, (SELECT id FROM images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS cover,
-  (SELECT COUNT(*) FROM stock_alerts a WHERE a.product_id = p.id AND a.notified_at IS NULL) AS waiting`;
+  (SELECT COUNT(*) FROM stock_alerts a WHERE a.product_id = p.id AND a.notified_at IS NULL) AS waiting,
+  (SELECT COUNT(*) FROM images i WHERE i.product_id = p.id AND (i.credit IS NULL OR i.credit = '')) AS own_photos,
+  (SELECT COALESCE(SUM(oi.qty), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+     WHERE oi.product_id = p.id AND o.status != 'annulée' AND o.created_at > datetime('now', '-90 days')) AS sold90`;
 
 export const SORTS = { recent: "Nouveautés", "prix-asc": "Prix croissant", "prix-desc": "Prix décroissant" };
 export const PRICE_RANGES = {
@@ -211,7 +232,7 @@ export async function listBrands(db) {
   return results.map((r) => r.brand);
 }
 
-export async function listProducts(db, { cat, cond, q, all, brand, price, sort, inStock } = {}) {
+export async function listProducts(db, { cat, cond, q, all, brand, price, sort, inStock, grade } = {}) {
   const where = [];
   const args = [];
   if (!all) where.push("p.active = 1");
@@ -224,6 +245,7 @@ export async function listProducts(db, { cat, cond, q, all, brand, price, sort, 
   }
   if (cat && CATEGORIES[cat]) { where.push("p.category = ?"); args.push(cat); }
   if (cond && CONDITIONS[cond]) { where.push("p.condition = ?"); args.push(cond); }
+  if (grade && GRADES[grade]) { where.push("p.condition = 'occasion' AND p.grade = ?"); args.push(grade); }
   if (q) { where.push("(p.name LIKE ? OR p.brand LIKE ?)"); args.push(`%${q}%`, `%${q}%`); }
   const sql = `SELECT ${PRODUCT_COLS} FROM products p ${where.length ? "WHERE " + where.join(" AND ") : ""}
     ORDER BY (p.stock > 0) DESC, ${sort === "prix-asc" ? "p.price ASC," : sort === "prix-desc" ? "p.price DESC," : ""} p.created_at DESC, p.id DESC LIMIT 200`;
@@ -233,8 +255,8 @@ export async function listProducts(db, { cat, cond, q, all, brand, price, sort, 
 
 export async function getProduct(db, { slug, id }) {
   const p = slug
-    ? await db.prepare(`SELECT * FROM products WHERE slug = ?`).bind(slug).first()
-    : await db.prepare(`SELECT * FROM products WHERE id = ?`).bind(id).first();
+    ? await db.prepare(`SELECT ${PRODUCT_COLS} FROM products p WHERE p.slug = ?`).bind(slug).first()
+    : await db.prepare(`SELECT ${PRODUCT_COLS} FROM products p WHERE p.id = ?`).bind(id).first();
   if (!p) return null;
   const { results } = await db
     .prepare(`SELECT id, credit, credit_url FROM images WHERE product_id = ? ORDER BY position`)
@@ -315,7 +337,11 @@ function cleanProduct(input) {
     description: String(input.description || "").slice(0, 4000),
     stock: int(input.stock) ?? 1,
     active: input.active === false || input.active === 0 ? 0 : 1,
+    new_price: int(input.new_price),
+    notes: String(input.notes || "").trim().slice(0, 600),
+    specs: String(input.specs || "").trim().slice(0, 2000),
   };
+  p.grade = p.condition === "occasion" && GRADES[input.grade] ? input.grade : null;
   if (!p.name) throw new Error("Name is required");
   if (!p.price || p.price < 0) throw new Error("Price is required");
   return p;
@@ -362,10 +388,10 @@ export async function createProduct(db, input) {
   const slug = await uniqueSlug(db, slugify(`${p.brand} ${p.name}`));
   const row = await db
     .prepare(
-      `INSERT INTO products (slug, name, brand, category, condition, shutter_count, price, old_price, description, stock, active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+      `INSERT INTO products (slug, name, brand, category, condition, shutter_count, price, old_price, description, stock, active, grade, notes, new_price, specs)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
     )
-    .bind(slug, p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.stock, p.active)
+    .bind(slug, p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.stock, p.active, p.grade, p.notes, p.new_price, p.specs)
     .first();
   await saveImages(db, row.id, input.images);
   return getProduct(db, { id: row.id });
@@ -374,11 +400,13 @@ export async function createProduct(db, input) {
 export async function updateProduct(db, id, input) {
   const p = cleanProduct(input);
   validateImages(input.images);
+  // Back in stock (was sold out): remember when, for the "Retour en stock" tag.
   await db
     .prepare(
-      `UPDATE products SET name=?, brand=?, category=?, condition=?, shutter_count=?, price=?, old_price=?, description=?, stock=?, active=? WHERE id=?`
+      `UPDATE products SET name=?, brand=?, category=?, condition=?, shutter_count=?, price=?, old_price=?, description=?, active=?, grade=?, notes=?, new_price=?, specs=?,
+       restocked_at = CASE WHEN stock <= 0 AND ? > 0 THEN datetime('now') ELSE restocked_at END, stock=? WHERE id=?`
     )
-    .bind(p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.stock, p.active, id)
+    .bind(p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.active, p.grade, p.notes, p.new_price, p.specs, p.stock, p.stock, id)
     .run();
   await saveImages(db, id, input.images);
   return getProduct(db, { id });
@@ -524,18 +552,27 @@ export async function reviewForOrder(db, orderId) {
   return db.prepare(`SELECT * FROM reviews WHERE order_id = ?`).bind(orderId).first();
 }
 
-export async function createReview(db, order, { rating, text, name }) {
+export async function createReview(db, order, { rating, text, name, photo = null, photoMime = null }) {
   rating = Math.round(+rating);
   if (!(rating >= 1 && rating <= 5)) throw new Error("Choisissez une note de 1 à 5 étoiles.");
   text = String(text || "").trim().slice(0, 1000);
   name = String(name || "").trim().slice(0, 40) || order.customer_name.split(" ")[0];
   await db
-    .prepare(`INSERT INTO reviews (order_id, rating, text, name, city) VALUES (?, ?, ?, ?, ?)`)
-    .bind(order.id, rating, text, name, order.city)
+    .prepare(`INSERT INTO reviews (order_id, rating, text, name, city, photo, photo_mime) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .bind(order.id, rating, text, name, order.city, photo, photoMime)
     .run();
 }
 
-const REVIEW_COLS = `r.id, r.rating, r.text, r.name, r.city, r.status, r.created_at, o.ref, o.product_name`;
+const REVIEW_COLS = `r.id, r.rating, r.text, r.name, r.city, r.status, r.created_at, o.ref, o.product_name, (r.photo IS NOT NULL) AS has_photo`;
+
+// Approved reviews that come with a customer photo, for the homepage "Clients satisfaits" wall.
+export async function photoReviews(db, limit = 8) {
+  return (await db.prepare(`SELECT ${REVIEW_COLS} FROM reviews r JOIN orders o ON o.id = r.order_id WHERE r.status = 'approved' AND r.photo IS NOT NULL ORDER BY r.id DESC LIMIT ?`).bind(limit).all()).results;
+}
+// Photo of a review: public only once approved (admins can see pending ones).
+export async function reviewPhoto(db, id, { any = false } = {}) {
+  return db.prepare(`SELECT photo, photo_mime FROM reviews WHERE id = ? AND photo IS NOT NULL ${any ? "" : "AND status = 'approved'"}`).bind(id).first();
+}
 
 export async function approvedReviews(db, { productId, limit = 20 } = {}) {
   const sql = productId
@@ -737,7 +774,7 @@ export async function kitSuggestions(db, p, limit = 4) {
     const lensBody = (p.category === "boitier" && c.category === "objectif") || (p.category === "objectif" && c.category === "boitier");
     if (lensBody && (!pm || !cm || pm !== cm)) continue;
     // Otherwise never suggest accessories made for another camera system.
-    if (!lensBody && cameraBrands.has(cb) && cb !== brand && c.category !== "video") continue;
+    if (!lensBody && cameraBrands.has(cb) && cb !== brand && !["video", "audio", "eclairage"].includes(c.category)) continue;
     if (!lensBody && mountsHere.length && !mountsHere.includes(brand)) continue;
     let score = 0;
     const codes = textCodes(text);

@@ -20,6 +20,8 @@ const SYNONYMS = {
   boitier: ["appareil", "appareils", "camera", "cameras", "boitier", "boitiers", "hybride", "hybrides", "reflex", "dslr", "mirrorless", "body", "photo"],
   objectif: ["objectif", "objectifs", "lens", "lense", "zoom", "focale", "optique", "grand-angle", "teleobjectif"],
   video: ["video", "videos", "vlog"],
+  audio: ["audio", "son", "sons"],
+  eclairage: ["eclairage", "eclairages", "lumiere", "lumieres", "lampe", "lampes", "lighting", "light"],
   accessoire: ["accessoire", "accessoires"],
   occasion: ["occasion", "occasions", "used", "seconde", "reconditionne"],
   neuf: ["neuf", "neufs", "neuve", "new"],

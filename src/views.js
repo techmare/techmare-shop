@@ -1,5 +1,5 @@
 import { POPULAR } from "./search.js";
-import { CATEGORIES, CONDITIONS, SORTS, PRICE_RANGES } from "./db.js";
+import { CATEGORIES, CONDITIONS, SORTS, PRICE_RANGES, GRADES } from "./db.js";
 import { fmt } from "./notify.js";
 import CSS from "../public/style.css";
 
@@ -23,6 +23,8 @@ const prettyPhone = (intl) => {
 };
 
 const ICONS = {
+  cam_audio: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg>`,
+  cam_eclairage: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="11" rx="2"/><path d="M8 8h8M8 11h8M12 15v6M9 21h6"/></svg>`,
   cam_boitier: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>`,
   cam_objectif: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 8h12M6 16h12M9 11h6"/></svg>`,
   cam_video: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3"/></svg>`,
@@ -151,13 +153,28 @@ function price(p) {
   return `<span class="price">${fmt(p.price)} DH</span>${p.old_price && p.old_price > p.price ? ` <s class="old">${fmt(p.old_price)} DH</s>` : ""}`;
 }
 
+// One automatic tag per product, nothing to set by hand. Priority: back in stock > deal > best seller > new.
+const daysAgo = (d) => (d ? (Date.now() - Date.parse(String(d).replace(" ", "T") + "Z")) / 86400000 : Infinity);
+const savings = (p) => (p.condition === "occasion" && p.new_price > p.price ? p.new_price - p.price : 0);
+export function tagOf(p) {
+  if (p.stock <= 0) return null;
+  if (daysAgo(p.restocked_at) < 14) return ["restock", "Retour en stock"];
+  if (!(p.old_price > p.price) && savings(p) > 0 && savings(p) >= p.new_price * 0.2) return ["deal", "Bonne affaire"];
+  if (p.sold90 >= 3) return ["best", "Meilleure vente"];
+  if (!p.demo && daysAgo(p.created_at) < 14) return ["new", "Nouveau"];
+  return null;
+}
+
 function badges(p) {
   const b = [];
   b.push(`<span class="badge ${p.condition}">${esc(CONDITIONS[p.condition] || p.condition)}</span>`);
   if (p.stock > 0 && p.old_price > p.price) b.push(`<span class="badge promo">-${Math.round((1 - p.price / p.old_price) * 100)}%</span>`);
+  const t = tagOf(p);
+  if (t) b.push(`<span class="badge tag-${t[0]}">${t[1]}</span>`);
   if (p.stock <= 0) b.push(`<span class="badge sold">Vendu</span>`);
   return b.join("");
 }
+const gradeLabel = (p) => (p.condition === "occasion" && GRADES[p.grade] ? GRADES[p.grade].label : "");
 
 // Grid photos: small thumbnail on phones, sharper version on big screens. First row loads eagerly (it's what people see first).
 function cardImg(p, i) {
@@ -177,7 +194,7 @@ export function productCards(products) {
   <div class="info">
     ${p.brand ? `<div class="brand-name">${esc(p.brand)}</div>` : ""}
     <div class="name">${esc(p.name)}</div>
-    ${p.condition === "occasion" && p.shutter_count != null ? `<div class="shutter">${fmt(p.shutter_count)} déclenchements</div>` : ""}
+    ${p.condition === "occasion" && (gradeLabel(p) || p.shutter_count != null) ? `<div class="shutter">${[gradeLabel(p), p.shutter_count != null ? `${fmt(p.shutter_count)} décl.` : ""].filter(Boolean).join(" · ")}</div>` : ""}
     <div class="row">${price(p)}</div>
   </div>
 </a>`
@@ -185,15 +202,44 @@ export function productCards(products) {
     .join("");
 }
 
+const MIN_PHOTOS_SHOWN = 3; // customer photo wall appears once there are a few real ones
+
+// Why buy here rather than from a private seller (no competitor named: plain, factual comparison).
+function compareBlock(env) {
+  const rows = [
+    ["Matériel testé, état noté honnêtement", "Selon le vendeur", "Oui, avant la mise en vente"],
+    ["Vous testez avant de payer", "Rarement", "Toujours, devant le livreur"],
+    [`Garantie sur l'occasion`, "Aucune", `${env.WARRANTY_USED_MONTHS || "3"} mois`],
+    ["Retour si ça ne vous va pas", "Non", "7 jours"],
+    ["Livraison partout au Maroc", "Rendez-vous à organiser", `${env.DELIVERY_DELAY || "24 à 72 h"}, paiement à la livraison`],
+    ["Suivi de commande", "Non", "Numéro de commande et suivi en ligne"],
+  ];
+  return `<section class="compare" aria-labelledby="compare-title">
+  <h2 id="compare-title">Pourquoi acheter chez nous plutôt qu'entre particuliers ?</h2>
+  <div class="compare-wrap"><table>
+    <thead><tr><th scope="col"><span class="sr-only">Critère</span></th><th scope="col">Entre particuliers</th><th scope="col" class="us">Techmare</th></tr></thead>
+    <tbody>${rows.map(([k, them, us]) => `<tr><th scope="row">${k}</th><td class="them"><span aria-hidden="true">✕</span> ${them}</td><td class="us"><span aria-hidden="true">✓</span> ${us}</td></tr>`).join("")}</tbody>
+  </table></div>
+</section>`;
+}
+
+function photoWall(photos) {
+  return `<section class="photo-wall" aria-labelledby="pw-title">
+  <h2 id="pw-title">Clients satisfaits</h2>
+  <p class="muted">Leur matériel, chez eux. Photos envoyées avec leur avis.</p>
+  <div class="pw-grid">${photos.map((r) => `<figure><img src="/rimg/${r.id}" width="600" height="600" alt="Photo envoyée par ${esc(r.name)}" loading="lazy" decoding="async"><figcaption>${stars(r.rating)}<b>${esc(r.name)}</b><span>${esc(r.city || "")}${r.product_name ? ` · ${esc(r.product_name)}` : ""}</span></figcaption></figure>`).join("")}</div>
+</section>`;
+}
+
 const MIN_REVIEWS_SHOWN = 5; // below this, ratings look thin: keep them on /avis and product pages only
 
-export function homePage(env, products, f, origin = "", { brands = [], reviews = [], summary = { count: 0 }, sold = [], featured = null, covers = {}, partial = false } = {}) {
-  const { cat, cond, q, brand, price: priceRange, sort } = f;
-  const filtered = !!(cat || cond || q || brand || priceRange || (sort && sort !== "recent"));
+export function homePage(env, products, f, origin = "", { brands = [], reviews = [], summary = { count: 0 }, sold = [], featured = null, covers = {}, partial = false, photos = [] } = {}) {
+  const { cat, cond, q, brand, price: priceRange, sort, grade } = f;
+  const filtered = !!(cat || cond || q || brand || priceRange || grade || (sort && sort !== "recent"));
   const showReviews = summary.count >= MIN_REVIEWS_SHOWN;
   const link = (changes) => {
     const params = new URLSearchParams();
-    for (const [k, v] of Object.entries({ cat, cond, q, brand, price: priceRange, sort, ...changes })) if (v && !(k === "sort" && v === "recent")) params.set(k, v);
+    for (const [k, v] of Object.entries({ cat, cond, q, brand, price: priceRange, sort, grade, ...changes })) if (v && !(k === "sort" && v === "recent")) params.set(k, v);
     const qs = params.toString();
     return qs ? `/?${qs}` : "/";
   };
@@ -246,7 +292,7 @@ ${filtered ? "" : `<section class="hero${featured ? " has-feature" : ""}">
 </ul>`}
 ${q ? `<form class="search results-search" action="/" method="get" role="search">
   <input type="search" name="q" value="${esc(q)}" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
-  ${hidden(["cat", "cond", "brand", "price"])}
+  ${hidden(["cat", "cond", "brand", "price", "grade"])}
 </form>` : ""}
 <nav class="cats" aria-label="Catégories">
   ${catBubble("", "Tout")}
@@ -254,11 +300,12 @@ ${q ? `<form class="search results-search" action="/" method="get" role="search"
 </nav>
 <div class="list-head">
   <h2>${title} <span class="count">${products.length}</span></h2>
-  <details class="filters-panel"${brand || priceRange || cond || (sort && sort !== "recent") ? " open" : ""}>
-    <summary>${ICONS.sliders}<span>Filtrer</span>${brand || priceRange || cond ? `<span class="dot-on" aria-label="filtres actifs"></span>` : ""}</summary>
+  <details class="filters-panel"${brand || priceRange || cond || grade || (sort && sort !== "recent") ? " open" : ""}>
+    <summary>${ICONS.sliders}<span>Filtrer</span>${brand || priceRange || cond || grade ? `<span class="dot-on" aria-label="filtres actifs"></span>` : ""}</summary>
     <form action="/" method="get" class="filters-form">
       ${hidden(["cat", "q"])}
       <label>État<select name="cond">${opt("", "Neuf et occasion", cond)}${Object.entries(CONDITIONS).map(([k, v]) => opt(k, v, cond)).join("")}</select></label>
+      <label>Usure <small>(occasion)</small><select name="grade">${opt("", "Tous les états", grade)}${Object.entries(GRADES).map(([k, g]) => opt(k, g.label, grade)).join("")}</select></label>
       <label>Marque<select name="brand">${opt("", "Toutes", brand)}${brands.map((b) => opt(b, b, brand)).join("")}</select></label>
       <label>Prix<select name="price">${opt("", "Tous les prix", priceRange)}${Object.entries(PRICE_RANGES).map(([k, [label]]) => opt(k, label, priceRange)).join("")}</select></label>
       <label>Trier par<select name="sort">${Object.entries(SORTS).map(([k, label]) => opt(k, label, sort || "recent")).join("")}</select></label>
@@ -272,6 +319,8 @@ ${products.length
   : `<div class="empty">${q
       ? `<p>Aucun résultat pour « ${esc(q)} ».</p><p>Essayez un autre mot, ou <a href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je cherche : ${q}`)}" target="_blank" rel="noopener">demandez-nous sur WhatsApp</a> : on peut vous le trouver.</p><div class="popular center">${POPULAR.map((t) => `<a class="chip" href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>`
       : filtered ? `Aucun produit ne correspond. <a href="/">Voir tout</a>` : "Aucun produit pour l'instant. Revenez bientôt !"}</div>`}
+${!filtered ? compareBlock(env) : ""}
+${!filtered && photos.length >= MIN_PHOTOS_SHOWN ? photoWall(photos) : ""}
 ${!filtered && showReviews ? reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length }) : ""}
 <script src="/search.js?v=1" defer></script>
 ${sold.length ? `<section class="sold-row"><h2>Récemment vendus</h2><p class="muted">Ils ont déjà trouvé preneur. Écrivez-nous si vous cherchez le même.</p><div class="grid small">${productCards(sold).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`,
@@ -305,10 +354,13 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
         .join("")
     : PLACEHOLDER;
   const waText = encodeURIComponent(`Bonjour, je suis intéressé(e) par : ${p.name} (${fmt(p.price)} DH)\n${origin}/p/${p.slug}`);
+  const realPhotos = p.images.length > 0 && !p.demo && (p.credits || []).length < p.images.length;
+  const save = savings(p);
+  const specSheet = String(p.specs || "").split("\n").map((l) => l.match(/^\s*([^:]{1,40}?)\s*:\s*(.+?)\s*$/)).filter(Boolean);
   const specs = [
     p.brand && ["Marque", esc(p.brand)],
     ["Catégorie", esc(CATEGORIES[p.category] || p.category)],
-    ["État", esc(CONDITIONS[p.condition] || p.condition)],
+    ["État", p.condition === "occasion" && GRADES[p.grade] ? `${esc(GRADES[p.grade].label)} <a class="what" href="/garantie#etats">Nos états</a>` : esc(CONDITIONS[p.condition] || p.condition)],
     p.condition === "occasion" && p.shutter_count != null && ["Déclenchements", `${fmt(p.shutter_count)}`],
     ["Disponibilité", p.stock > 0 ? (p.stock === 1 ? "Dernière pièce" : "En stock") : "Vendu"],
   ].filter(Boolean);
@@ -386,7 +438,8 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
 ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/panier">Voir le panier</a></div>` : ""}
 <article class="product">
   <div class="media">
-    <div class="vf-frame"><div class="gallery" tabindex="0" aria-label="Photos du produit — touchez pour agrandir">${gallery}</div></div>
+    <div class="vf-frame">${realPhotos ? `<span class="photo-real">📷 Photos réelles de l'article</span>` : ""}<div class="gallery" tabindex="0" aria-label="Photos du produit — touchez pour agrandir">${gallery}</div></div>
+    ${!realPhotos ? `<p class="photo-note">Photo d'illustration. <a href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, pouvez-vous m'envoyer des photos de l'article réel : ${p.name} ?\n${origin}/p/${p.slug}`)}" target="_blank" rel="noopener">Demandez des photos de l'article sur WhatsApp</a>.</p>` : ""}
     ${p.credits && p.credits.length ? `<p class="credits">${p.credits.map((c) => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.credit)}</a>`).join("<br>")}</p>` : ""}
     ${p.images.length > 1 ? `<nav class="thumbs" aria-label="Choisir une photo">${p.images.map((id, i) => `<a href="#photo-${i + 1}" aria-label="Photo ${i + 1}"><img src="/img/${id}/t" width="480" height="480" alt="" loading="lazy" decoding="async"></a>`).join("")}</nav>` : ""}
   </div>
@@ -396,11 +449,14 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
     <h1>${esc(p.name)}</h1>
     ${summary.count ? `<a class="mini-score" href="#avis-title">${stars(summary.avg)} <span>${summary.count} avis</span></a>` : ""}
     <div class="row big">${price(p)}</div>
+    ${save ? `<p class="saving">Prix neuf : <s>${fmt(p.new_price)} DH</s> · <b>Vous économisez ${fmt(save)} DH</b> (−${Math.round((save / p.new_price) * 100)} %)</p>` : ""}
     ${buy}
     <a class="btn ghost wa-ask" href="https://wa.me/${esc(env.WHATSAPP)}?text=${waText}" target="_blank" rel="noopener">Une question ? Demander sur WhatsApp</a>
     ${trustBlock(env, p)}
     <dl class="specs">${specs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    ${p.condition === "occasion" && p.notes ? `<div class="notes"><b>À savoir sur cet exemplaire</b><p>${esc(p.notes)}</p></div>` : ""}
     ${p.description ? descHtml(p.description) : ""}
+    ${specSheet.length ? `<details class="spec-sheet" open><summary>Caractéristiques</summary><table>${specSheet.map(([, k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table></details>` : ""}
     ${kit.length ? `<section class="kit" id="kit" aria-labelledby="kit-title">
       <h2 id="kit-title">Complétez votre kit</h2>
       ${kitAdded ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/panier">Voir le panier</a></div>` : ""}
@@ -489,7 +545,7 @@ export function reviewsPage(env, reviews, summary, origin) {
 export function reviewFormPage(env, order, items, { error = "", done = false } = {}) {
   const body = done
     ? `<section class="thanks"><div class="check">✓</div><h1>Merci pour votre avis !</h1><p>Il sera publié après une rapide vérification.</p><a class="btn" href="/">Retour à la boutique</a></section>`
-    : `<form class="order review-form" method="post">
+    : `<form class="order review-form" method="post" enctype="multipart/form-data">
   <h1>Votre avis compte</h1>
   <p class="fine left">Commande ${esc(order.ref)} : ${items.map((i) => esc(i.name)).join(", ")}</p>
   ${error ? `<p class="error">${esc(error)}</p>` : ""}
@@ -499,9 +555,11 @@ export function reviewFormPage(env, order, items, { error = "", done = false } =
   </fieldset>
   <label><span>Votre commentaire <small>(facultatif)</small></span><textarea name="text" rows="4" maxlength="1000" placeholder="Qualité du matériel, livraison, échange avec nous…"></textarea></label>
   <label>Prénom affiché<input name="name" maxlength="40" value="${esc(order.customer_name.split(" ")[0])}"></label>
+  <label><span>Une photo de votre matériel <small>(facultatif)</small></span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-shrink></label>
   <button type="submit">Publier mon avis</button>
-  <p class="fine">Votre ville et votre prénom seront affichés. Jamais votre téléphone.</p>
-</form>`;
+  <p class="fine">Votre ville et votre prénom seront affichés, avec votre photo si vous en ajoutez une. Jamais votre téléphone.</p>
+</form>
+<script src="/review.js?v=1" defer></script>`;
   return layout(env, { title: "Donner mon avis", noindex: true, body });
 }
 
@@ -601,8 +659,8 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=14">
-<link rel="stylesheet" href="/admin.css?v=11">
+<link rel="stylesheet" href="/style.css?v=16">
+<link rel="stylesheet" href="/admin.css?v=12">
 </head><body class="admin">
 <header class="top">
   <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>
@@ -611,6 +669,6 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=13" type="module"></script>
+<script src="/admin.js?v=14" type="module"></script>
 </body></html>`;
 }

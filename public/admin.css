@@ -99,3 +99,7 @@ button.kpi:hover { border-color: var(--ink); }
 .savebar button { width: 100%; }
 .more { display: block; margin: 12px auto 0; font-weight: 600; color: var(--ink); }
 .prod { border-left-width: 1px; }
+.used-only { border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px 12px; display: grid; gap: 10px; margin: 0; }
+.used-only[hidden] { display: none; }
+.used-only legend { font-size: 13px; font-weight: 700; padding: 0 6px; }
+.rev-photo { width: 120px; height: 120px; object-fit: cover; border-radius: 10px; display: block; margin: 6px 0; }

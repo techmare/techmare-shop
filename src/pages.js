@@ -1,6 +1,7 @@
 // Info pages: À propos, Livraison & retours, Garantie.
 // Settings like warranty length and delivery delay come from wrangler.jsonc "vars".
 import { layout, esc } from "./views.js";
+import { GRADES } from "./db.js";
 
 export const INFO_PAGES = ["/a-propos", "/livraison-retours", "/garantie"];
 
@@ -116,6 +117,10 @@ export function infoPage(env, origin, path) {
   </div>
 </div>
 
+<h2 id="etats">Nos états d'occasion</h2>
+<p>Chaque article d'occasion est testé, puis noté selon son aspect. L'état ne change rien au fonctionnement : tout est vérifié et garanti.</p>
+<dl class="grades">${Object.values(GRADES).map((g) => `<dt>${esc(g.label)}</dt><dd>${esc(g.desc)}</dd>`).join("")}</dl>
+<p class="fine left">Le nombre de déclenchements (l'« odomètre » d'un appareil photo) est indiqué sur chaque boîtier d'occasion. Un éventuel défaut est toujours précisé dans « À savoir sur cet exemplaire ».</p>
 <h2>Ce qui est couvert</h2>
 <p>Les pannes de fonctionnement qui ne sont pas dues à une mauvaise utilisation : l'appareil ne s'allume plus, l'autofocus ne fonctionne plus, un bouton ou l'écran ne répond plus, etc.</p>
 

@@ -310,6 +310,10 @@ const productOut = (p, origin) => ({
   stock: p.stock,
   online: !!p.active,
   description: p.description,
+  grade: p.grade || null,
+  new_price_dh: p.new_price ?? null,
+  notes: p.notes || "",
+  specs: p.specs || "",
   photos: p.images ? p.images.length : p.cover ? 1 : 0,
   url: `${origin}/p/${p.slug}`,
   demo: !!p.demo,
@@ -338,6 +342,7 @@ const toDbProduct = (a, base = {}) => ({
   condition: a.condition ? (a.condition === "new" ? "neuf" : a.condition === "used" ? "occasion" : a.condition) : base.condition,
   price: a.price_dh ?? a.price ?? base.price,
   old_price: a.old_price_dh !== undefined ? a.old_price_dh : base.old_price,
+  new_price: a.new_price_dh !== undefined ? a.new_price_dh : base.new_price,
   active: a.online !== undefined ? a.online : base.active,
   images: undefined, // photos are only managed in the backoffice
 });
@@ -345,7 +350,7 @@ const toDbProduct = (a, base = {}) => ({
 const PRODUCT_FIELDS = {
   name: { type: "string", description: "Product name, in French" },
   brand: { type: "string" },
-  category: { type: "string", enum: ["boitier", "objectif", "video", "accessoire"], description: "boitier = camera body, objectif = lens" },
+  category: { type: "string", enum: ["boitier", "objectif", "video", "audio", "eclairage", "accessoire"], description: "boitier = camera body, objectif = lens, audio = microphones/sound, eclairage = lighting" },
   condition: { type: "string", enum: ["new", "used"] },
   price_dh: { type: "integer", minimum: 0 },
   old_price_dh: { type: ["integer", "null"], minimum: 0, description: "Optional struck-out price" },
@@ -353,6 +358,10 @@ const PRODUCT_FIELDS = {
   stock: { type: "integer", minimum: 0 },
   online: { type: "boolean", description: "Visible on the store" },
   description: { type: "string", description: "Shown to customers, in French" },
+  grade: { type: ["string", "null"], enum: ["comme-neuf", "excellent", "bon", "use", null], description: "Used items only: cosmetic grade (like new, excellent, good, well used)" },
+  new_price_dh: { type: ["integer", "null"], minimum: 0, description: "Used items: price of the same item new, to show how much the customer saves" },
+  notes: { type: "string", description: "Used items: honest notes on this unit in French (small scratch, missing cap…)" },
+  specs: { type: "string", description: "Spec sheet in French, one 'Label : valeur' per line" },
 };
 
 const TOOLS = [
