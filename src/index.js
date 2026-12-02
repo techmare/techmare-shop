@@ -49,6 +49,7 @@ const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const redirect = (to, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
 const NO_STORE = { "cache-control": "no-store" };
+const MAX_UNITS_PER_ORDER = 5;
 
 const STATUS_EN = { nouvelle: "New", "confirmée": "Confirmed", "expédiée": "Shipped", "livrée": "Delivered", "annulée": "Cancelled" };
 
@@ -272,6 +273,10 @@ async function route(request, env, ctx) {
     }
 
     if ((m = path.match(/^\/merci\/(TM-[A-Z0-9]{5})$/)) && method === "GET") {
+      // Only the browser that placed the order sees its details (name, phone, items).
+      // Anyone else, including someone guessing order numbers, gets the tracking form instead.
+      const mine = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)tm_order=(TM-[A-Z0-9]{5})/);
+      if (!mine || mine[1] !== m[1]) return redirect("/suivi");
       const order = await db.getOrder(env.DB, m[1]);
       if (!order) return views.messagePage(env, "Commande introuvable", "Vérifiez le lien ou contactez-nous sur WhatsApp.", 404);
       return html(views.thanksPage(env, order, await db.orderItems(env.DB, order)), 200, NO_STORE);
@@ -334,6 +339,14 @@ async function placeOrder(request, env, ctx, url) {
   if (!form.name || !form.city || !validPhone) {
     return html(views.cartPage(env, c, { form, rules, fee, error: "Vérifiez votre nom, ville et numéro de téléphone (ex : 06 12 34 56 78)." }), 400, NO_STORE);
   }
+  // Fake orders could reserve all the stock: cap units per order and open orders per phone number.
+  const units = c.items.reduce((n, i) => n + i.qty, 0);
+  if (units > MAX_UNITS_PER_ORDER)
+    return html(views.cartPage(env, c, { form, rules, fee, error: `Pour plus de ${MAX_UNITS_PER_ORDER} articles, écrivez-nous sur WhatsApp : on prépare votre commande avec vous.` }), 400, NO_STORE);
+  const local = digits.startsWith("212") ? "0" + digits.slice(3) : digits;
+  const open = await env.DB.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'nouvelle' AND (replace(replace(replace(phone,' ',''),'.',''),'-','') IN (?, ?, ?))`).bind(local, "212" + local.slice(1), "+212" + local.slice(1)).first();
+  if (open.n >= 2)
+    return html(views.cartPage(env, c, { form, rules, fee, error: "Vous avez déjà des commandes en attente de confirmation. On vous appelle très vite, ou écrivez-nous sur WhatsApp." }), 429, NO_STORE);
   // Max 5 orders per hour from the same connection: stops fake-order spam from emptying stock.
   if (await auth.rateLimited(env.DB, `order:${auth.clientIp(request)}`, 5, 3600)) {
     return views.messagePage(env, "Trop de commandes", "Merci de nous contacter directement sur WhatsApp.", 429);
@@ -342,7 +355,10 @@ async function placeOrder(request, env, ctx, url) {
   if (!ref) return html(views.cartPage(env, await cart.loadCart(env.DB, cart.readCart(request)), { form, rules, fee, error: "Un article vient d'être vendu. Vérifiez votre panier puis réessayez." }), 409, NO_STORE);
   const order = await db.getOrder(env.DB, ref);
   ctx.waitUntil(notifyNewOrder(env, order, await db.orderItems(env.DB, order), url.origin));
-  return redirect(`/merci/${ref}`, { "set-cookie": cart.cartCookie(new Map()) });
+  const h = new Headers({ location: `/merci/${ref}`, "cache-control": "no-store" });
+  h.append("set-cookie", cart.cartCookie(new Map()));
+  h.append("set-cookie", `tm_order=${ref}; Path=/merci; HttpOnly; Secure; SameSite=Lax; Max-Age=86400`);
+  return new Response(null, { status: 303, headers: h });
 }
 
 async function notifyReview(env, order, rating, origin) {

@@ -14,6 +14,7 @@ const SESSION_DAYS = 14;
 const PBKDF2_ROUNDS = 100_000; // max allowed by Workers WebCrypto
 const MAX_FAILS = 5;
 const LOCK_MINUTES = 15;
+const MAX_FAILS_ALL_IPS = 40; // per email per hour, all connections together
 
 // ---------- small crypto helpers ----------
 export const b64url = (buf) =>
@@ -57,6 +58,16 @@ export function passwordProblem(pw) {
 }
 
 // ---------- rate limiting (stored in D1) ----------
+async function recentCount(db, key, windowSec) {
+  const now = Math.floor(Date.now() / 1000);
+  const row = await db.prepare(`SELECT COUNT(*) AS n FROM rate_limits WHERE key = ? AND ts > ?`).bind(key, now - windowSec).first();
+  return row.n;
+}
+async function record(db, ...keys) {
+  const now = Math.floor(Date.now() / 1000);
+  await db.batch(keys.map((k) => db.prepare(`INSERT INTO rate_limits (key, ts) VALUES (?, ?)`).bind(k, now)));
+}
+
 export async function rateLimited(db, key, max, windowSec) {
   const now = Math.floor(Date.now() / 1000);
   const row = await db
@@ -166,21 +177,18 @@ export async function login(db, { email, password, code, challenge }, ip, { sile
   if (challenge) return loginWithChallenge(db, challenge, code, ip);
 
   const user = await db.prepare(`SELECT * FROM users WHERE email = ?`).bind(email).first();
-  const now = Date.now();
-  if (user && user.locked_until && user.locked_until > now) {
+  // Lockout is per email AND connection: an attacker who knows your email only locks themselves out,
+  // not you. A wider cap per email (all connections together) still stops large-scale guessing.
+  // Same message whether or not the account exists, so nobody can probe which emails have accounts.
+  const kUserIp = `fail:${email}|${ip}`, kUser = `fail:${email}`;
+  if ((await recentCount(db, kUserIp, LOCK_MINUTES * 60)) >= MAX_FAILS || (await recentCount(db, kUser, 3600)) >= MAX_FAILS_ALL_IPS) {
     await verifyPassword(String(password || ""), DUMMY_HASH);
-    return { error: "Account temporarily locked after several failed attempts. Try again later." };
+    return { error: "Too many attempts. Try again in 15 minutes." };
   }
   const ok = await verifyPassword(String(password || ""), user ? user.pass_hash : DUMMY_HASH);
   if (!user || !ok) {
-    if (user) {
-      const fails = user.failed_count + 1;
-      await db
-        .prepare(`UPDATE users SET failed_count = ?, locked_until = ? WHERE id = ?`)
-        .bind(fails >= MAX_FAILS ? 0 : fails, fails >= MAX_FAILS ? now + LOCK_MINUTES * 60000 : null, user.id)
-        .run();
-      await audit(db, user, fails >= MAX_FAILS ? "login.locked" : "login.failed", "", ip);
-    }
+    await record(db, kUserIp, kUser);
+    if (user) await audit(db, user, "login.failed", "", ip);
     return { error: "Incorrect email or password." };
   }
   if (user.totp_enabled) {

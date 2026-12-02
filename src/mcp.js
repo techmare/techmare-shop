@@ -115,6 +115,11 @@ export async function oauthRoutes(request, env, url) {
       const res = htmlPage(env, "Allow access", `
 <form class="order login" method="post" action="/oauth/authorize">
   <h2>Allow ${esc(client.name)} to manage your store?</h2>
+  ${(() => {
+    const host = new URL(q.redirect_uri).hostname;
+    const trusted = /(^|\.)(claude\.ai|claude\.com|anthropic\.com)$/.test(host) || ["localhost", "127.0.0.1", "[::1]"].includes(host);
+    return `<p class="fine left">Access will be sent to <b>${esc(host)}</b>.</p>${trusted ? "" : `<p class="error">⚠ This is not a Claude address. Only allow it if you started this connection yourself and recognise ${esc(host)}. If someone sent you this link, click Cancel.</p>`}`;
+  })()}
   <p class="fine left">Signed in as <b>${esc(s.user.email)}</b> (${s.user.role === "owner" ? "owner" : "staff"}).</p>
   <ul class="points">
     <li>See orders, products, stats and reviews</li>
