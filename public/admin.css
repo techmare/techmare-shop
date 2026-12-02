@@ -21,7 +21,7 @@
 .muted { color: var(--muted); font-size: 14px; }
 .item-actions, .row-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
 .mini { font: inherit; font-size: 14px; text-decoration: none; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; }
-.mini.wa { background: #25d366; border-color: #25d366; color: #fff; }
+.mini.wa { background: #0e7a43; border-color: #0e7a43; color: #fff; }
 .mini.danger { color: #b42318; }
 .item-actions select { font: inherit; padding: 8px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); }
 .prod { grid-template-columns: 56px 1fr; align-items: center; cursor: pointer; }

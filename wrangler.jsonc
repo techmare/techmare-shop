@@ -13,7 +13,12 @@
   "d1_databases": [{ "binding": "DB", "database_name": "techmare-shop-db" }],
   "vars": {
     "SHOP_NAME": "Techmare Camera",
-    "WHATSAPP": "212780899022"
+    "WHATSAPP": "212780899022",
+    // Shown on product pages and info pages. Change here or in Cloudflare → Settings → Variables.
+    "WARRANTY_USED_MONTHS": "3",
+    "DELIVERY_DELAY": "24 à 72 h",
+    "TIKTOK_URL": "https://www.tiktok.com/@techmarema",
+    "INSTAGRAM_URL": "https://www.instagram.com/"
   },
   "observability": { "enabled": true }
 }

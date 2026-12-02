@@ -16,6 +16,25 @@ const LOGO = `<svg class="logo" viewBox="0 0 220 56" role="img" aria-label="tech
   <circle cx="181" cy="17" r="4.5" fill="#e5484d"/>
 </svg>`;
 
+const ICONS = {
+  whatsapp: `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3Z"/></svg>`,
+  tiktok: `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M16.6 2h-3.3v13.3a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.1a6.3 6.3 0 1 0 5.3 6.2V8.6a8 8 0 0 0 4.7 1.5V6.8a4.7 4.7 0 0 1-4.7-4.8Z"/></svg>`,
+  instagram: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>`,
+  check: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>`,
+  truck: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>`,
+  eye: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>`,
+};
+
+// Short reassurance block shown on every product page.
+function trustBlock(env, p) {
+  const months = env.WARRANTY_USED_MONTHS || "3";
+  return `<ul class="trust">
+    <li>${ICONS.eye}<div><b>Testez avant de payer</b><span>Ouvrez et essayez le matériel devant le livreur. Vous payez seulement si tout vous convient.</span></div></li>
+    <li>${ICONS.check}<div><b>${p.condition === "occasion" ? `Garantie ${esc(months)} mois` : "Garantie incluse"}</b><span>${p.condition === "occasion" ? "Testé et vérifié avant l'envoi." : "Matériel neuf, garantie du fabricant."} <a href="/garantie">Détails</a></span></div></li>
+    <li>${ICONS.truck}<div><b>Livraison ${esc(env.DELIVERY_DELAY || "24 à 72 h")}</b><span>Partout au Maroc, paiement à la réception. <a href="/livraison-retours">Livraison &amp; retours</a></span></div></li>
+  </ul>`;
+}
+
 export function layout(env, { title, description = "", image = "", body, url = "", noindex = false, jsonld = null, preload = "", lang = "fr" }) {
   const shop = env.SHOP_NAME || "Techmare Camera";
   const fullTitle = title ? `${title} — ${shop}` : `${shop} — Boutique photo & vidéo 100 % en ligne au Maroc`;
@@ -51,12 +70,22 @@ ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <main>${body}</main>
 ${lang === "en" ? "" : `<footer class="foot">
   <div class="perks">
-    <div><b>100 % en ligne</b><span>commande en 1 minute</span></div>
+    <div><b>100&nbsp;% en ligne</b><span>commande en 1 minute</span></div>
     <div><b>Livraison</b><span>partout au Maroc</span></div>
     <div><b>Paiement</b><span>à la livraison</span></div>
     <div><b>Matériel</b><span>testé et vérifié</span></div>
   </div>
-  <p>Une question ? <a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">Écrivez-nous sur WhatsApp</a></p>
+  <nav class="foot-links" aria-label="Informations">
+    <a href="/a-propos">À propos</a>
+    <a href="/livraison-retours">Livraison &amp; retours</a>
+    <a href="/garantie">Garantie</a>
+  </nav>
+  <div class="socials">
+    <a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICONS.whatsapp}</a>
+    <a href="${esc(env.TIKTOK_URL || "#")}" target="_blank" rel="noopener" aria-label="TikTok">${ICONS.tiktok}</a>
+    <a href="${esc(env.INSTAGRAM_URL || "#")}" target="_blank" rel="noopener" aria-label="Instagram">${ICONS.instagram}</a>
+  </div>
+  <p class="copy">© ${new Date().getFullYear()} ${esc(env.SHOP_NAME || "Techmare Camera")} · Boutique 100&nbsp;% en ligne</p>
 </footer>`}
 </body>
 </html>`;
@@ -118,7 +147,7 @@ export function homePage(env, products, { cat, cond, q }, origin = "") {
     },
     body: `
 <section class="hero">
-  <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Notre première boutique 100 % en ligne</p>
+  <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Notre première boutique 100&nbsp;% en ligne</p>
   <h1>Matériel photo &amp; vidéo,<br>prêt à filmer.</h1>
   <p class="lead">Commandez en 1 minute, sans compte et sans carte bancaire. Livraison partout au Maroc, vous payez à la réception.</p>
   <form class="search" action="/" method="get">
@@ -216,6 +245,7 @@ export function productPage(env, p, origin, error = "") {
       ${p.stock > 0 ? `<a class="btn" href="#commander">Commander</a>` : ""}
       <a class="btn ghost" href="https://wa.me/${esc(env.WHATSAPP)}?text=${waText}" target="_blank" rel="noopener">Demander sur WhatsApp</a>
     </div>
+    ${trustBlock(env, p)}
     <dl class="specs">${specs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
     ${p.description ? `<div class="desc">${esc(p.description).replace(/\n/g, "<br>")}</div>` : ""}
     ${form}

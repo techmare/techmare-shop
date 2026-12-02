@@ -2,6 +2,7 @@ import * as db from "./db.js";
 import * as views from "./views.js";
 import * as auth from "./auth.js";
 import { notifyNewOrder } from "./notify.js";
+import { infoPage, INFO_PAGES } from "./pages.js";
 
 // Hash of the inlined CSS, so the CSP allows exactly that <style> block and nothing else.
 let cssHash;
@@ -83,6 +84,8 @@ async function route(request, env, ctx) {
       });
     }
 
+    if (INFO_PAGES.includes(path) && method === "GET") return html(infoPage(env, url.origin, path));
+
     if (path === "/commande" && method === "POST") return placeOrder(request, env, ctx, url);
 
     if ((m = path.match(/^\/merci\/(TM-[A-Z0-9]{5})$/)) && method === "GET") {
@@ -99,6 +102,7 @@ async function route(request, env, ctx) {
     if (path === "/sitemap.xml") {
       const rows = await db.sitemapRows(env.DB);
       const urls = [`<url><loc>${url.origin}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`]
+        .concat(INFO_PAGES.map((p) => `<url><loc>${url.origin}${p}</loc><changefreq>monthly</changefreq></url>`))
         .concat(rows.map((r) => `<url><loc>${url.origin}/p/${r.slug}</loc><lastmod>${r.created_at.slice(0, 10)}</lastmod></url>`));
       return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, {
         headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" },
