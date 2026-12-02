@@ -16,12 +16,12 @@ const LOGO = `<svg class="logo" viewBox="0 0 220 56" role="img" aria-label="tech
   <circle cx="181" cy="17" r="4.5" fill="#e5484d"/>
 </svg>`;
 
-export function layout(env, { title, description = "", image = "", body, url = "", noindex = false, jsonld = null, preload = "" }) {
+export function layout(env, { title, description = "", image = "", body, url = "", noindex = false, jsonld = null, preload = "", lang = "fr" }) {
   const shop = env.SHOP_NAME || "Techmare Camera";
   const fullTitle = title ? `${title} — ${shop}` : `${shop} — Boutique photo & vidéo 100 % en ligne au Maroc`;
   const desc = description || "La boutique 100 % en ligne de Techmare : appareils photo, objectifs et accessoires vidéo. Livraison partout au Maroc, paiement à la livraison.";
   return `<!doctype html>
-<html lang="fr">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -46,10 +46,10 @@ ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <body>
 <header class="top">
   <a href="/" class="brand" aria-label="Techmare Camera — accueil">${LOGO}<span class="sub">camera</span></a>
-  <a class="wa-top" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp</a>
+  ${lang === "en" ? `<a class="wa-top" href="/">View store</a>` : `<a class="wa-top" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp</a>`}
 </header>
 <main>${body}</main>
-<footer class="foot">
+${lang === "en" ? "" : `<footer class="foot">
   <div class="perks">
     <div><b>100 % en ligne</b><span>commande en 1 minute</span></div>
     <div><b>Livraison</b><span>partout au Maroc</span></div>
@@ -57,7 +57,7 @@ ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
     <div><b>Matériel</b><span>testé et vérifié</span></div>
   </div>
   <p>Une question ? <a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">Écrivez-nous sur WhatsApp</a></p>
-</footer>
+</footer>`}
 </body>
 </html>`;
 }
@@ -255,75 +255,78 @@ export function messagePage(env, title, text, status = 200) {
   );
 }
 
+// ---------- Backoffice pages (English) ----------
+const BO = { lang: "en", noindex: true };
+
 export function codePage(env, { challenge, error = "" }) {
   return layout(env, {
-    title: "Validation",
-    noindex: true,
+    ...BO,
+    title: "Two-step verification",
     body: `
 <form class="order login" method="post" action="/admin/login">
-  <h2>Validation en deux étapes</h2>
-  <p class="fine left">Ouvrez votre application d'authentification et entrez le code à 6 chiffres.</p>
+  <h2>Two-step verification</h2>
+  <p class="fine left">Open your authenticator app and enter the 6-digit code.</p>
   ${error ? `<p class="error">${esc(error)}</p>` : ""}
   <input type="hidden" name="challenge" value="${esc(challenge)}">
   <label>Code<input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" required autofocus></label>
-  <button type="submit">Valider</button>
-  <a class="link" href="/admin">Annuler</a>
+  <button type="submit">Verify</button>
+  <a class="link" href="/admin">Cancel</a>
 </form>`,
   });
 }
 
 export function loginPage(env, { error = "", email = "" } = {}) {
   return layout(env, {
-    title: "Connexion",
-    noindex: true,
+    ...BO,
+    title: "Sign in",
     body: `
 <form class="order login" method="post" action="/admin/login" autocomplete="on">
   <h2>Backoffice</h2>
   ${error ? `<p class="error">${esc(error)}</p>` : ""}
   <label>Email<input type="email" name="email" required value="${esc(email)}" autocomplete="username" autofocus></label>
-  <label>Mot de passe<input type="password" name="password" required autocomplete="current-password"></label>
-  <button type="submit">Se connecter</button>
+  <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+  <button type="submit">Sign in</button>
 </form>`,
   });
 }
 
 export function setupPage(env, error = "") {
   return layout(env, {
-    title: "Configuration",
-    noindex: true,
+    ...BO,
+    title: "Setup",
     body: `
 <form class="order login" method="post" action="/admin/setup">
-  <h2>Créer le compte propriétaire</h2>
-  ${!env.SETUP_KEY ? `<p class="error">Ajoutez d'abord le secret SETUP_KEY dans Cloudflare (Settings → Variables and Secrets).</p>` : ""}
+  <h2>Create the owner account</h2>
+  ${!env.SETUP_KEY ? `<p class="error">First add the SETUP_KEY secret in Cloudflare (Settings → Variables and Secrets).</p>` : ""}
   ${error ? `<p class="error">${esc(error)}</p>` : ""}
-  <label>Clé de configuration<input type="password" name="setup_key" required autocomplete="off"></label>
-  <label>Nom<input name="name" required maxlength="60"></label>
+  <label>Setup key<input type="password" name="setup_key" required autocomplete="off"></label>
+  <label>Name<input name="name" required maxlength="60"></label>
   <label>Email<input type="email" name="email" required autocomplete="username"></label>
-  <label><span>Mot de passe <small>(10 caractères min.)</small></span><input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
-  <button type="submit">Créer le compte</button>
-  <p class="fine">Cette page se désactive dès que le premier compte existe.</p>
+  <label><span>Password <small>(10 characters min.)</small></span><input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
+  <button type="submit">Create account</button>
+  <p class="fine">This page turns itself off once the first account exists.</p>
 </form>`,
   });
 }
 
 export function adminPage(env, user, csrf) {
-  const config = { categories: CATEGORIES, conditions: CONDITIONS, user, csrf };
+  const config = { user, csrf };
   return `<!doctype html>
-<html lang="fr"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=4">
-<link rel="stylesheet" href="/admin.css?v=4">
+<link rel="stylesheet" href="/style.css?v=5">
+<link rel="stylesheet" href="/admin.css?v=5">
 </head><body class="admin">
 <header class="top">
-  <a href="/" class="brand">${LOGO}<span class="sub">backoffice</span></a>
-  <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="wa-top" type="submit">Déconnexion</button></form>
+  <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>
+  <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="wa-top" type="submit">Sign out</button></form>
 </header>
 <nav class="tabs" id="tabs"></nav>
-<main id="app"><p class="empty">Chargement…</p></main>
+<main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=4" type="module"></script>
+<script src="/admin.js?v=5" type="module"></script>
 </body></html>`;
 }

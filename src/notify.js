@@ -3,10 +3,10 @@
 export async function notifyNewOrder(env, order, siteUrl) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
   const text = [
-    `🛒 Nouvelle commande ${order.ref}`,
+    `🛒 New order ${order.ref}`,
     ``,
     `📦 ${order.product_name}`,
-    `💰 ${fmt(order.price)} DH (paiement à la livraison)`,
+    `💰 ${fmt(order.price)} DH (cash on delivery)`,
     ``,
     `👤 ${order.customer_name}`,
     `📞 ${order.phone}`,
@@ -14,7 +14,7 @@ export async function notifyNewOrder(env, order, siteUrl) {
     order.note ? `📝 ${order.note}` : null,
     ``,
     `WhatsApp : https://wa.me/${toIntl(order.phone)}`,
-    `Admin : ${siteUrl}/admin`,
+    `Backoffice: ${siteUrl}/admin`,
   ]
     .filter((l) => l !== null)
     .join("\n");

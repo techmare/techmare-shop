@@ -30,6 +30,8 @@ const json = (data, status = 200) =>
 const redirect = (to, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
 const NO_STORE = { "cache-control": "no-store" };
 
+const STATUS_EN = { nouvelle: "New", "confirmée": "Confirmed", "expédiée": "Shipped", "livrée": "Delivered", "annulée": "Cancelled" };
+
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -152,10 +154,10 @@ async function backoffice(request, env, url, path, method) {
     if (method === "GET") return html(views.setupPage(env), 200, NO_STORE);
     if (method === "POST") {
       if (!auth.sameOrigin(request)) return new Response("Forbidden", { status: 403 });
-      if (await auth.rateLimited(DB, `setup:${ip}`, 5, 3600)) return html(views.setupPage(env, "Trop de tentatives."), 429);
+      if (await auth.rateLimited(DB, `setup:${ip}`, 5, 3600)) return html(views.setupPage(env, "Too many attempts."), 429);
       const f = await request.formData();
       if (!env.SETUP_KEY || !auth.safeEqual(await auth.sha256(String(f.get("setup_key") || "")), await auth.sha256(env.SETUP_KEY)))
-        return html(views.setupPage(env, "Clé de configuration incorrecte."), 403);
+        return html(views.setupPage(env, "Incorrect setup key."), 403);
       try {
         const user = await auth.createUser(DB, { email: f.get("email"), name: f.get("name"), password: f.get("password"), role: "owner" });
         await auth.audit(DB, user, "setup.owner_created", "", ip);
@@ -196,10 +198,10 @@ async function backoffice(request, env, url, path, method) {
   }
 
   if (path.startsWith("/api/admin/")) {
-    if (!s) throw new HttpError(401, "Non connecté");
+    if (!s) throw new HttpError(401, "Not signed in");
     // CSRF: every API call must carry the session's token in a header (other sites can't read or set it).
-    if (!auth.safeEqual(request.headers.get("X-CSRF-Token") || "", s.session.csrf)) throw new HttpError(403, "Jeton de sécurité invalide");
-    if (+(request.headers.get("Content-Length") || 0) > 12_000_000) throw new HttpError(413, "Envoi trop lourd");
+    if (!auth.safeEqual(request.headers.get("X-CSRF-Token") || "", s.session.csrf)) throw new HttpError(403, "Invalid security token");
+    if (+(request.headers.get("Content-Length") || 0) > 12_000_000) throw new HttpError(413, "Upload too large");
     return adminApi(request, env, path.slice("/api/admin".length), method, s, ip);
   }
 
@@ -209,20 +211,20 @@ async function backoffice(request, env, url, path, method) {
 async function adminApi(request, env, path, method, { user, session }, ip) {
   const DB = env.DB;
   const body = method === "GET" || method === "DELETE" ? {} : await request.json().catch(() => ({}));
-  const ownerOnly = () => { if (user.role !== "owner") throw new HttpError(403, "Réservé au propriétaire"); };
+  const ownerOnly = () => { if (user.role !== "owner") throw new HttpError(403, "Owner only"); };
   const log = (action, detail) => auth.audit(DB, user, action, detail, ip);
   const url = new URL(request.url);
   let m;
 
   // Accounts with a temporary password must change it before anything else.
-  if (user.must_change && !["/me", "/me/password"].includes(path)) throw new HttpError(403, "Changez d'abord votre mot de passe");
+  if (user.must_change && !["/me", "/me/password"].includes(path)) throw new HttpError(403, "Change your password first");
 
   // --- me / security ---
   if (path === "/me" && method === "GET") return json(user);
   if (path === "/me/password" && method === "POST") {
     const row = await DB.prepare(`SELECT * FROM users WHERE id = ?`).bind(user.id).first();
     const check = await auth.login(DB, { email: row.email, password: body.current, code: body.code }, ip, { silent: true });
-    if (check.error) throw new HttpError(400, check.need2fa ? "Code 2FA requis/incorrect" : "Mot de passe actuel incorrect");
+    if (check.error) throw new HttpError(400, check.need2fa ? "2FA code required or incorrect" : "Current password is incorrect");
     const problem = auth.passwordProblem(body.password);
     if (problem) throw new HttpError(400, problem);
     await DB.batch([
@@ -240,7 +242,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   if (path === "/me/2fa/enable" && method === "POST") {
     const row = await DB.prepare(`SELECT totp_pending FROM users WHERE id = ?`).bind(user.id).first();
     const step = row.totp_pending && (await auth.checkTotp(row.totp_pending, body.code));
-    if (!step) throw new HttpError(400, "Code incorrect. Vérifiez l'heure de votre téléphone.");
+    if (!step) throw new HttpError(400, "Incorrect code. Check that your phone's clock is correct.");
     await DB.prepare(`UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_enabled = 1, totp_last_step = ? WHERE id = ?`).bind(step, user.id).run();
     await log("2fa.enabled");
     return json({ ok: true });
@@ -248,7 +250,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   if (path === "/me/2fa/disable" && method === "POST") {
     const row = await DB.prepare(`SELECT email FROM users WHERE id = ?`).bind(user.id).first();
     const check = await auth.login(DB, { email: row.email, password: body.password, code: body.code }, ip, { silent: true });
-    if (check.error) throw new HttpError(400, "Mot de passe ou code incorrect");
+    if (check.error) throw new HttpError(400, "Incorrect password or code");
     await DB.prepare(`UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE id = ?`).bind(user.id).run();
     await log("2fa.disabled");
     return json({ ok: true });
@@ -294,7 +296,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     return json(await db.listOrders(DB, { status: url.searchParams.get("status"), q: (url.searchParams.get("q") || "").slice(0, 40) }));
   if ((m = path.match(/^\/orders\/(\d+)$/)) && method === "PATCH") {
     await db.setOrderStatus(DB, +m[1], body.status);
-    await log("order.status", `${m[1]} → ${body.status}`);
+    await log("order.status", `#${m[1]} → ${STATUS_EN[body.status] || body.status}`);
     return json({ ok: true });
   }
 
@@ -312,7 +314,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   }
   if ((m = path.match(/^\/users\/(\d+)$/)) && method === "DELETE") {
     ownerOnly();
-    if (+m[1] === user.id) throw new HttpError(400, "Vous ne pouvez pas supprimer votre propre compte");
+    if (+m[1] === user.id) throw new HttpError(400, "You can't remove your own account");
     const target = await DB.prepare(`SELECT email FROM users WHERE id = ?`).bind(+m[1]).first();
     await DB.batch([
       DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(+m[1]),
@@ -340,5 +342,5 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     return json(results);
   }
 
-  throw new HttpError(404, "Introuvable");
+  throw new HttpError(404, "Not found");
 }

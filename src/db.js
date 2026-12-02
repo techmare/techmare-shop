@@ -179,8 +179,8 @@ function cleanProduct(input) {
     stock: int(input.stock) ?? 1,
     active: input.active === false || input.active === 0 ? 0 : 1,
   };
-  if (!p.name) throw new Error("Le nom est obligatoire");
-  if (!p.price || p.price < 0) throw new Error("Le prix est obligatoire");
+  if (!p.name) throw new Error("Name is required");
+  if (!p.price || p.price < 0) throw new Error("Price is required");
   return p;
 }
 
@@ -190,10 +190,10 @@ function validateImages(images) {
   for (const img of images) {
     if (img.id) continue;
     if (typeof img.data !== "string" || img.data.length > 1_500_000 || !/^[A-Za-z0-9+/=]+$/.test(img.data))
-      throw new Error("Photo trop lourde ou invalide");
+      throw new Error("Photo too large or invalid");
     if (img.thumb != null && (typeof img.thumb !== "string" || img.thumb.length > 300_000 || !/^[A-Za-z0-9+/=]+$/.test(img.thumb)))
-      throw new Error("Miniature invalide");
-    if (!IMAGE_MIMES.includes(img.mime)) throw new Error("Format de photo non accepté");
+      throw new Error("Invalid thumbnail");
+    if (!IMAGE_MIMES.includes(img.mime)) throw new Error("Photo format not accepted");
   }
 }
 
@@ -310,9 +310,9 @@ export async function stats(db) {
 }
 
 export async function setOrderStatus(db, id, status) {
-  if (!ORDER_STATUSES.includes(status)) throw new Error("Statut inconnu");
+  if (!ORDER_STATUSES.includes(status)) throw new Error("Unknown status");
   const order = await db.prepare(`SELECT * FROM orders WHERE id = ?`).bind(id).first();
-  if (!order) throw new Error("Commande introuvable");
+  if (!order) throw new Error("Order not found");
   const stmts = [db.prepare(`UPDATE orders SET status = ? WHERE id = ?`).bind(status, id)];
   // Give the item back to stock when cancelling (and take it again if un-cancelled).
   if (status === "annulée" && order.status !== "annulée")

@@ -1,15 +1,19 @@
 // Backoffice UI. Plain JS, no build step, no inline scripts (strict CSP).
 const CFG = JSON.parse(document.getElementById("tm-config").textContent);
-const { categories, conditions, user, csrf } = CFG;
+const { user, csrf } = CFG;
+// Order statuses are stored in French (the store's language); the backoffice shows them in English.
 const STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "annulée"];
+const STATUS_EN = { nouvelle: "New", "confirmée": "Confirmed", "expédiée": "Shipped", "livrée": "Delivered", "annulée": "Cancelled" };
+const categories = { boitier: "Camera bodies", objectif: "Lenses", video: "Video", accessoire: "Accessories" };
+const conditions = { neuf: "New", occasion: "Used" };
 const app = document.getElementById("app");
 const tabsEl = document.getElementById("tabs");
 const isOwner = user.role === "owner";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const fmt = (n) => (n == null ? "" : Number(n).toLocaleString("fr-FR"));
+const fmt = (n) => (n == null ? "" : Number(n).toLocaleString("en-US"));
 const intl = (p) => { const d = String(p).replace(/\D/g, ""); return d.startsWith("0") ? "212" + d.slice(1) : d; };
-const when = (s) => (s ? new Date(s.replace(" ", "T") + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—");
+const when = (s) => (s ? new Date(s.replace(" ", "T") + "Z").toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "—");
 
 async function api(path, opts = {}) {
   const res = await fetch("/api/admin" + path, {
@@ -18,9 +22,9 @@ async function api(path, opts = {}) {
     body: opts.body ? JSON.stringify(opts.body) : undefined,
     credentials: "same-origin",
   });
-  if (res.status === 401) { location.reload(); throw new Error("Session expirée"); }
+  if (res.status === 401) { location.reload(); throw new Error("Session expired"); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Erreur");
+  if (!res.ok) throw new Error(data.error || "Something went wrong");
   return data;
 }
 
@@ -34,19 +38,19 @@ function toast(msg, bad) {
 
 // ---------- Navigation ----------
 const TABS = [
-  ["dashboard", "Tableau de bord", showDashboard],
-  ["orders", "Commandes", showOrders],
-  ["products", "Produits", showProducts],
-  ...(isOwner ? [["team", "Équipe", showTeam]] : []),
-  ["security", "Sécurité", showSecurity],
-  ...(isOwner ? [["audit", "Journal", showAudit]] : []),
+  ["dashboard", "Dashboard", showDashboard],
+  ["orders", "Orders", showOrders],
+  ["products", "Products", showProducts],
+  ...(isOwner ? [["team", "Team", showTeam]] : []),
+  ["security", "Security", showSecurity],
+  ...(isOwner ? [["audit", "Activity log", showAudit]] : []),
 ];
 
 function go(tab) {
   const t = TABS.find((x) => x[0] === tab) || TABS[0];
   tabsEl.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t[0]));
   history.replaceState(null, "", "#" + t[0]);
-  app.innerHTML = `<p class="empty">Chargement…</p>`;
+  app.innerHTML = `<p class="empty">Loading…</p>`;
   t[2]().catch((e) => (app.innerHTML = `<p class="error">${esc(e.message)}</p>`));
 }
 
@@ -64,17 +68,17 @@ async function showDashboard() {
   const s = await api("/stats");
   const n = (k) => s.byStatus[k] || 0;
   app.innerHTML = `
-  <div class="bar"><h2>Bonjour ${esc(user.name)} 👋</h2></div>
+  <div class="bar"><h2>Hi ${esc(user.name)} 👋</h2></div>
   <div class="kpis">
-    <button class="kpi alert" data-go="orders"><span>À confirmer</span><b>${n("nouvelle")}</b></button>
-    <div class="kpi"><span>À expédier</span><b>${n("confirmée")}</b></div>
-    <div class="kpi"><span>En livraison</span><b>${n("expédiée")}</b></div>
-    <div class="kpi"><span>Encaissé ce mois</span><b>${fmt(s.month.revenue)} DH</b><small>${s.month.n} livrée${s.month.n > 1 ? "s" : ""}</small></div>
-    <div class="kpi"><span>Produits en stock</span><b>${s.stock.in_stock}</b><small>sur ${s.stock.products} en ligne</small></div>
-    <div class="kpi"><span>Valeur du stock</span><b>${fmt(s.stock.stock_value)} DH</b></div>
+    <button class="kpi alert" data-go="orders"><span>To confirm</span><b>${n("nouvelle")}</b></button>
+    <div class="kpi"><span>To ship</span><b>${n("confirmée")}</b></div>
+    <div class="kpi"><span>Out for delivery</span><b>${n("expédiée")}</b></div>
+    <div class="kpi"><span>Collected this month</span><b>${fmt(s.month.revenue)} DH</b><small>${s.month.n} delivered</small></div>
+    <div class="kpi"><span>Products in stock</span><b>${s.stock.in_stock}</b><small>of ${s.stock.products} online</small></div>
+    <div class="kpi"><span>Stock value</span><b>${fmt(s.stock.stock_value)} DH</b></div>
   </div>
-  <div class="bar"><h2>Dernières commandes</h2></div>
-  ${s.recent.length ? `<div class="list">${s.recent.map(orderCard).join("")}</div>` : `<p class="empty">Pas encore de commande.</p>`}`;
+  <div class="bar"><h2>Latest orders</h2></div>
+  ${s.recent.length ? `<div class="list">${s.recent.map(orderCard).join("")}</div>` : `<p class="empty">No orders yet.</p>`}`;
   app.querySelector("[data-go]").onclick = () => go("orders");
   bindOrderSelects();
 }
@@ -85,12 +89,12 @@ async function showOrders() {
   const params = new URLSearchParams(Object.entries(orderFilter).filter(([, v]) => v));
   const orders = await api("/orders?" + params);
   app.innerHTML = `
-  <div class="bar"><h2>Commandes</h2></div>
+  <div class="bar"><h2>Orders</h2></div>
   <div class="filters">
-    <input type="search" id="oq" placeholder="Réf, nom, téléphone, ville…" value="${esc(orderFilter.q)}">
-    <select id="os"><option value="">Tous les statuts</option>${STATUSES.map((s) => `<option${s === orderFilter.status ? " selected" : ""}>${s}</option>`).join("")}</select>
+    <input type="search" id="oq" placeholder="Ref, name, phone, city…" value="${esc(orderFilter.q)}">
+    <select id="os"><option value="">All statuses</option>${STATUSES.map((s) => `<option value="${s}"${s === orderFilter.status ? " selected" : ""}>${STATUS_EN[s]}</option>`).join("")}</select>
   </div>
-  ${orders.length ? `<div class="list">${orders.map(orderCard).join("")}</div>` : `<p class="empty">Aucune commande.</p>`}`;
+  ${orders.length ? `<div class="list">${orders.map(orderCard).join("")}</div>` : `<p class="empty">No orders found.</p>`}`;
   let timer;
   app.querySelector("#oq").oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { orderFilter.q = e.target.value.trim(); showOrders(); }, 400); };
   app.querySelector("#os").onchange = (e) => { orderFilter.status = e.target.value; showOrders(); };
@@ -106,7 +110,7 @@ function orderCard(o) {
     <div class="item-actions">
       <a class="mini" href="tel:${esc(o.phone.replace(/[^\d+]/g, ""))}">📞 ${esc(o.phone)}</a>
       <a class="mini wa" href="https://wa.me/${intl(o.phone)}" target="_blank" rel="noopener">WhatsApp</a>
-      <select data-order="${o.id}">${STATUSES.map((s) => `<option${s === o.status ? " selected" : ""}>${s}</option>`).join("")}</select>
+      <select data-order="${o.id}">${STATUSES.map((s) => `<option value="${s}"${s === o.status ? " selected" : ""}>${STATUS_EN[s]}</option>`).join("")}</select>
     </div>
   </div>`;
 }
@@ -117,7 +121,7 @@ function bindOrderSelects() {
       try {
         await api(`/orders/${s.dataset.order}`, { method: "PATCH", body: { status: s.value } });
         s.closest(".item").dataset.status = s.value;
-        toast("Statut mis à jour");
+        toast("Status updated");
       } catch (e) { toast(e.message, true); }
     })
   );
@@ -127,15 +131,15 @@ function bindOrderSelects() {
 async function showProducts() {
   const products = await api("/products");
   app.innerHTML = `
-    <div class="bar"><h2>Produits</h2><button class="primary" id="add">+ Ajouter</button></div>
-    ${products.length ? "" : `<p class="empty">Aucun produit. Ajoutez le premier !</p>`}
+    <div class="bar"><h2>Products</h2><button class="primary" id="add">+ Add</button></div>
+    ${products.length ? "" : `<p class="empty">No products yet. Add your first one!</p>`}
     <div class="list">${products
       .map(
         (p) => `<button class="item prod" data-id="${p.id}">
         <div class="pthumb">${p.cover ? `<img src="/img/${p.cover}/t" alt="" loading="lazy">` : ""}</div>
         <div>
           <div class="item-title">${esc(p.name)}</div>
-          <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · stock ${p.stock}${p.active ? "" : " · masqué"}</div>
+          <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · stock ${p.stock}${p.active ? "" : " · hidden"}</div>
         </div>
       </button>`
       )
@@ -151,30 +155,30 @@ function editProduct(p) {
   const opt = (obj, val) => Object.entries(obj).map(([k, v]) => `<option value="${k}"${k === val ? " selected" : ""}>${v}</option>`).join("");
 
   app.innerHTML = `
-  <div class="bar"><button class="linkbtn" id="back">← Produits</button><h2>${isNew ? "Nouveau produit" : "Modifier"}</h2></div>
+  <div class="bar"><button class="linkbtn" id="back">← Products</button><h2>${isNew ? "New product" : "Edit product"}</h2></div>
   <form class="order" id="pf">
     <div class="photos" id="photos"></div>
-    <label class="addphoto">+ Ajouter des photos<input type="file" accept="image/*" multiple hidden id="files"></label>
-    <label>Nom<input name="name" required maxlength="120" value="${esc(p.name)}" placeholder="A7 III + 28-70mm"></label>
+    <label class="addphoto">+ Add photos<input type="file" accept="image/*" multiple hidden id="files"></label>
+    <label>Name<input name="name" required maxlength="120" value="${esc(p.name)}" placeholder="A7 III + 28-70mm"></label>
     <div class="two">
-      <label>Marque<input name="brand" maxlength="40" value="${esc(p.brand)}" placeholder="Sony"></label>
-      <label>Catégorie<select name="category">${opt(categories, p.category)}</select></label>
+      <label>Brand<input name="brand" maxlength="40" value="${esc(p.brand)}" placeholder="Sony"></label>
+      <label>Category<select name="category">${opt(categories, p.category)}</select></label>
     </div>
     <div class="two">
-      <label>État<select name="condition">${opt(conditions, p.condition)}</select></label>
-      <label>Déclenchements<input name="shutter_count" type="number" min="0" inputmode="numeric" value="${p.shutter_count ?? ""}" placeholder="occasion"></label>
+      <label>Condition<select name="condition">${opt(conditions, p.condition)}</select></label>
+      <label>Shutter count<input name="shutter_count" type="number" min="0" inputmode="numeric" value="${p.shutter_count ?? ""}" placeholder="used only"></label>
     </div>
     <div class="two">
-      <label>Prix (DH)<input name="price" type="number" min="0" inputmode="numeric" required value="${p.price ?? ""}"></label>
-      <label><span>Ancien prix <small>(barré)</small></span><input name="old_price" type="number" min="0" inputmode="numeric" value="${p.old_price ?? ""}"></label>
+      <label>Price (DH)<input name="price" type="number" min="0" inputmode="numeric" required value="${p.price ?? ""}"></label>
+      <label><span>Old price <small>(struck out)</small></span><input name="old_price" type="number" min="0" inputmode="numeric" value="${p.old_price ?? ""}"></label>
     </div>
     <div class="two">
       <label>Stock<input name="stock" type="number" min="0" inputmode="numeric" value="${p.stock ?? 1}"></label>
-      <label>Visible<select name="active"><option value="1"${p.active ? " selected" : ""}>En ligne</option><option value="0"${p.active ? "" : " selected"}>Masqué</option></select></label>
+      <label>Visibility<select name="active"><option value="1"${p.active ? " selected" : ""}>Online</option><option value="0"${p.active ? "" : " selected"}>Hidden</option></select></label>
     </div>
-    <label>Description<textarea name="description" rows="6" maxlength="4000" placeholder="État, ce qui est inclus, garantie…">${esc(p.description)}</textarea></label>
-    <button type="submit" id="save">${isNew ? "Mettre en ligne" : "Enregistrer"}</button>
-    ${isNew ? "" : `<div class="row-btns"><a class="mini" href="/p/${esc(p.slug)}" target="_blank">Voir la page</a>${isOwner ? `<button type="button" class="mini danger" id="del">Supprimer</button>` : ""}</div>`}
+    <label>Description<textarea name="description" rows="6" maxlength="4000" placeholder="Shown to customers in French: condition, what's included, warranty…">${esc(p.description)}</textarea></label>
+    <button type="submit" id="save">${isNew ? "Publish" : "Save"}</button>
+    ${isNew ? "" : `<div class="row-btns"><a class="mini" href="/p/${esc(p.slug)}" target="_blank">View page</a>${isOwner ? `<button type="button" class="mini danger" id="del">Delete</button>` : ""}</div>`}
   </form>`;
 
   const photos = app.querySelector("#photos");
@@ -183,8 +187,8 @@ function editProduct(p) {
       .map(
         (img, i) => `<div class="ph-item">
         <img src="${img.id ? `/img/${img.id}/t` : img.preview}" alt="">
-        ${i === 0 ? `<span class="cover">Couverture</span>` : `<button type="button" data-first="${i}" title="Mettre en couverture">★</button>`}
-        <button type="button" data-rm="${i}" class="rm" title="Retirer">×</button>
+        ${i === 0 ? `<span class="cover">Cover</span>` : `<button type="button" data-first="${i}" title="Make cover photo">★</button>`}
+        <button type="button" data-rm="${i}" class="rm" title="Remove">×</button>
       </div>`
       )
       .join("");
@@ -196,7 +200,7 @@ function editProduct(p) {
   app.querySelector("#files").onchange = async (e) => {
     for (const file of e.target.files) {
       if (images.length >= 8) { toast("8 photos maximum", true); break; }
-      try { images.push(await compress(file)); } catch { toast("Photo illisible", true); }
+      try { images.push(await compress(file)); } catch { toast("Couldn't read this photo", true); }
       drawPhotos();
     }
     e.target.value = "";
@@ -205,24 +209,24 @@ function editProduct(p) {
   app.querySelector("#back").onclick = () => go("products");
   const del = app.querySelector("#del");
   if (del) del.onclick = async () => {
-    if (!confirm("Supprimer ce produit ?")) return;
-    try { await api(`/products/${p.id}`, { method: "DELETE" }); toast("Supprimé"); go("products"); } catch (e) { toast(e.message, true); }
+    if (!confirm("Delete this product?")) return;
+    try { await api(`/products/${p.id}`, { method: "DELETE" }); toast("Deleted"); go("products"); } catch (e) { toast(e.message, true); }
   };
 
   app.querySelector("#pf").onsubmit = async (e) => {
     e.preventDefault();
     const btn = app.querySelector("#save");
-    btn.disabled = true; btn.textContent = "Envoi…";
+    btn.disabled = true; btn.textContent = "Saving…";
     const body = Object.fromEntries(new FormData(e.target));
     body.active = body.active === "1";
     body.images = images.map((i) => (i.id ? { id: i.id } : { data: i.data, thumb: i.thumb, mime: i.mime }));
     try {
       await api(isNew ? "/products" : `/products/${p.id}`, { method: isNew ? "POST" : "PUT", body });
-      toast(isNew ? "Produit en ligne ✓" : "Enregistré ✓");
+      toast(isNew ? "Product published ✓" : "Saved ✓");
       go("products");
     } catch (err) {
       toast(err.message, true);
-      btn.disabled = false; btn.textContent = isNew ? "Mettre en ligne" : "Enregistrer";
+      btn.disabled = false; btn.textContent = isNew ? "Publish" : "Save";
     }
   };
 }
@@ -258,41 +262,41 @@ async function compress(file) {
 async function showTeam() {
   const users = await api("/users");
   app.innerHTML = `
-  <div class="bar"><h2>Équipe</h2></div>
+  <div class="bar"><h2>Team</h2></div>
   <div class="list">${users
     .map(
       (u) => `<div class="item">
-      <div class="item-head"><b>${esc(u.name)}</b><span class="tag ${u.role}">${u.role === "owner" ? "Propriétaire" : "Équipe"}</span></div>
+      <div class="item-head"><b>${esc(u.name)}</b><span class="tag ${u.role}">${u.role === "owner" ? "Owner" : "Staff"}</span></div>
       <div class="muted">${esc(u.email)}</div>
-      <div class="muted">Dernière connexion : ${when(u.last_login)} · 2FA ${u.totp_enabled ? "✓" : "✗"}${u.must_change ? " · mot de passe temporaire" : ""}${u.locked_until && u.locked_until > Date.now() ? " · 🔒 verrouillé" : ""}</div>
-      ${u.id === user.id ? "" : `<div class="item-actions"><button class="mini" data-reset="${u.id}">Nouveau mot de passe</button><button class="mini danger" data-del="${u.id}">Retirer</button></div>`}
+      <div class="muted">Last sign-in: ${when(u.last_login)} · 2FA ${u.totp_enabled ? "✓" : "✗"}${u.must_change ? " · temporary password" : ""}${u.locked_until && u.locked_until > Date.now() ? " · 🔒 locked" : ""}</div>
+      ${u.id === user.id ? "" : `<div class="item-actions"><button class="mini" data-reset="${u.id}">Reset password</button><button class="mini danger" data-del="${u.id}">Remove</button></div>`}
     </div>`
     )
     .join("")}</div>
   <form class="order" id="uf">
-    <h2>Ajouter un membre</h2>
-    <p class="fine left">Il recevra un mot de passe temporaire à changer à sa première connexion. Rôle « Équipe » : commandes et produits uniquement.</p>
+    <h2>Add a team member</h2>
+    <p class="fine left">They get a temporary password and must choose their own at first sign-in. Staff can only manage orders and products.</p>
     <div class="two">
-      <label>Nom<input name="name" required maxlength="60"></label>
-      <label>Rôle<select name="role"><option value="staff">Équipe</option><option value="owner">Propriétaire</option></select></label>
+      <label>Name<input name="name" required maxlength="60"></label>
+      <label>Role<select name="role"><option value="staff">Staff</option><option value="owner">Owner</option></select></label>
     </div>
     <label>Email<input name="email" type="email" required></label>
-    <label><span>Mot de passe temporaire <small>(10 car. min.)</small></span><input name="password" required minlength="10" autocomplete="new-password"></label>
-    <button type="submit">Créer le compte</button>
+    <label><span>Temporary password <small>(10 characters min.)</small></span><input name="password" required minlength="10" autocomplete="new-password"></label>
+    <button type="submit">Create account</button>
   </form>`;
   app.querySelector("#uf").onsubmit = async (e) => {
     e.preventDefault();
-    try { await api("/users", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); toast("Compte créé ✓"); showTeam(); }
+    try { await api("/users", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); toast("Account created ✓"); showTeam(); }
     catch (err) { toast(err.message, true); }
   };
   app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
-    if (!confirm("Retirer ce compte ? Il sera déconnecté partout.")) return;
-    try { await api(`/users/${b.dataset.del}`, { method: "DELETE" }); toast("Compte retiré"); showTeam(); } catch (e) { toast(e.message, true); }
+    if (!confirm("Remove this account? They will be signed out everywhere.")) return;
+    try { await api(`/users/${b.dataset.del}`, { method: "DELETE" }); toast("Account removed"); showTeam(); } catch (e) { toast(e.message, true); }
   }));
   app.querySelectorAll("[data-reset]").forEach((b) => (b.onclick = async () => {
-    const pw = prompt("Nouveau mot de passe temporaire (10 caractères min.) :");
+    const pw = prompt("New temporary password (10 characters min.):");
     if (!pw) return;
-    try { await api(`/users/${b.dataset.reset}/reset`, { method: "POST", body: { password: pw } }); toast("Mot de passe réinitialisé"); showTeam(); } catch (e) { toast(e.message, true); }
+    try { await api(`/users/${b.dataset.reset}/reset`, { method: "POST", body: { password: pw } }); toast("Password reset"); showTeam(); } catch (e) { toast(e.message, true); }
   }));
 }
 
@@ -300,98 +304,98 @@ async function showTeam() {
 function passwordForm(title, intro = "") {
   return `<form class="order" id="pwf">
     <h2>${title}</h2>${intro}
-    <label>Mot de passe actuel<input type="password" name="current" required autocomplete="current-password"></label>
-    ${user.totp_enabled ? `<label>Code 2FA<input name="code" inputmode="numeric" maxlength="7" required autocomplete="one-time-code"></label>` : ""}
-    <label><span>Nouveau mot de passe <small>(10 car. min.)</small></span><input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
-    <label>Confirmer<input type="password" name="confirm" required minlength="10" autocomplete="new-password"></label>
-    <button type="submit">Changer le mot de passe</button>
+    <label>Current password<input type="password" name="current" required autocomplete="current-password"></label>
+    ${user.totp_enabled ? `<label>2FA code<input name="code" inputmode="numeric" maxlength="7" required autocomplete="one-time-code"></label>` : ""}
+    <label><span>New password <small>(10 characters min.)</small></span><input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
+    <label>Confirm<input type="password" name="confirm" required minlength="10" autocomplete="new-password"></label>
+    <button type="submit">Change password</button>
   </form>`;
 }
 function bindPasswordForm(after) {
   app.querySelector("#pwf").onsubmit = async (e) => {
     e.preventDefault();
     const b = Object.fromEntries(new FormData(e.target));
-    if (b.password !== b.confirm) return toast("Les mots de passe ne correspondent pas", true);
-    try { await api("/me/password", { method: "POST", body: b }); toast("Mot de passe changé ✓"); after(); }
+    if (b.password !== b.confirm) return toast("Passwords don't match", true);
+    try { await api("/me/password", { method: "POST", body: b }); toast("Password changed ✓"); after(); }
     catch (err) { toast(err.message, true); }
   };
 }
 
 function showForcedPassword() {
-  app.innerHTML = passwordForm("Choisissez votre mot de passe", `<p class="fine left">Votre compte utilise un mot de passe temporaire. Choisissez le vôtre pour continuer.</p>`);
+  app.innerHTML = passwordForm("Choose your password", `<p class="fine left">Your account uses a temporary password. Choose your own to continue.</p>`);
   bindPasswordForm(() => location.reload());
 }
 
 async function showSecurity() {
   const sessions = await api("/me/sessions");
   app.innerHTML = `
-  <div class="bar"><h2>Sécurité</h2></div>
+  <div class="bar"><h2>Security</h2></div>
   <div class="order">
-    <h2>Validation en deux étapes (2FA) ${user.totp_enabled ? `<span class="tag ok">Activée</span>` : `<span class="tag off">Désactivée</span>`}</h2>
+    <h2>Two-step verification (2FA) ${user.totp_enabled ? `<span class="tag ok">On</span>` : `<span class="tag off">Off</span>`}</h2>
     <p class="fine left">${user.totp_enabled
-      ? "Un code de votre application est demandé à chaque connexion."
-      : "Recommandé : même si quelqu'un vole votre mot de passe, il ne pourra pas entrer sans votre téléphone."}</p>
+      ? "A code from your app is required every time you sign in."
+      : "Recommended: even if someone steals your password, they can't get in without your phone."}</p>
     <div id="twofa">${user.totp_enabled
-      ? `<button class="mini danger" id="tfoff">Désactiver la 2FA</button>`
-      : `<button class="primary" id="tfstart">Activer la 2FA</button>`}</div>
+      ? `<button class="mini danger" id="tfoff">Turn off 2FA</button>`
+      : `<button class="primary" id="tfstart">Turn on 2FA</button>`}</div>
   </div>
-  ${passwordForm("Changer mon mot de passe", `<p class="fine left">Vos autres appareils seront déconnectés.</p>`)}
-  <div class="bar"><h2>Appareils connectés</h2></div>
+  ${passwordForm("Change my password", `<p class="fine left">Your other devices will be signed out.</p>`)}
+  <div class="bar"><h2>Signed-in devices</h2></div>
   <div class="list">${sessions
     .map(
       (s) => `<div class="item">
-      <div class="item-head"><b>${esc(device(s.user_agent))}</b>${s.current ? `<span class="tag ok">Cet appareil</span>` : `<button class="mini danger" data-kill="${s.id}">Déconnecter</button>`}</div>
-      <div class="muted">${esc(s.ip)} · depuis ${when(s.created_at)}</div>
+      <div class="item-head"><b>${esc(device(s.user_agent))}</b>${s.current ? `<span class="tag ok">This device</span>` : `<button class="mini danger" data-kill="${s.id}">Sign out</button>`}</div>
+      <div class="muted">${esc(s.ip)} · since ${when(s.created_at)}</div>
     </div>`
     )
     .join("")}</div>`;
   bindPasswordForm(showSecurity);
-  app.querySelectorAll("[data-kill]").forEach((b) => (b.onclick = async () => { await api(`/me/sessions/${b.dataset.kill}`, { method: "DELETE" }); toast("Appareil déconnecté"); showSecurity(); }));
+  app.querySelectorAll("[data-kill]").forEach((b) => (b.onclick = async () => { await api(`/me/sessions/${b.dataset.kill}`, { method: "DELETE" }); toast("Device signed out"); showSecurity(); }));
 
   const start = app.querySelector("#tfstart");
   if (start) start.onclick = async () => {
     const { secret, uri } = await api("/me/2fa/start", { method: "POST" });
     app.querySelector("#twofa").innerHTML = `
       <ol class="steps">
-        <li>Installez <b>Google Authenticator</b>, <b>Authy</b> ou <b>2FAS</b>.</li>
-        <li><a class="mini" href="${esc(uri)}">Ouvrir dans l'application</a> ou entrez cette clé :<code class="secret">${esc(secret.match(/.{1,4}/g).join(" "))}</code></li>
-        <li>Entrez le code à 6 chiffres affiché :</li>
+        <li>Install <b>Google Authenticator</b>, <b>Authy</b> or <b>2FAS</b>.</li>
+        <li><a class="mini" href="${esc(uri)}">Open in the app</a> or enter this key:<code class="secret">${esc(secret.match(/.{1,4}/g).join(" "))}</code></li>
+        <li>Enter the 6-digit code it shows:</li>
       </ol>
-      <div class="two"><input id="tfcode" inputmode="numeric" maxlength="7" placeholder="123456" autocomplete="one-time-code"><button class="primary" id="tfok">Valider</button></div>`;
+      <div class="two"><input id="tfcode" inputmode="numeric" maxlength="7" placeholder="123456" autocomplete="one-time-code"><button class="primary" id="tfok">Verify</button></div>`;
     app.querySelector("#tfok").onclick = async () => {
       try {
         await api("/me/2fa/enable", { method: "POST", body: { code: app.querySelector("#tfcode").value } });
-        user.totp_enabled = 1; toast("2FA activée ✓"); showSecurity();
+        user.totp_enabled = 1; toast("2FA turned on ✓"); showSecurity();
       } catch (e) { toast(e.message, true); }
     };
   };
   const off = app.querySelector("#tfoff");
   if (off) off.onclick = async () => {
-    const password = prompt("Votre mot de passe :"); if (!password) return;
-    const code = prompt("Code 2FA actuel :"); if (!code) return;
-    try { await api("/me/2fa/disable", { method: "POST", body: { password, code } }); user.totp_enabled = 0; toast("2FA désactivée"); showSecurity(); }
+    const password = prompt("Your password:"); if (!password) return;
+    const code = prompt("Current 2FA code:"); if (!code) return;
+    try { await api("/me/2fa/disable", { method: "POST", body: { password, code } }); user.totp_enabled = 0; toast("2FA turned off"); showSecurity(); }
     catch (e) { toast(e.message, true); }
   };
 }
 
 function device(ua = "") {
-  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Appareil";
+  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone" : /Mac OS/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Device";
   const br = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
   return br ? `${br} · ${os}` : os;
 }
 
 // ---------- Audit log (owner) ----------
 const ACTIONS = {
-  "login.ok": "Connexion", "login.failed": "Échec de connexion", "login.locked": "Compte verrouillé", "login.bad2fa": "Mauvais code 2FA",
-  "logout": "Déconnexion", "setup.owner_created": "Compte propriétaire créé", "password.changed": "Mot de passe changé",
-  "2fa.enabled": "2FA activée", "2fa.disabled": "2FA désactivée", "session.revoked": "Appareil déconnecté",
-  "product.created": "Produit ajouté", "product.updated": "Produit modifié", "product.deleted": "Produit supprimé",
-  "order.status": "Statut de commande", "user.created": "Membre ajouté", "user.deleted": "Membre retiré", "user.reset": "Mot de passe réinitialisé",
+  "login.ok": "Signed in", "login.failed": "Failed sign-in", "login.locked": "Account locked", "login.bad2fa": "Wrong 2FA code",
+  "logout": "Signed out", "setup.owner_created": "Owner account created", "password.changed": "Password changed",
+  "2fa.enabled": "2FA turned on", "2fa.disabled": "2FA turned off", "session.revoked": "Device signed out",
+  "product.created": "Product added", "product.updated": "Product edited", "product.deleted": "Product deleted",
+  "order.status": "Order status changed", "user.created": "Team member added", "user.deleted": "Team member removed", "user.reset": "Password reset",
 };
 async function showAudit() {
   const rows = await api("/audit");
   app.innerHTML = `
-  <div class="bar"><h2>Journal d'activité</h2></div>
+  <div class="bar"><h2>Activity log</h2></div>
   <div class="list">${rows
     .map(
       (r) => `<div class="item log ${r.action.startsWith("login.") && r.action !== "login.ok" ? "warn" : ""}">

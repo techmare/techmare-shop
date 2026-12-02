@@ -49,10 +49,10 @@ async function verifyPassword(password, stored) {
 const DUMMY_HASH = `pbkdf2$${PBKDF2_ROUNDS}$00000000000000000000000000000000$0`;
 
 export function passwordProblem(pw) {
-  if (typeof pw !== "string" || pw.length < 10) return "Le mot de passe doit faire au moins 10 caractères.";
-  if (pw.length > 200) return "Mot de passe trop long.";
+  if (typeof pw !== "string" || pw.length < 10) return "Password must be at least 10 characters.";
+  if (pw.length > 200) return "Password is too long.";
   if (/^(.)\1+$/.test(pw) || /^(0123456789|1234567890|azertyuiop|qwertyuiop|password\d*|motdepasse\d*)$/i.test(pw))
-    return "Mot de passe trop simple.";
+    return "Password is too simple.";
   return null;
 }
 
@@ -125,10 +125,10 @@ export async function countUsers(db) {
 
 export async function createUser(db, { email, name, password, role, mustChange = false }) {
   email = String(email || "").trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) throw new Error("Email invalide.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) throw new Error("Invalid email.");
   const problem = passwordProblem(password);
   if (problem) throw new Error(problem);
-  if (await db.prepare(`SELECT id FROM users WHERE email = ?`).bind(email).first()) throw new Error("Cet email existe déjà.");
+  if (await db.prepare(`SELECT id FROM users WHERE email = ?`).bind(email).first()) throw new Error("This email is already in use.");
   return db
     .prepare(`INSERT INTO users (email, name, role, pass_hash, must_change) VALUES (?, ?, ?, ?, ?) RETURNING id, email, name, role`)
     .bind(email, String(name || "").trim().slice(0, 60) || email.split("@")[0], role === "owner" ? "owner" : "staff", await hashPassword(password), mustChange ? 1 : 0)
@@ -141,14 +141,14 @@ async function loginWithChallenge(db, challenge, code, ip) {
   const row = await db.prepare(`SELECT * FROM login_challenges WHERE token_hash = ?`).bind(hash).first();
   if (!row || row.expires_at < Date.now() || row.attempts >= 5) {
     if (row) await db.prepare(`DELETE FROM login_challenges WHERE token_hash = ?`).bind(hash).run();
-    return { error: "Session de connexion expirée. Recommencez." };
+    return { error: "Login session expired. Please start again." };
   }
   const user = await db.prepare(`SELECT * FROM users WHERE id = ?`).bind(row.user_id).first();
   const step = user && user.totp_enabled && (await checkTotp(user.totp_secret, code, user.totp_last_step));
   if (!step) {
     await db.prepare(`UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = ?`).bind(hash).run();
     if (user) await audit(db, user, "login.bad2fa", "", ip);
-    return { error: "Code 2FA incorrect.", challenge, email: user?.email };
+    return { error: "Incorrect 2FA code.", challenge, email: user?.email };
   }
   await db.batch([
     db.prepare(`DELETE FROM login_challenges WHERE token_hash = ?`).bind(hash),
@@ -162,14 +162,14 @@ async function loginWithChallenge(db, challenge, code, ip) {
 export async function login(db, { email, password, code, challenge }, ip, { silent = false } = {}) {
   email = String(email || "").trim().toLowerCase();
   if (await rateLimited(db, `login-ip:${ip}`, 10, 15 * 60))
-    return { error: "Trop de tentatives. Réessayez dans 15 minutes." };
+    return { error: "Too many attempts. Try again in 15 minutes." };
   if (challenge) return loginWithChallenge(db, challenge, code, ip);
 
   const user = await db.prepare(`SELECT * FROM users WHERE email = ?`).bind(email).first();
   const now = Date.now();
   if (user && user.locked_until && user.locked_until > now) {
     await verifyPassword(String(password || ""), DUMMY_HASH);
-    return { error: "Compte verrouillé temporairement après plusieurs échecs. Réessayez plus tard." };
+    return { error: "Account temporarily locked after several failed attempts. Try again later." };
   }
   const ok = await verifyPassword(String(password || ""), user ? user.pass_hash : DUMMY_HASH);
   if (!user || !ok) {
@@ -181,11 +181,11 @@ export async function login(db, { email, password, code, challenge }, ip, { sile
         .run();
       await audit(db, user, fails >= MAX_FAILS ? "login.locked" : "login.failed", "", ip);
     }
-    return { error: "Email ou mot de passe incorrect." };
+    return { error: "Incorrect email or password." };
   }
   if (user.totp_enabled) {
     if (!code) {
-      if (silent) return { error: "Code 2FA requis", need2fa: true };
+      if (silent) return { error: "2FA code required", need2fa: true };
       const token = randomToken();
       await db
         .prepare(`INSERT INTO login_challenges (token_hash, user_id, expires_at) VALUES (?, ?, ?)`)
@@ -196,7 +196,7 @@ export async function login(db, { email, password, code, challenge }, ip, { sile
     const step = await checkTotp(user.totp_secret, code, user.totp_last_step);
     if (!step) {
       await audit(db, user, "login.bad2fa", "", ip);
-      return { error: "Code 2FA incorrect.", need2fa: true };
+      return { error: "Incorrect 2FA code.", need2fa: true };
     }
     await db.prepare(`UPDATE users SET totp_last_step = ? WHERE id = ?`).bind(step, user.id).run();
   }

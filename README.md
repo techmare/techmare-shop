@@ -5,7 +5,7 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Storefront** (French): product grid, filters, search, product pages with photo gallery and shutter count
 - **Cash-on-delivery orders**: order form, Moroccan phone check, spam trap, stock reserved automatically
 - **Alerts**: each new order is sent to your Telegram, and the customer gets a WhatsApp confirm button
-- **Backoffice** at `/admin`:
+- **Backoffice** at `/admin` (in English; the store itself is in French):
   - Dashboard: orders to confirm or ship, revenue this month, stock value
   - Orders: search, status filter, one-tap call or WhatsApp
   - Products: photos are shrunk before upload
