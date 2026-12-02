@@ -449,3 +449,6 @@ main, .grid, .card, .hero, .feature { min-width: 0; max-width: 100%; }
 @media (max-width: 480px) { .top-actions { gap: 6px; } .top-actions .cart-link, .top-actions .wa-top { width: 40px; height: 40px; } }
 .credits { margin: 8px 2px 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
 .credits a { color: var(--muted); }
+.desc p { margin: 0 0 10px; }
+.desc ul { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 4px; }
+.desc .incl { padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: 15px; }

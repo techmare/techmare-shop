@@ -271,6 +271,21 @@ ${sold.length ? `<section class="sold-row"><h2>Récemment vendus</h2><p class="m
 
 const CITIES = ["Agadir", "Marrakech", "Ouarzazate", "Casablanca", "Rabat", "Fès", "Tanger", "Meknès", "Oujda", "Kénitra", "Tétouan", "Safi", "El Jadida", "Béni Mellal", "Nador", "Laâyoune", "Essaouira", "Taroudant", "Tiznit", "Errachidia"];
 
+// Description: first line as a lead, "•" lines as a list, "Inclus :" line highlighted.
+function descHtml(text) {
+  const lines = String(text).split("\n").map((l) => l.trim()).filter(Boolean);
+  let html = "", list = [];
+  const flush = () => { if (list.length) { html += `<ul>${list.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`; list = []; } };
+  for (const l of lines) {
+    if (/^[•\-*]\s*/.test(l)) { list.push(l.replace(/^[•\-*]\s*/, "")); continue; }
+    flush();
+    const m = l.match(/^(Inclus|Dans la boîte)\s*:\s*(.*)$/i);
+    html += m ? `<p class="incl"><b>${esc(m[1])} :</b> ${esc(m[2])}</p>` : `<p>${esc(l)}</p>`;
+  }
+  flush();
+  return `<div class="desc">${html}</div>`;
+}
+
 export function productPage(env, p, origin, { reviews = [], summary = { count: 0 }, similar = [], added = false } = {}) {
   const gallery = p.images.length
     ? p.images
@@ -333,8 +348,9 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
   };
   return layout(env, {
     jsonld,
-    title: p.name,
-    description: `${CONDITIONS[p.condition]} · ${fmt(p.price)} DH · ${String(p.description || "").slice(0, 140)}`,
+    // SEO title: "Sony A7 IV (boîtier nu) d'occasion au Maroc" / "Canon EOS 2000D + 18-55mm neuf au Maroc"
+    title: `${p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? p.brand + " " : ""}${p.name} ${p.condition === "occasion" ? "d'occasion" : "neuf"} au Maroc`,
+    description: `${fmt(p.price)} DH · ${String(p.description || "").split("\n")[0].slice(0, 120)} Livraison partout au Maroc, paiement à la livraison.`.slice(0, 160),
     image: p.images[0] ? `${origin}/img/${p.images[0]}` : "",
     url: `${origin}/p/${p.slug}`,
     body: `
@@ -356,7 +372,7 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
     <a class="btn ghost wa-ask" href="https://wa.me/${esc(env.WHATSAPP)}?text=${waText}" target="_blank" rel="noopener">Une question ? Demander sur WhatsApp</a>
     ${trustBlock(env, p)}
     <dl class="specs">${specs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
-    ${p.description ? `<div class="desc">${esc(p.description).replace(/\n/g, "<br>")}</div>` : ""}
+    ${p.description ? descHtml(p.description) : ""}
   </div>
 </article>
 ${reviewsSection(reviews, summary, { title: "Avis sur ce produit" })}
