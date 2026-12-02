@@ -437,7 +437,8 @@ img { display: block; max-width: 100%; }
   .logo { height: 30px; }
 }
 .announce { overflow: hidden; }
-main, .grid, .card, .hero, .feature { min-width: 0; max-width: 100%; }
+main { min-width: 0; max-width: min(1100px, 100%); }
+.grid, .card, .hero, .feature { min-width: 0; max-width: 100%; }
 
 /* ---------- search ---------- */
 .top-actions .cart-link + .wa-top, .top-actions .wa-top + .cart-link { margin-left: 0; }

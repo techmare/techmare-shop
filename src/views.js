@@ -22,6 +22,10 @@ const prettyPhone = (intl) => {
 };
 
 const ICONS = {
+  cam_boitier: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>`,
+  cam_objectif: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 8h12M6 16h12M9 11h6"/></svg>`,
+  cam_video: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3"/></svg>`,
+  cam_accessoire: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="5" width="10" height="15" rx="2"/><path d="M10 2h4v3h-4zM10 10h4"/></svg>`,
   search: `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
   grid: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>`,
   sliders: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>`,
@@ -198,7 +202,7 @@ export function homePage(env, products, f, origin = "", { brands = [], reviews =
     const c = covers[key];
     const on = (cat || "") === key;
     return `<a class="cat${on ? " on" : ""}" href="${link({ cat: key })}"${on ? ' aria-current="true"' : ""}>
-      <span class="cat-img">${key === "" ? ICONS.grid : c?.cover ? `<img src="/img/${c.cover}/t" width="480" height="480" alt="" decoding="async">` : ""}</span>
+      <span class="cat-img">${key === "" ? ICONS.grid : c?.cover ? `<img src="/img/${c.cover}/t" width="480" height="480" alt="" decoding="async">` : ICONS["cam_" + key] || ""}</span>
       <span class="cat-label">${label}</span></a>`;
   };
   const title = q ? `Résultats pour « ${esc(q)} »` : cat ? esc(CATEGORIES[cat]) : cond === "occasion" ? "Occasions vérifiées" : cond === "neuf" ? "Matériel neuf" : "Nouveautés";
@@ -589,7 +593,7 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=9">
+<link rel="stylesheet" href="/style.css?v=10">
 <link rel="stylesheet" href="/admin.css?v=9">
 </head><body class="admin">
 <header class="top">
