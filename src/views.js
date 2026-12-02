@@ -469,7 +469,7 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
   </div>
 </article>
 ${reviewsSection(reviews, summary, { title: "Avis sur ce produit" })}
-<script src="/product.js?v=2" defer></script>
+<script src="/product.js?v=3" defer></script>
 ${similar.length ? `<section class="similar"><h2>Vous aimerez aussi</h2><div class="grid">${productCards(similar).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`,
   });
 }
@@ -659,7 +659,7 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=16">
+<link rel="stylesheet" href="/style.css?v=18">
 <link rel="stylesheet" href="/admin.css?v=12">
 </head><body class="admin">
 <header class="top">

@@ -7,7 +7,7 @@
   lb.innerHTML = `<div class="lb-bar"><span class="lb-count"></span><button class="lb-close" aria-label="Fermer">×</button></div>
     <div class="lb-stage"><img alt=""></div>
     <div><div class="lb-nav"><button class="lb-prev" aria-label="Photo précédente">‹</button><button class="lb-next" aria-label="Photo suivante">›</button></div>
-    <p class="lb-hint">Touchez la photo pour zoomer</p></div>`;
+    <p class="lb-hint">${matchMedia("(hover: hover)").matches ? "Cliquez" : "Touchez"} la photo pour zoomer</p></div>`;
   document.body.append(lb);
   const stage = lb.querySelector(".lb-stage"), big = stage.querySelector("img"), count = lb.querySelector(".lb-count");
   let i = 0, z = 1, tx = 0, ty = 0, last = null, moved = false, startX = 0, lastFocus = null;

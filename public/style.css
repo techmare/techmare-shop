@@ -546,12 +546,12 @@ h1, h2, h3, .price, .sum b, .feature-info b, .page-title, .track-head b, .review
 .alert-form .btn { padding: 11px 16px; cursor: pointer; font: inherit; font-weight: 700; }
 .sold-box.ok { border-color: var(--green); }
 .gallery img { cursor: zoom-in; }
-.lb { position: fixed; inset: 0; z-index: 100; background: rgba(10, 10, 10, .96); display: grid; grid-template-rows: auto 1fr auto; color: #fff; touch-action: none; }
+.lb { position: fixed; inset: 0; z-index: 100; background: #0b0b0b; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; color: #fff; touch-action: none; }
 .lb[hidden] { display: none; }
 .lb-bar { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; font-size: 14px; }
 .lb button { font: inherit; color: #fff; background: rgba(255,255,255,.12); border: 0; border-radius: 999px; width: 44px; height: 44px; font-size: 22px; cursor: pointer; }
-.lb-stage { position: relative; overflow: hidden; display: grid; place-items: center; }
-.lb-stage img { max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: 0 0; transition: transform .2s ease; cursor: zoom-in; user-select: none; -webkit-user-drag: none; }
+.lb-stage { position: relative; overflow: hidden; min-height: 0; height: 100%; }
+.lb-stage img { position: absolute; inset: 0; margin: auto; width: auto; height: auto; max-width: calc(100% - 24px); max-height: 100%; object-fit: contain; transform-origin: 0 0; transition: transform .2s ease; cursor: zoom-in; user-select: none; -webkit-user-drag: none; }
 .lb-stage img.zoomed { cursor: grab; transition: none; }
 .lb-nav { display: flex; justify-content: center; gap: 16px; padding: 12px; }
 .lb-hint { opacity: .7; font-size: 13px; text-align: center; padding-bottom: 14px; }
