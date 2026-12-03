@@ -2,7 +2,10 @@
 
 // Returns { ok, error } so the backoffice test button can say what went wrong.
 export async function sendTelegram(env, text) {
-  const token = String(env.TELEGRAM_BOT_TOKEN || "").trim(), chat = String(env.TELEGRAM_CHAT_ID || "").trim();
+  // Forgiving about how the token was pasted: a full link, "bot" in front, quotes or spaces.
+  const raw = String(env.TELEGRAM_BOT_TOKEN || "");
+  const token = (raw.match(/\d{6,}:[\w-]{30,}/) || [raw.trim()])[0];
+  const chat = String(env.TELEGRAM_CHAT_ID || "").replace(/[^\d-]/g, "");
   if (!token || !chat) return { ok: false, error: "not_configured" };
   try {
     const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {

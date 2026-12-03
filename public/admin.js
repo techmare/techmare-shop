@@ -573,6 +573,7 @@ async function showSettings() {
       const r = await api("/telegram-test", { method: "POST" });
       const why = (x) => /unauthorized/i.test(x) ? "The bot token is wrong or was revoked. Copy the current token from @BotFather into TELEGRAM_BOT_TOKEN."
         : /chat not found/i.test(x) ? "Chat not found. Check TELEGRAM_CHAT_ID (1255393024 style number) and press Start in your bot."
+        : /not found/i.test(x) ? "Telegram doesn't recognise the token's format. In Cloudflare, set TELEGRAM_BOT_TOKEN to the token alone, like 123456789:AAH… (from @BotFather), then Deploy."
         : /blocked/i.test(x) ? "You blocked the bot. Unblock it in Telegram and press Start."
         : x;
       out.textContent = r.ok ? "Sent ✓ Check your Telegram."
