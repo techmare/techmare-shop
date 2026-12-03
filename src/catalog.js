@@ -124,7 +124,7 @@ export function mountLine(p) {
   enrich(p);
   if (!p.mount || !["objectif", "boitier"].includes(p.category)) return "";
   // Non-breaking hyphen so "APS-C" never splits over two lines on a small card.
-  return [p.category === "objectif" ? `Monture ${MOUNTS[p.mount].label}` : MOUNTS[p.mount].label, p.sensor ? SENSORS[p.sensor].replace("-", "\u2011") : ""].filter(Boolean).join(" · ");
+  return [p.category === "objectif" ? `Monture ${MOUNTS[p.mount].label}` : MOUNTS[p.mount].label, p.sensor ? SENSORS[p.sensor].replace("-", "\u2011") : ""].filter(Boolean).join(", ");
 }
 
 // Display title: lenses get their mount ("Viltrox 33mm f/1.4 AF — Fujifilm X").

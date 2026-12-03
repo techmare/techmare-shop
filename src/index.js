@@ -65,7 +65,7 @@ export default {
     if ((res.headers.get("content-type") || "").startsWith("text/html")) {
       const n = cart.cartCount(cart.readCart(request));
       let text = await res.text();
-      text = text.replace("<!--CARTCOUNT-->", n ? `<span class="cart-count">${n}</span>` : "");
+      text = text.replace("<!--CARTCOUNT-->", n ? `<span class="cart-count">${n}</span>` : "").replace("<!--CARTCOUNT2-->", n ? `<span class="cart-count" aria-label="${n} article${n > 1 ? "s" : ""}">${n}</span>` : "");
       // Menu (desktop dropdowns + phone drawer), built from what's in stock right now.
       if (text.includes("<!--NAV-->")) {
         let nav = { desktop: "", drawer: "" };
@@ -653,8 +653,9 @@ async function placeOrder(request, env, ctx, url) {
   const validPhone = /^0[5-7]\d{8}$/.test(digits) || /^212[5-7]\d{8}$/.test(digits);
   const rules = db.deliveryRules(await db.getSettings(env.DB));
   const fee = db.deliveryFee(rules, form.city, c.total);
-  if (!form.name || !form.city || !validPhone) {
-    return html(views.cartPage(env, c, { form, rules, fee, error: "Vérifiez votre nom, ville et numéro de téléphone (ex : 06 12 34 56 78)." }), 400, NO_STORE);
+  if (!form.name || !form.city || !validPhone || !form.address) {
+    const missing = !validPhone ? "Vérifiez votre téléphone : 10 chiffres, par exemple 06 12 34 56 78." : !form.address ? "Indiquez votre adresse : quartier, rue, ou un repère pour le livreur." : "Indiquez votre nom et votre ville.";
+    return html(views.cartPage(env, c, { form, rules, fee, error: missing }), 400, NO_STORE);
   }
   // Fake orders could reserve all the stock: cap units per order and open orders per phone number.
   const units = c.items.reduce((n, i) => n + i.qty, 0);

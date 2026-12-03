@@ -118,6 +118,9 @@
     ["ref", "phone"].forEach((n) => form.elements[n].addEventListener("blur", () => form.elements[n].value && check(n)));
   });
 
+  // Bottom bar (phones): mark the tab of the page you're on.
+  document.querySelectorAll(".tabbar [data-tab]").forEach((a) => { if (location.pathname === a.dataset.tab) a.setAttribute("aria-current", "page"); });
+
   // Copy buttons (order number on the thank-you page).
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-copy]");

@@ -33,6 +33,7 @@ const ICONS = {
   cam_objectif: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 8h12M6 16h12M9 11h6"/></svg>`,
   cam_video: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3"/></svg>`,
   cam_accessoire: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="5" width="10" height="15" rx="2"/><path d="M10 2h4v3h-4zM10 10h4"/></svg>`,
+  home: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>`,
   menu: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`,
   cam_support: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2.5" width="8" height="5" rx="1.2"/><path d="M12 7.5v5M12 12.5 6 21M12 12.5l6 8.5M12 12.5V21"/></svg>`,
   cam_occasion: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v3h3M4 13a8 8 0 0 0 14.6 4.5M20 20v-3h-3"/><path d="m9 12 2 2 4-4"/></svg>`,
@@ -95,7 +96,7 @@ function trustBlock(env, p) {
   </ul>`;
 }
 
-export function layout(env, { title, description = "", image = "", body, url = "", noindex = false, jsonld = null, preload = "", lang = "fr" }) {
+export function layout(env, { title, description = "", image = "", body, url = "", noindex = false, jsonld = null, preload = "", lang = "fr", tabs = true }) {
   const shop = env.SHOP_NAME || "Techmare Camera";
   const fullTitle = title ? `${title} — ${shop}` : `${shop} — Boutique photo & vidéo 100 % en ligne au Maroc`;
   const desc = description || "La boutique 100 % en ligne de Techmare : appareils photo, objectifs et accessoires vidéo. Livraison partout au Maroc, paiement à la livraison.";
@@ -115,10 +116,10 @@ ${url ? `<meta property="og:url" content="${esc(url)}">\n<link rel="canonical" h
 ${image ? `<meta property="og:image" content="${esc(image)}">\n<meta name="twitter:card" content="summary_large_image">` : `<meta name="twitter:card" content="summary">`}
 ${preload}
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, "\\u003c")}</script>` : ""}
-<meta name="theme-color" content="#f6f4f0" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141312" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e6e8eb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141517" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
-<link rel="preload" href="/fonts/space-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -126,10 +127,8 @@ ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <style>${CSS}</style>
 ${env.CF_BEACON_TOKEN && lang !== "en" ? `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${esc(JSON.stringify({ token: env.CF_BEACON_TOKEN }))}'></script>` : ""}
 </head>
-<body>
-${lang === "en" ? "" : `<div class="announce">Livraison partout au Maroc<span aria-hidden="true">·</span>Paiement à la livraison<span class="hide-sm" aria-hidden="true">·</span><span class="hide-sm">Testez avant de payer</span></div>`}
+<body${lang !== "en" && tabs ? ' class="has-tabs"' : ""}>
 <header class="top">
-  ${lang === "en" ? "" : `<a class="menu-btn" href="#menu" aria-controls="menu" aria-label="Ouvrir le menu">${ICONS.menu}<span>Menu</span></a>`}
   <a href="/" class="brand" aria-label="Techmare Camera — accueil">${LOGO}<span class="sub">camera</span></a>
   ${lang === "en" ? `<a class="signout" href="/">View store</a>` : `<div class="top-actions">
     <a class="cart-link search-link" href="/recherche" aria-label="Rechercher">${ICONS.search}</a>
@@ -164,7 +163,13 @@ ${lang === "en" ? "" : `<footer class="foot">
   </div>
   <p class="copy">© ${new Date().getFullYear()} ${esc(env.SHOP_NAME || "Techmare Camera")} · Boutique 100&nbsp;% en ligne · Paiement à la livraison</p>
 </footer>`}
-${lang === "en" ? "" : `<script src="/ui.js?v=5" defer></script>
+${lang === "en" || !tabs ? "" : `<nav class="tabbar" aria-label="Navigation">
+  <a href="/" data-tab="/">${ICONS.home}<span>Accueil</span></a>
+  <a href="#menu" aria-controls="menu">${ICONS.menu}<span>Rayons</span></a>
+  <a href="/panier" data-tab="/panier">${ICONS.bag}<!--CARTCOUNT2--><span>Panier</span></a>
+  <a class="tab-wa" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">${ICONS.whatsapp}<span>WhatsApp</span></a>
+</nav>`}
+${lang === "en" ? "" : `<script src="/ui.js?v=6" defer></script>
 <script src="/search.js?v=2" defer></script>`}
 </body>
 </html>`;
@@ -258,7 +263,7 @@ export function tagOf(p) {
 
 // At most 2 badges on a photo: the condition, then one extra (sold > discount > automatic tag).
 function badges(p) {
-  const b = [`<span class="badge ${p.condition}">${esc(CONDITIONS[p.condition] || p.condition)}</span>`];
+  const b = [];
   const t = tagOf(p);
   if (p.stock <= 0) b.push(`<span class="badge sold">Vendu</span>`);
   else if (p.old_price > p.price) b.push(`<span class="badge promo">-${Math.round((1 - p.price / p.old_price) * 100)}%</span>`);
@@ -281,6 +286,8 @@ const wearMeter = (n) => {
   return w ? `<span class="wear" title="Déclenchements : l'« odomètre » de l'appareil"><span class="wear-bar" aria-hidden="true">${[1, 2, 3, 4].map((i) => `<i${i <= w[1] ? ` class="on l${w[1]}"` : ""}></i>`).join("")}</span>${w[0]}</span>` : "";
 };
 
+// "Occasion, excellent état" / "Neuf": one wording everywhere.
+export const condText = (p) => (p.condition === "occasion" ? (GRADES[p.grade] ? `Occasion, ${GRADES[p.grade].label.charAt(0).toLowerCase()}${GRADES[p.grade].label.slice(1)}` : "Occasion vérifiée") : "Neuf");
 const gradeLabel = (p) => (p.condition === "occasion" && GRADES[p.grade] ? GRADES[p.grade].label : "");
 
 // Grid photos: small thumbnail on phones, sharper version on big screens. First row loads eagerly (it's what people see first).
@@ -301,10 +308,9 @@ export function productCards(products) {
       return `<div class="card-wrap"><a class="card${p.stock <= 0 ? " is-sold" : ""}" href="/p/${esc(p.slug)}">
   <div class="thumb">${p.cover ? cardImg(p, i) : PLACEHOLDER}<div class="badges">${badges(p)}</div></div>
   <div class="info">
-    ${p.brand ? `<div class="brand-name">${esc(p.brand)}</div>` : ""}
-    <div class="name">${esc(p.name)}</div>
-    ${ml ? `<div class="mount">${esc(ml)}</div>` : ""}
-    ${p.condition === "occasion" && (gradeLabel(p) || p.shutter_count != null) ? `<div class="shutter">${[gradeLabel(p), p.shutter_count != null ? `${fmt(p.shutter_count)} décl.` : ""].filter(Boolean).join(" · ")}</div>` : ""}
+    <div class="cond ${p.condition}">${esc(condText(p))}</div>
+    <div class="name">${esc(p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? `${p.brand} ${p.name}` : p.name)}</div>
+    ${ml || (p.condition === "occasion" && p.shutter_count != null) ? `<div class="mount">${esc([ml, p.condition === "occasion" && p.shutter_count != null ? `${fmt(p.shutter_count)} déclenchements` : ""].filter(Boolean).join(", "))}</div>` : ""}
     <div class="row">${price(p)}</div>
     ${p.stock === 1 ? `<div class="avail low">Dernière pièce</div>` : ""}
   </div>
@@ -443,9 +449,6 @@ export function homePage(env, products, f, origin = "", { reviews = [], summary 
   const { q } = f;
   const filtered = !!(q || f.brand || f.price || f.grade || f.cond || f.mount || f.type || f.sensor || (f.sort && f.sort !== "recent"));
   const showReviews = summary.count >= MIN_REVIEWS_SHOWN;
-  const bubble = (href, label, key, img) => `<a class="cat" href="${href}">
-      <span class="cat-img">${img ? `<img src="/img/${img}/t" width="480" height="480" alt="" decoding="async">` : ICONS["cam_" + key] || ICONS.grid}</span>
-      <span class="cat-label">${label}</span></a>`;
   const wa = `https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je cherche : ${q || ""}`)}`;
   const row = (title, sub, list, href, n) => (!filtered && list.length ? `<section class="home-row"><div class="sys-group-head"><h2>${title}</h2><a class="link" href="${href}">Tout voir${n ? ` (${n})` : ""}</a></div><p class="muted">${sub}</p><div class="grid small">${productCards(list).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : "");
   const searchEnd = q ? `<div class="search-end"><p><b>Vous ne trouvez pas exactement ce qu'il vous faut ?</b> On peut le chercher pour vous.</p><a class="btn wa-btn" href="${wa}" target="_blank" rel="noopener">${ICONS.whatsapp}Demander « ${esc(q)} » sur WhatsApp</a></div>` : "";
@@ -454,7 +457,6 @@ export function homePage(env, products, f, origin = "", { reviews = [], summary 
     url: filtered ? "" : `${origin}/`,
     title: q ? `Recherche : ${q}` : "",
     noindex: !!q,
-    preload: featured && !filtered ? `<link rel="preload" as="image" href="/img/${featured.cover}/t" fetchpriority="high">` : "",
     jsonld: {
       "@context": "https://schema.org",
       "@type": "Store",
@@ -467,31 +469,26 @@ export function homePage(env, products, f, origin = "", { reviews = [], summary 
       ...(summary.count ? { aggregateRating: { "@type": "AggregateRating", ratingValue: summary.avg, reviewCount: summary.count, bestRating: 5 } } : {}),
     },
     body: `
-${q ? "" : `<section class="hero${featured ? " has-feature" : ""}">
-  <div class="hero-text">
-    <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Notre première boutique 100&nbsp;% en ligne</p>
-    <h1>Matériel photo &amp; vidéo, <span class="nowrap">prêt à filmer.</span></h1>
-    <p class="lead">Neuf et occasion vérifiée. Vous testez à la livraison, puis vous payez.</p>
-    ${showReviews ? `<a class="hero-score" href="/avis">${stars(summary.avg)}<b>${String(summary.avg).replace(".", ",")}/5</b><span>· ${summary.count} avis vérifiés</span></a>` : ""}
-    <form class="search" action="/" method="get" role="search">
-      <input type="search" name="q" placeholder="Rechercher : Sony, Canon, 50mm…" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
-    </form>
-  </div>
-  ${featured ? `<a class="feature" href="/p/${esc(featured.slug)}">
-    <span class="feature-tag">Coup de cœur</span>
-    <img src="/img/${featured.cover}/t" srcset="/img/${featured.cover}/t 480w, /img/${featured.cover}/m 800w, /img/${featured.cover} 1400w" sizes="(min-width: 900px) 440px, 1px" width="480" height="480" alt="${esc(featured.name)}" fetchpriority="high" decoding="async">
-    <span class="feature-info"><span class="brand-name">${esc(featured.brand)}</span><b>${esc(featured.name)}</b><span class="row">${price(featured)}</span></span>
-  </a>` : ""}
+${q ? "" : `<section class="hero2">
+  <h1>Que cherchez&#8209;vous&nbsp;?</h1>
+  ${showReviews ? `<a class="hero-score" href="/avis">${stars(summary.avg)}<b>${String(summary.avg).replace(".", ",")}/5</b><span>${summary.count} avis vérifiés</span></a>` : ""}
+  <form class="search hero-search" action="/" method="get" role="search">
+    ${ICONS.search}<input type="search" name="q" placeholder="Sony A7, objectif 50 mm…" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
+  </form>
 </section>
-<ul class="trust-strip" aria-label="Nos engagements">
-  <li>${ICONS.eye}<span><b>Testez avant de payer</b><small>à la livraison</small></span></li>
-  <li>${ICONS.check}<span><b>Garantie ${esc(env.WARRANTY_USED_MONTHS || "3")} mois</b><small>sur l'occasion</small></span></li>
-  <li>${ICONS.truck}<span><b>Livraison ${esc(env.DELIVERY_DELAY || "24 à 72 h")}</b><small>partout au Maroc</small></span></li>
-</ul>
-<nav class="cats" aria-label="Catégories">
-  ${fams.map((k) => bubble(familyUrl(k), FAMILIES[k].short || FAMILIES[k].label, k, covers[k]?.cover)).join("")}
-  ${covers._occ ? bubble("/occasion", "Occasions", "occasion", covers._occ) : ""}
+<nav class="tiles" aria-label="Rayons principaux">
+  ${covers._occ ? `<a class="tile tile-dark" href="/occasion"><span><b>Occasions vérifiées</b><small>Testées, garanties ${esc(env.WARRANTY_USED_MONTHS || "3")} mois</small></span><img src="/img/${covers._occ}/t" width="480" height="480" alt="" decoding="async"></a>` : ""}
+  ${["boitier", "objectif"].filter((k) => fams.includes(k)).map((k) => `<a class="tile" href="${familyUrl(k)}">${covers[k]?.cover ? `<img src="/img/${covers[k].cover}/t" width="480" height="480" alt="" decoding="async">` : `<span class="tile-ic">${ICONS["cam_" + k]}</span>`}<b>${FAMILIES[k].label}</b></a>`).join("")}
 </nav>
+${fams.filter((k) => !["boitier", "objectif"].includes(k)).length ? `<p class="more-rayons">${fams.filter((k) => !["boitier", "objectif"].includes(k)).map((k) => `<a href="${familyUrl(k)}">${FAMILIES[k].short || FAMILIES[k].label}</a>`).join("")}</p>` : ""}
+<section class="steps" aria-labelledby="how-title">
+  <h2 id="how-title">Vous payez seulement si ça vous plaît</h2>
+  <ol>
+    <li><span class="step-n">1</span><span><b>Commandez en une minute.</b> Nom, téléphone, ville. Pas de compte.</span></li>
+    <li><span class="step-n">2</span><span><b>Testez devant le livreur,</b> partout au Maroc, en ${esc(env.DELIVERY_DELAY || "24 à 72 h")}.</span></li>
+    <li><span class="step-n ok">3</span><span><b>Payez en espèces,</b> ou refusez sans rien payer.</span></li>
+  </ol>
+</section>
 ${Object.keys(mounts).length ? `<nav class="sys-strip" aria-label="Par système"><span>Par système</span>${Object.entries(mounts).map(([m, n]) => `<a class="chip" href="/systeme/${m}">${MOUNTS[m].label} <span class="n">${n}</span></a>`).join("")}</nav>` : ""}`}
 ${q ? `<h1 class="page-title">Résultats pour « ${esc(q)} »</h1><form class="search results-search" action="/" method="get" role="search">
   <input type="search" name="q" value="${esc(q)}" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
@@ -620,8 +617,8 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
           <button type="button" data-step="1" aria-label="Ajouter un">+</button>
         </div>
         <small class="qty-left${p.stock <= 5 ? " low" : ""}">${p.stock <= 5 ? `Plus que ${p.stock} en stock` : `${p.stock} en stock`}</small></div>` : ""}
-      <button type="submit" name="go" value="checkout" class="btn primary-btn">Commander</button>
       <button type="submit" name="go" value="stay" class="btn ghost">Ajouter au panier</button>
+      <button type="submit" name="go" value="checkout" class="btn primary-btn">Commander<small>Paiement à la livraison</small></button>
     </form>`
       : alerted
         ? `<div class="sold-box ok" id="alerte" role="status"><b>✓ C'est noté !</b> On vous prévient sur WhatsApp dès qu'il revient, ou dès qu'on trouve un modèle équivalent.</div>`
@@ -672,6 +669,7 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
   };
   return layout(env, {
     jsonld: [jsonld, crumbsLd(crumbs, origin)],
+    tabs: false,
     // SEO title: "Sony A7 IV (boîtier nu) d'occasion au Maroc" / "Canon EOS 2000D + 18-55mm neuf au Maroc"
     title: `${title} ${p.condition === "occasion" ? "d'occasion" : "neuf"} au Maroc`,
     description: `${fmt(p.price)} DH · ${String(p.description || "").split("\n")[0].slice(0, 120)} Livraison partout au Maroc, paiement à la livraison.`.slice(0, 160),
@@ -695,7 +693,7 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
     <div class="row big">${price(p)}</div>
     ${save ? `<p class="saving">Prix neuf : <s>${fmt(p.new_price)} DH</s> · <b>Vous économisez ${fmt(save)} DH</b> (−${Math.round((save / p.new_price) * 100)} %)</p>` : ""}
     ${p.stock > 0 ? deliveryHtml : ""}
-    <ul class="facts">${facts.map(([k, v, sub]) => `<li><span>${esc(k)}</span><b>${esc(v)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</li>`).join("")}</ul>
+    <ul class="facts" aria-label="L'essentiel">${facts.map(([k, v, sub], i) => `<li${k === "Déclenchements" || (k === "État" && !facts.some(([x]) => x === "Déclenchements")) ? ' class="acc"' : ""}><b>${esc(v)}</b><span>${esc(k)}</span></li>`).join("")}</ul>
     ${p.condition === "occasion" ? conditionReport(env, p, { lens, included, realPhotos, specSheet }) : ""}
     ${compatHtml}
     ${buy}
@@ -724,12 +722,12 @@ Mon matériel : (modèle, état, accessoires)`)}" target="_blank" rel="noopener"
 </article>
 ${reviewsSection(reviews, summary, { title: "Avis sur ce produit" })}
 ${p.stock > 0 ? `<div class="buybar" id="buybar" hidden>
-  ${p.cover ? `<img src="/img/${p.cover}/t" width="480" height="480" alt="" loading="lazy">` : ""}
-  <div class="bb-txt"><b>${esc(p.name)}</b><span>${fmt(p.price)} DH</span></div>
-  <form method="post" action="/panier"><input type="hidden" name="id" value="${p.id}"><input type="hidden" name="action" value="add"><button type="submit" name="go" value="checkout" class="btn primary-btn">Commander</button></form>
+  <form method="post" action="/panier"><input type="hidden" name="id" value="${p.id}"><input type="hidden" name="action" value="add">
+  <button type="submit" name="go" value="stay" class="btn ghost">Ajouter au panier</button>
+  <button type="submit" name="go" value="checkout" class="btn primary-btn">Commander<small>Paiement à la livraison</small></button></form>
 </div>` : ""}
 <script type="application/json" id="seen-id">${p.id}</script>
-<script src="/product.js?v=4" defer></script>
+<script src="/product.js?v=5" defer></script>
 ${similar.length ? `<section class="similar"><h2>Vous aimerez aussi</h2><div class="grid">${productCards(similar).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`,
   });
 }
@@ -747,8 +745,8 @@ export function cartPage(env, { items, total, notes }, { error = "", form = {}, 
   const line = ({ product: p, qty }) => `<li class="line">
     <a href="/p/${esc(p.slug)}" class="line-img">${p.images[0] ? `<img src="/img/${p.images[0]}/t" width="480" height="480" alt="" loading="lazy">` : PLACEHOLDER}</a>
     <div class="line-info">
-      <a href="/p/${esc(p.slug)}" class="line-name">${esc(p.name)}</a>
-      <span class="muted">${esc(CONDITIONS[p.condition])} · ${fmt(p.price)} DH</span>
+      <a href="/p/${esc(p.slug)}" class="line-name">${esc(p.brand && !p.name.toLowerCase().includes(String(p.brand).toLowerCase()) ? `${p.brand} ${p.name}` : p.name)}</a>
+      <span class="line-cond ${p.condition}">${esc(condText(p))}</span>
       <div class="line-qty">
         <form method="post" action="/panier"><input type="hidden" name="id" value="${p.id}"><button name="action" value="dec" aria-label="Retirer un">−</button></form>
         <span aria-label="Quantité">${qty}</span>
@@ -786,11 +784,11 @@ ${items.length
       <option value="__autre"${!inList ? " selected" : ""}>Autre ville…</option>
     </select></label>
     <label id="city-other"${inList ? " hidden" : ""}><span>Votre ville</span><input name="city_other" maxlength="60" value="${inList ? "" : v("city")}" placeholder="Ex : Azrou"></label>
-    <label><span>Adresse <small>(facultatif)</small></span><input name="address" maxlength="200" autocomplete="street-address" value="${v("address")}"></label>
+    <label><span>Adresse <small>quartier, rue, ou un repère</small></span><input name="address" required maxlength="200" autocomplete="street-address" placeholder="Ex : Hay Dakhla, rue 12, près de la mosquée" value="${v("address")}"></label>
     <label><span>Remarque <small>(facultatif)</small></span><textarea name="note" rows="2" maxlength="300">${v("note")}</textarea></label>
     <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-    <button type="submit" id="pay">Commander · ${fmt(grand)} DH</button>
-    <p class="fine">Paiement à la livraison. On vous appelle pour confirmer avant l'envoi.</p>
+    <button type="submit" id="pay">Confirmer la commande</button>
+    <p class="fine">Rien à payer maintenant. On vous appelle pour confirmer. À la livraison, vous testez : si ça ne vous va pas, vous refusez le colis sans rien payer.</p>
     <a class="quote-link" href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je voudrais un devis pour mon entreprise :
 ${items.map((i) => `• ${i.qty} × ${[i.product.brand, i.product.name].filter(Boolean).join(" ")} (${fmt(i.product.price)} DH)`).join("\n")}
 Total : ${fmt(total)} DH
@@ -800,7 +798,7 @@ ICE :
 Ville :`)}" target="_blank" rel="noopener">Pour une entreprise ? Demandez un devis ou une facture</a>
   </form>
 </div>
-<script src="/shop.js?v=2" defer></script>`
+<script src="/shop.js?v=3" defer></script>`
   : `<div class="empty-cart"><p>Votre panier est vide.</p><a class="btn" href="/">Voir les produits</a></div>`}`,
   });
 }
@@ -935,7 +933,7 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=26">
+<link rel="stylesheet" href="/style.css?v=27">
 <link rel="stylesheet" href="/admin.css?v=14">
 </head><body class="admin">
 <header class="top">

@@ -40,6 +40,13 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Categories**: Boîtiers, Objectifs, Vidéo, Audio, Éclairage, Accessoires.
 - **Homepage**: a "buy here vs from a private seller" comparison, and a "Clients satisfaits" photo wall that appears once 3 approved reviews include a customer photo (customers can add one on the review page; you approve it in Reviews).
 
+## Look (Dec 2026)
+- **Design**: a camera's viewfinder. Cool grey background, products on white plates, one font (Archivo, self-hosted in `public/fonts/`, wide for titles and narrow for the camera-screen strip). Red is only for the order button and the logo dot; green means "checked".
+- **Phones**: a bottom bar (Accueil, Rayons, Panier, WhatsApp). The homepage opens on "Que cherchez-vous ?" with a search box, three big buttons and the "commandez, testez, payez" steps.
+- **Product page**: the key facts of the unit (shutter count, condition, mount, warranty) in a dark strip like a camera screen; "Ajouter au panier" and "Commander" side by side.
+- **Checkout**: the address (quartier, rue or a landmark) is required, so the courier can find the customer.
+- **Dark mode** follows the phone setting.
+
 ## Menu, categories and compatibility
 - **Menu**: 6 families (Appareils photo, Objectifs, Audio, Éclairage, Supports & stabilisation, Accessoires), then Occasions (used gear, Nouveautés, Bonnes affaires), Marques (systems + brands) and Aide (tracking, delivery & returns, warranty, FAQ, sell your gear, WhatsApp). Desktop: dropdowns with counts. Phones: a "Menu" drawer grouped Boutique / Collections / Aide. Empty subcategories hide themselves.
 - **Real category pages**: `/appareils-photo`, `/appareils-photo/hybrides`, `/objectifs/sony-e`, `/occasion`, `/occasion/objectifs`, `/bonnes-affaires`, `/nouveautes`, `/marque/sony`, `/systeme/canon-rf`, each with breadcrumbs (also for Google) and in the sitemap. Old `/?cat=` links redirect.
