@@ -726,3 +726,5 @@ button.is-busy::after { content: ""; display: inline-block; width: 14px; height:
 .ask-row { align-items: center; }
 .fav.fav-lg { width: 48px; height: 48px; min-height: 0; padding: 0; }
 .specs dd .wear { margin-left: 6px; }
+.credits a, .photo-note a { display: inline-block; min-height: 24px; padding: 4px 0; line-height: 16px; }
+.credits { line-height: 1.2; }
