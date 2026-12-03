@@ -559,7 +559,28 @@ async function showSettings() {
     </div>
     <label><span>Price per city <small>(one per line: City = fee)</small></span><textarea name="delivery_cities" rows="8" placeholder="Agadir = 20&#10;Marrakech = 30&#10;Casablanca = 35&#10;Ouarzazate = 40">${esc(st.delivery_cities)}</textarea></label>
     <button type="submit">Save</button>
-  </form>`;
+  </form>
+  <div class="order">
+    <h2>Telegram alerts</h2>
+    <p class="fine left">New orders, reviews and buy-in requests are sent to your Telegram. Send a test to check it's working.</p>
+    <button class="primary" id="tg">Send test alert</button>
+    <p class="fine left" id="tg-r" role="status"></p>
+  </div>`;
+  app.querySelector("#tg").onclick = async (e) => {
+    const out = app.querySelector("#tg-r");
+    e.target.disabled = true; out.textContent = "Sending…";
+    try {
+      const r = await api("/telegram-test", { method: "POST" });
+      const why = (x) => /unauthorized/i.test(x) ? "The bot token is wrong or was revoked. Copy the current token from @BotFather into TELEGRAM_BOT_TOKEN."
+        : /chat not found/i.test(x) ? "Chat not found. Check TELEGRAM_CHAT_ID (1255393024 style number) and press Start in your bot."
+        : /blocked/i.test(x) ? "You blocked the bot. Unblock it in Telegram and press Start."
+        : x;
+      out.textContent = r.ok ? "Sent ✓ Check your Telegram."
+        : !r.has_token || !r.has_chat ? `Not set up: missing ${[!r.has_token && "TELEGRAM_BOT_TOKEN", !r.has_chat && "TELEGRAM_CHAT_ID"].filter(Boolean).join(" and ")} in Cloudflare (Settings → Variables and Secrets, then Deploy).`
+        : `Telegram refused: ${why(r.error)}`;
+    } catch (err) { out.textContent = err.message; }
+    e.target.disabled = false;
+  };
   app.querySelector("#idx").onclick = async () => {
     if (!st.indexing && !confirm("Let Google list the store? Remove demo products first if it's going live for real.")) return;
     try { await api("/settings", { method: "PUT", body: { indexing: !st.indexing } }); toast(st.indexing ? "Hidden from Google" : "Visible to Google ✓"); showSettings(); }

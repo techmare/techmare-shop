@@ -897,7 +897,7 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=16" type="module"></script>
+<script src="/admin.js?v=17" type="module"></script>
 </body></html>`;
 }
 

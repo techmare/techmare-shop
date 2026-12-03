@@ -1,15 +1,21 @@
 // Alerts to your Telegram. Silently skipped if the bot isn't set up yet.
 
+// Returns { ok, error } so the backoffice test button can say what went wrong.
 export async function sendTelegram(env, text) {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
+  const token = String(env.TELEGRAM_BOT_TOKEN || "").trim(), chat = String(env.TELEGRAM_CHAT_ID || "").trim();
+  if (!token || !chat) return { ok: false, error: "not_configured" };
   try {
-    await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }),
     });
+    const d = await r.json().catch(() => ({}));
+    if (!d.ok) console.error("telegram refused", r.status, d.description);
+    return { ok: !!d.ok, status: r.status, error: d.ok ? "" : d.description || `HTTP ${r.status}` };
   } catch (e) {
     console.error("telegram failed", e);
+    return { ok: false, error: String(e.message || e) };
   }
 }
 

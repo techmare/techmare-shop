@@ -866,6 +866,14 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     return json({ ok: true });
   }
 
+  // --- Telegram test (owner): sends a message and reports Telegram's answer ---
+  if (path === "/telegram-test" && method === "POST") {
+    ownerOnly();
+    const { sendTelegram } = await import("./notify.js");
+    const r = await sendTelegram(env, "✅ Techmare Camera: test alert. Order alerts will arrive here.");
+    return json({ ok: r.ok, error: r.error || "", has_token: !!String(env.TELEGRAM_BOT_TOKEN || "").trim(), has_chat: !!String(env.TELEGRAM_CHAT_ID || "").trim() });
+  }
+
   // --- settings (owner) ---
   if (path === "/settings" && method === "GET") {
     ownerOnly();

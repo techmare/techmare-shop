@@ -20,5 +20,7 @@
     "TIKTOK_URL": "https://www.tiktok.com/@techmarema",
     "INSTAGRAM_URL": "https://www.instagram.com/"
   },
+  // Keep variables added in the Cloudflare dashboard (e.g. Telegram) when a new version deploys.
+  "keep_vars": true,
   "observability": { "enabled": true }
 }
