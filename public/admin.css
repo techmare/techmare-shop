@@ -109,3 +109,4 @@ button.kpi:hover { border-color: var(--ink); }
 .tabs button:active, .mini:active, .kpi:active, .seg button:active, .todo:active { transform: scale(.97); }
 @media (hover: hover) { .mini:hover, .seg button:hover, .tabs button:hover:not(.on) { border-color: var(--ink); } .prod:hover, button.kpi:hover { box-shadow: 0 6px 18px rgba(0,0,0,.08); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.mount-only[hidden], .compat-only[hidden] { display: none; }

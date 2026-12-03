@@ -1,18 +1,24 @@
-// Cart page: shows the delivery fee and total as soon as the customer types their city.
+// Cart page: city picked from a list ("Autre ville…" opens a text field); fee and total update right away.
+// The chosen city is remembered on this phone, so product pages can show the delivery price.
 (() => {
   const form = document.getElementById("commande");
   if (!form) return;
   const r = JSON.parse(form.dataset.rules || "{}");
-  const city = form.querySelector('[name="city"]');
+  const sel = document.getElementById("city-sel"), otherBox = document.getElementById("city-other");
+  const other = otherBox.querySelector("input");
   const feeEl = document.getElementById("fee"), grandEl = document.getElementById("grand"), pay = document.getElementById("pay"), note = document.getElementById("fee-note");
   const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]/g, "");
   const fmt = (n) => n.toLocaleString("fr-FR").replace(/ | /g, " ");
+  const city = () => (sel.value === "__autre" ? other.value : sel.value).trim();
   const update = () => {
-    const key = norm(city.value || "");
+    otherBox.hidden = sel.value !== "__autre";
+    other.required = sel.value === "__autre";
+    const c = city(), key = norm(c);
     let fee = null;
     if (key) {
       if (r.f !== null && r.s >= r.f) fee = 0;
-      else { const m = (r.c || []).find((c) => c[0] === key); fee = m ? m[1] : r.d; }
+      else { const m = (r.c || []).find((x) => x[0] === key); fee = m ? m[1] : r.d; }
+      document.cookie = `tm_city=${encodeURIComponent(c)}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`;
     }
     feeEl.textContent = fee === null ? "Selon la ville" : fee === 0 ? "Gratuite" : `${fmt(fee)} DH`;
     const total = r.s + (fee || 0);
@@ -20,7 +26,7 @@
     pay.textContent = `Commander · ${fmt(total)} DH`;
     note.hidden = fee !== null;
   };
-  city.addEventListener("input", update);
-  city.addEventListener("change", update);
-  if (city.value) update();
+  sel.addEventListener("change", () => { update(); if (sel.value === "__autre") other.focus(); });
+  other.addEventListener("input", update);
+  update();
 })();

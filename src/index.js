@@ -7,6 +7,7 @@ import * as cart from "./cart.js";
 import { loadDemo, removeDemo } from "./demo.js";
 import { faqPage, trackPage, sellPage, searchPage } from "./pages2.js";
 import { rank } from "./search.js";
+import { enrich, FAMILIES, TYPES, MOUNTS, familyBySlug, typeBySlug, familyUrl, typeUrl, brandSlug, readSys } from "./catalog.js";
 import { findCandidates, fetchForImport } from "./commons.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 
@@ -63,8 +64,15 @@ export default {
     // Fill in the cart badge in the header (pages are rendered without knowing the cookie).
     if ((res.headers.get("content-type") || "").startsWith("text/html")) {
       const n = cart.cartCount(cart.readCart(request));
-      const text = await res.text();
-      res = new Response(text.replace("<!--CARTCOUNT-->", n ? `<span class="cart-count">${n}</span>` : ""), res);
+      let text = await res.text();
+      text = text.replace("<!--CARTCOUNT-->", n ? `<span class="cart-count">${n}</span>` : "");
+      // Menu (desktop dropdowns + phone drawer), built from what's in stock right now.
+      if (text.includes("<!--NAV-->")) {
+        let nav = { desktop: "", drawer: "" };
+        try { nav = views.navHtml(await navSnapshot(env), { sys: readSys(request), path: new URL(request.url).pathname, wa: env.WHATSAPP }); } catch (e) { console.error(e); }
+        text = text.replace("<!--NAV-->", nav.desktop).replace("<!--DRAWER-->", nav.drawer);
+      }
+      res = new Response(text, res);
     }
     const out = new Response(res.body, res);
     // The OAuth consent form redirects to the app's callback (e.g. claude.ai), so that origin must be allowed for this page only.
@@ -91,48 +99,97 @@ async function route(request, env, ctx) {
     // ---------- Storefront ----------
     if (path === "/" && method === "GET") {
       const sp = url.searchParams;
-      const filters = {
-        cat: sp.get("cat") || "",
-        cond: sp.get("cond") || "",
-        q: (sp.get("q") || "").trim().slice(0, 60),
-        brand: (sp.get("brand") || "").slice(0, 40),
-        price: db.PRICE_RANGES[sp.get("price")] ? sp.get("price") : "",
-        sort: db.SORTS[sp.get("sort")] ? sp.get("sort") : "recent",
-        grade: db.GRADES[sp.get("grade")] ? sp.get("grade") : "",
-      };
-      const plain = !filters.cat && !filters.cond && !filters.q && !filters.brand && !filters.price && !filters.grade && filters.sort === "recent";
-      const [rawProducts, brands, reviews, summary, sold, featured, covers, photos] = await Promise.all([
-        db.listProducts(env.DB, { ...filters, q: "", inStock: plain }),
-        db.listBrands(env.DB),
+      // Old addresses (/?cat=…, /?cond=occasion) move to the real category pages.
+      if (sp.get("cat") || (sp.get("cond") === "occasion" && !sp.get("q"))) {
+        const cat = sp.get("cat") === "video" ? "boitier" : sp.get("cat");
+        const to = new URLSearchParams(sp);
+        to.delete("cat");
+        let dest = FAMILIES[cat] ? familyUrl(cat) : "/";
+        if (!FAMILIES[cat] && sp.get("cond") === "occasion") { dest = "/occasion"; to.delete("cond"); }
+        const qs = to.toString();
+        return new Response(null, { status: 301, headers: { location: dest + (qs ? `?${qs}` : "") } });
+      }
+      const f = readFilters(sp);
+      const sys = readSys(request);
+      const plain = !f.q && !f.cond && !f.brand && !f.price && !f.grade && !f.mount && f.sort === "recent";
+      const [all, reviews, summary, sold, featured, covers, photos, snap] = await Promise.all([
+        activeProducts(env),
         db.approvedReviews(env.DB, { limit: 6 }),
         db.reviewSummary(env.DB),
         plain ? db.soldProducts(env.DB, 4) : [],
         plain ? db.featuredProduct(env.DB) : null,
         db.categoryCovers(env.DB),
         plain ? db.photoReviews(env.DB, 8) : [],
+        navSnapshot(env),
       ]);
-      let products = rawProducts, partial = false;
-      if (filters.q) {
-        const r = rank(rawProducts, filters.q);
+      let base = plain ? all.filter((p) => p.stock > 0) : all, partial = false, searchNote = "";
+      if (f.q) {
+        const r = rank(all, f.q);
         partial = r.partial;
-        products = filters.sort === "recent" ? r.results : r.results.sort((a, b) => (filters.sort === "prix-asc" ? a.price - b.price : b.price - a.price));
+        base = r.results;
+        if (r.note) searchNote = `<p class="notice">${views.esc(r.note)}</p>`;
       }
-      return html(views.homePage(env, products, filters, url.origin, { brands, reviews, summary, sold, featured, covers, partial, photos }));
+      const products = f.q && f.sort === "recent" ? applyFilters(base, f) : sortList(applyFilters(base, f), f.sort, sys);
+      const occ = snap.list.find((p) => p.condition === "occasion" && p.cover);
+      const seenM = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)tm_seen=([0-9,]*)/);
+      const seen = plain && seenM ? await db.productsByIds(env.DB, seenM[1].split(",").map(Number).reverse().slice(0, 4)) : [];
+      return html(views.homePage(env, products, f, url.origin, {
+        reviews, summary, sold, featured, partial, photos, sys, seen, searchNote,
+        covers: { ...covers, _occ: occ?.cover },
+        fams: Object.keys(FAMILIES).filter((k) => snap.fam[k]?.n),
+        facets: facetsOf(base), live: liveData(base),
+      }));
+    }
+
+    if (method === "GET") {
+      const page = await catalogueRoute(request, env, url, path);
+      if (page) return page;
+    }
+
+    // "Mon appareil": remember the visitor's camera system (no account, a cookie on this phone).
+    if (path === "/mon-appareil" && method === "GET") {
+      const sys = url.searchParams.get("sys") || "";
+      const back = url.searchParams.get("back") || "/";
+      const safe = /^\/(?!\/)[\w\-./?=&%+]*$/.test(back) ? back : "/";
+      const cookie = MOUNTS[sys] ? `tm_sys=${sys}; Path=/; Max-Age=31536000; SameSite=Lax; Secure` : `tm_sys=; Path=/; Max-Age=0; SameSite=Lax; Secure`;
+      return redirect(safe, { "set-cookie": cookie, "cache-control": "no-store" });
     }
 
     let m;
     if ((m = path.match(/^\/p\/([a-z0-9-]+)$/)) && method === "GET") {
       const p = await db.getProduct(env.DB, { slug: m[1] });
       if (!p || !p.active) return views.messagePage(env, "Produit introuvable", "Ce produit n'existe pas ou n'est plus en ligne.", 404);
-      const [reviews, summary, similar, kit] = await Promise.all([
+      enrich(p);
+      const [reviews, summary, similar, kitRaw, settings, snap] = await Promise.all([
         db.approvedReviews(env.DB, { productId: p.id, limit: 10 }),
         db.reviewSummary(env.DB, p.id),
         db.similarProducts(env.DB, p),
         p.stock > 0 ? db.kitSuggestions(env.DB, p) : [],
+        db.getSettings(env.DB),
+        navSnapshot(env),
       ]);
+      // Thin categories (a mic, a light…): suggest what people buy with it from other families.
+      let kit = kitRaw, kitTitle = p.category === "boitier" ? "Compatible et utile avec cet appareil" : "";
+      if (!kit.length && p.stock > 0) {
+        const order = ["boitier", "support", "accessoire", "audio", "eclairage", "objectif"].filter((c) => c !== p.category);
+        const pool = snap.list.filter((x) => x.id !== p.id && x.category !== p.category && x.category !== "objectif");
+        const seenCats = new Set();
+        kit = order.flatMap((c) => pool.filter((x) => x.category === c).sort((a, b) => a.price - b.price).slice(0, 1)).filter((x) => !seenCats.has(x.category) && seenCats.add(x.category)).slice(0, 4);
+        kitTitle = "Souvent achetés avec";
+      }
       const kitIds = new Set(kit.map((k) => k.id));
+      const rules = db.deliveryRules(settings);
+      const cityM = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)tm_city=([^;]{1,120})/);
+      let city = "";
+      try { city = cityM ? decodeURIComponent(cityM[1]).slice(0, 60) : ""; } catch {}
+      const fees = [rules.default, ...rules.cities.map((c) => c.fee)].filter((x) => x != null);
+      const delivery = rules.freeOver !== null && p.price >= rules.freeOver ? { fee: 0, city }
+        : city && (rules.default !== null || rules.cities.length) ? { fee: db.deliveryFee(rules, city, p.price), city, freeOver: rules.freeOver }
+        : fees.length ? { fee: Math.min(...fees), varies: new Set(fees).size > 1, freeOver: rules.freeOver } : { fee: null };
+      const related = p.mount ? snap.list.filter((x) => x.id !== p.id && x.mount === p.mount && x.category === (p.category === "objectif" ? "boitier" : p.category === "boitier" ? "objectif" : "-")) : [];
+      const hasFF = p.mount ? snap.list.some((x) => x.category === "boitier" && x.mount === p.mount && x.sensor === "ff") : false;
       return html(views.productPage(env, p, url.origin, {
-        reviews, summary, kit,
+        reviews, summary, kit, kitTitle, delivery, related, hasFF, sys: readSys(request),
         similar: similar.filter((x) => !kitIds.has(x.id)),
         added: url.searchParams.has("ajoute"),
         kitAdded: url.searchParams.has("kit"),
@@ -252,7 +309,10 @@ async function route(request, env, ctx) {
       const fixed = new Map(c.items.map((i) => [i.product.id, i.qty]));
       const headers = { "cache-control": "no-store", ...(c.notes.length ? { "set-cookie": cart.cartCookie(fixed) } : {}) };
       const rules = db.deliveryRules(await db.getSettings(env.DB));
-      return html(views.cartPage(env, c, { rules, fee: db.deliveryFee(rules, "", c.total) }), 200, headers);
+      const cityM = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)tm_city=([^;]{1,120})/);
+      let savedCity = "";
+      try { savedCity = cityM ? decodeURIComponent(cityM[1]).slice(0, 60) : ""; } catch {}
+      return html(views.cartPage(env, c, { rules, fee: db.deliveryFee(rules, savedCity, c.total), savedCity }), 200, headers);
     }
     if (path === "/panier" && method === "POST") {
       const f = await request.formData();
@@ -313,7 +373,7 @@ async function route(request, env, ctx) {
     if (path === "/robots.txt" && !(await indexingOn(env)))
       return new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
     if (path === "/robots.txt")
-      return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /suivi\nDisallow: /recherche\nDisallow: /favoris\nDisallow: /api\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
+      return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /suivi\nDisallow: /recherche\nDisallow: /favoris\nDisallow: /mon-appareil\nDisallow: /api\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
         headers: { "content-type": "text/plain; charset=utf-8" },
       });
 
@@ -322,6 +382,7 @@ async function route(request, env, ctx) {
       const urls = [`<url><loc>${url.origin}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`]
         .concat([`<url><loc>${url.origin}/avis</loc><changefreq>weekly</changefreq></url>`, `<url><loc>${url.origin}/faq</loc><changefreq>monthly</changefreq></url>`, `<url><loc>${url.origin}/vendre</loc><changefreq>monthly</changefreq></url>`])
         .concat(INFO_PAGES.map((p) => `<url><loc>${url.origin}${p}</loc><changefreq>monthly</changefreq></url>`))
+        .concat(await catalogueUrls(env).then((l) => l.map((u) => `<url><loc>${url.origin}${u}</loc><changefreq>daily</changefreq></url>`)))
         .concat(rows.map((r) => `<url><loc>${url.origin}/p/${r.slug}</loc><lastmod>${r.created_at.slice(0, 10)}</lastmod></url>`));
       return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, {
         headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" },
@@ -350,6 +411,217 @@ async function route(request, env, ctx) {
   }
 }
 
+
+// ---------- Catalogue helpers (small catalogue: filtered and counted in memory) ----------
+let NAV = { at: 0, snap: null };
+const savingOf = (p) => Math.max(p.old_price > p.price ? p.old_price - p.price : 0, p.condition === "occasion" && p.new_price > p.price ? p.new_price - p.price : 0);
+const isDeal = (p) => p.stock > 0 && ((p.old_price > p.price) || (p.condition === "occasion" && p.new_price > p.price && (p.new_price - p.price) >= p.new_price * 0.2));
+async function activeProducts(env) {
+  return (await db.listProducts(env.DB, {})).map(enrich);
+}
+async function navSnapshot(env) {
+  if (NAV.snap && Date.now() - NAV.at < 60000) return NAV.snap;
+  const list = (await activeProducts(env)).filter((p) => p.stock > 0);
+  const snap = { fam: {}, occ: 0, occFam: {}, deals: 0, mounts: {}, list };
+  for (const p of list) {
+    const f = (snap.fam[p.category] ||= { n: 0, occ: 0, neuf: 0, types: {}, mounts: {}, best: null });
+    f.n++;
+    if (p.condition === "occasion") { f.occ++; snap.occ++; snap.occFam[p.category] = (snap.occFam[p.category] || 0) + 1; } else f.neuf++;
+    if (p.type) f.types[p.type] = (f.types[p.type] || 0) + 1;
+    if (p.mount && ["objectif", "boitier"].includes(p.category)) f.mounts[p.mount] = (f.mounts[p.mount] || 0) + 1;
+    if (p.cover && (!f.best || savingOf(p) > savingOf(f.best))) f.best = p;
+    if (isDeal(p)) snap.deals++;
+    for (const m of systemsOf(p)) snap.mounts[m] = (snap.mounts[m] || 0) + 1;
+  }
+  for (const f of Object.values(snap.fam)) if (f.best && !savingOf(f.best)) f.best = null;
+  NAV = { at: Date.now(), snap };
+  return snap;
+}
+// Which systems a product belongs to: its mount, or for batteries of a camera brand, that brand's systems.
+function systemsOf(p) {
+  if (p.mount) return [p.mount];
+  if (p.type === "batterie" && p.compat) return Object.entries(MOUNTS).filter(([, m]) => m.brand === String(p.brand).toLowerCase()).map(([k]) => k).slice(0, 1);
+  return [];
+}
+function readFilters(sp) {
+  return {
+    q: (sp.get("q") || "").trim().slice(0, 60),
+    cond: db.CONDITIONS[sp.get("cond")] ? sp.get("cond") : "",
+    grade: db.GRADES[sp.get("grade")] ? sp.get("grade") : "",
+    brand: (sp.get("brand") || "").slice(0, 40),
+    mount: MOUNTS[sp.get("mount")] ? sp.get("mount") : "",
+    price: db.PRICE_RANGES[sp.get("price")] ? sp.get("price") : "",
+    sort: db.SORTS[sp.get("sort")] ? sp.get("sort") : "recent",
+  };
+}
+const inRange = (p, key) => { const r = db.PRICE_RANGES[key]; return !r || (p.price >= r[1] && (r[2] == null || p.price <= r[2])); };
+function applyFilters(list, f) {
+  return list.filter((p) => (!f.cond || p.condition === f.cond) && (!f.grade || (p.condition === "occasion" && p.grade === f.grade)) && (!f.brand || p.brand === f.brand) && (!f.mount || p.mount === f.mount) && inRange(p, f.price));
+}
+function facetsOf(list) {
+  const fx = { brands: {}, grades: {}, mounts: {}, conds: {}, prices: {} };
+  for (const p of list) {
+    if (p.brand) fx.brands[p.brand] = (fx.brands[p.brand] || 0) + 1;
+    if (p.condition === "occasion" && p.grade) fx.grades[p.grade] = (fx.grades[p.grade] || 0) + 1;
+    if (p.mount) fx.mounts[p.mount] = (fx.mounts[p.mount] || 0) + 1;
+    fx.conds[p.condition] = (fx.conds[p.condition] || 0) + 1;
+    for (const k of Object.keys(db.PRICE_RANGES)) if (inRange(p, k)) fx.prices[k] = (fx.prices[k] || 0) + 1;
+  }
+  fx.brands = Object.entries(fx.brands).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return fx;
+}
+function sortList(list, sort, sys) {
+  const fit = (p) => (sys && p.category === "objectif" && p.mount ? (p.mount === sys ? 0 : 2) : 1);
+  const key = {
+    "prix-asc": (a, b) => a.price - b.price,
+    "prix-desc": (a, b) => b.price - a.price,
+    affaires: (a, b) => savingOf(b) - savingOf(a),
+    occasion: (a, b) => (a.condition === "occasion" ? 0 : 1) - (b.condition === "occasion" ? 0 : 1),
+  }[sort];
+  return list.map((p, i) => [p, i]).sort(([a, i], [b, j]) => (b.stock > 0) - (a.stock > 0) || (sort === "recent" && sys ? fit(a) - fit(b) : 0) || (key ? key(a, b) : 0) || i - j).map(([p]) => p);
+}
+const liveData = (list) => list.map((p) => [p.brand, p.condition, p.grade || "", p.price, p.mount || ""]);
+
+// One listing page: scope = products of this page; the rest comes from the URL filters.
+async function listing(request, env, url, page) {
+  const f = readFilters(url.searchParams);
+  if (page.fixed) Object.assign(f, page.fixed);
+  const sys = readSys(request);
+  const all = await activeProducts(env);
+  const scope = all.filter(page.scope);
+  const inStock = scope.filter((p) => p.stock > 0);
+  const products = sortList(applyFilters(inStock, f), f.sort, sys);
+  const sold = scope.filter((p) => p.stock <= 0).slice(0, 4);
+  const filtered = !!(f.cond || f.grade || f.brand || f.mount || f.price || f.sort !== "recent");
+  return html(views.listingPage(env, products, {
+    ...page, f, sys, sold, origin: url.origin, base: url.pathname,
+    facets: facetsOf(inStock), live: liveData(inStock),
+    canonical: filtered ? "" : url.pathname,
+    chips: page.chips ? page.chips(inStock, all.filter((p) => p.stock > 0)) : null,
+    picker: page.picker ? views.sysBar(sys, url.pathname + url.search, true) : "",
+    hTag: "h2",
+  }), 200);
+}
+function familyChips(cat, list, current) {
+  const types = {};
+  for (const p of list) if (p.type) types[p.type] = (types[p.type] || 0) + 1;
+  return [{ href: familyUrl(cat), label: "Tout", n: list.length, on: !current }].concat(
+    Object.entries(TYPES).filter(([k, t]) => t.cat === cat && types[k]).map(([k, t]) => ({ href: typeUrl(k), label: t.label, n: types[k], on: current === k }))
+  );
+}
+function mountChips(list, current) {
+  const ms = {};
+  for (const p of list) if (p.mount) ms[p.mount] = (ms[p.mount] || 0) + 1;
+  return Object.entries(ms).map(([k, n]) => ({ href: `/objectifs/${k}`, label: MOUNTS[k].label, n, on: current === k }));
+}
+
+async function catalogueRoute(request, env, url, path) {
+  let m;
+  // Family: /appareils-photo, /objectifs …   Subcategory or mount: /appareils-photo/hybrides, /objectifs/sony-e
+  if ((m = path.match(/^\/([a-z-]+)(?:\/([a-z0-9-]+))?$/)) && familyBySlug(m[1])) {
+    const cat = familyBySlug(m[1]), fam = FAMILIES[cat];
+    const crumbs = [["Accueil", "/"], [fam.label, familyUrl(cat)]];
+    if (!m[2])
+      return listing(request, env, url, {
+        scope: (p) => p.category === cat, crumbs, h1: fam.label, intro: fam.intro,
+        seoTitle: `${fam.label} neufs et d'occasion au Maroc`, description: `${fam.intro} Livraison partout au Maroc, paiement à la livraison.`,
+        chips: (list) => (cat === "objectif" ? familyChips(cat, list).concat(mountChips(list)) : familyChips(cat, list)),
+        picker: cat === "objectif",
+      });
+    const type = typeBySlug(cat, m[2]);
+    if (type)
+      return listing(request, env, url, {
+        scope: (p) => p.category === cat && p.type === type, crumbs: crumbs.concat([[TYPES[type].label, typeUrl(type)]]),
+        h1: `${TYPES[type].label}`, intro: `${TYPES[type].label} neufs et d'occasion vérifiés, testés avant l'envoi.`,
+        seoTitle: `${TYPES[type].label} neufs et d'occasion au Maroc`, description: `${TYPES[type].label} : neuf et occasion vérifiée. Livraison partout au Maroc, paiement à la livraison.`,
+        chips: (list, every) => familyChips(cat, every.filter((p) => p.category === cat), type),
+        picker: cat === "objectif",
+      });
+    if (cat === "objectif" && MOUNTS[m[2]]) {
+      const mt = MOUNTS[m[2]];
+      return listing(request, env, url, {
+        scope: (p) => p.category === "objectif" && p.mount === m[2], crumbs: crumbs.concat([[mt.label, `/objectifs/${m[2]}`]]),
+        h1: `Objectifs ${mt.label}`, intro: `Pour appareils ${mt.label} (${mt.models.replace("…", "")}), neufs et d'occasion vérifiés.`,
+        seoTitle: `Objectifs ${mt.label} neufs et d'occasion au Maroc`, description: `Objectifs compatibles ${mt.label}. Livraison partout au Maroc, paiement à la livraison.`,
+      });
+    }
+    return null;
+  }
+  if ((m = path.match(/^\/occasion(?:\/([a-z-]+))?$/))) {
+    const cat = m[1] ? familyBySlug(m[1]) : null;
+    if (m[1] && !cat) return null;
+    const crumbs = [["Accueil", "/"], ["Occasions", "/occasion"]].concat(cat ? [[FAMILIES[cat].label, `/occasion/${m[1]}`]] : []);
+    return listing(request, env, url, {
+      scope: (p) => p.condition === "occasion" && (!cat || p.category === cat), crumbs,
+      h1: cat ? `${FAMILIES[cat].label} d'occasion` : "Occasions vérifiées",
+      intro: "Chaque article est testé, noté honnêtement et garanti. Vous testez à la livraison avant de payer.",
+      seoTitle: cat ? `${FAMILIES[cat].label} d'occasion vérifiés au Maroc` : "Matériel photo d'occasion vérifié au Maroc",
+      description: "Matériel photo et vidéo d'occasion testé, noté et garanti. Livraison partout au Maroc, paiement à la livraison.",
+      chips: (list) => {
+        const n = {};
+        for (const p of list) n[p.category] = (n[p.category] || 0) + 1;
+        return [{ href: "/occasion", label: "Tout", n: null, on: !cat }].concat(Object.entries(FAMILIES).filter(([k]) => n[k] || k === cat).map(([k, f]) => ({ href: `/occasion/${f.slug}`, label: f.short || f.label, n: n[k] || 0, on: k === cat })));
+      },
+      sections: `<p class="list-help"><a href="/garantie#etats">Comment on note l'état de l'occasion</a></p>`,
+    });
+  }
+  if (path === "/bonnes-affaires")
+    return listing(request, env, url, {
+      scope: isDeal, crumbs: [["Accueil", "/"], ["Bonnes affaires", "/bonnes-affaires"]], fixed: url.searchParams.get("sort") ? {} : { sort: "affaires" },
+      h1: "Bonnes affaires", intro: "Les plus grosses économies du moment : prix barrés et occasions au moins 20 % moins chères que neuves.",
+      seoTitle: "Bonnes affaires photo et vidéo au Maroc", description: "Les meilleures affaires du moment en matériel photo et vidéo. Paiement à la livraison.",
+    });
+  if ((m = path.match(/^\/marque\/([a-z0-9-]+)$/))) {
+    const all = await activeProducts(env);
+    const brand = all.find((p) => brandSlug(p.brand) === m[1])?.brand;
+    if (!brand) return null;
+    return listing(request, env, url, {
+      scope: (p) => p.brand === brand, crumbs: [["Accueil", "/"], [brand, `/marque/${m[1]}`]],
+      h1: brand, intro: `Tout le matériel ${brand} en boutique, neuf et d'occasion vérifiée.`,
+      seoTitle: `${brand} : matériel neuf et d'occasion au Maroc`, description: `Matériel ${brand} neuf et d'occasion. Livraison partout au Maroc, paiement à la livraison.`,
+      chips: (list) => {
+        const n = {};
+        for (const p of list) n[p.category] = (n[p.category] || 0) + 1;
+        return Object.entries(n).map(([k, c]) => ({ href: `${familyUrl(k)}?brand=${encodeURIComponent(brand)}`, label: FAMILIES[k]?.short || FAMILIES[k]?.label || k, n: c }));
+      },
+    });
+  }
+  if (path === "/systeme") return html(views.systemsIndex(env, (await navSnapshot(env)).mounts, url.origin));
+  if ((m = path.match(/^\/systeme\/([a-z-]+)$/)) && MOUNTS[m[1]]) {
+    const mt = MOUNTS[m[1]], all = await activeProducts(env);
+    const inSys = all.filter((p) => p.stock > 0 && systemsOf(p).includes(m[1]));
+    const group = (label, list, more) => (list.length ? `<section class="sys-group"><div class="sys-group-head"><h2>${label} <span class="count">${list.length}</span></h2>${more ? `<a class="link" href="${more}">Tout voir</a>` : ""}</div><div class="grid">${views.productCards(list)}</div></section>` : "");
+    const bodies = inSys.filter((p) => p.category === "boitier"), lenses = inSys.filter((p) => p.category === "objectif"), acc = inSys.filter((p) => !["boitier", "objectif"].includes(p.category));
+    const crumbs = [["Accueil", "/"], ["Par système", "/systeme"], [mt.label, `/systeme/${m[1]}`]];
+    return html(views.listingPage(env, [], {
+      origin: url.origin, crumbs, canonical: url.pathname, f: readFilters(new URLSearchParams()), base: url.pathname,
+      h1: `Système ${mt.label}`, intro: `Boîtiers, objectifs et batteries qui vont ensemble (${mt.models.replace("…", "")}).`,
+      seoTitle: `Matériel ${mt.label} : boîtiers, objectifs, batteries`, description: `Tout le matériel compatible ${mt.label}. Livraison partout au Maroc, paiement à la livraison.`,
+      sections: (group("Boîtiers", bodies) + group("Objectifs", lenses, lenses.length ? `/objectifs/${m[1]}` : "") + group("Batteries et accessoires", acc)) || `<div class="empty">Rien en stock pour ${mt.label} en ce moment. <a href="https://wa.me/${env.WHATSAPP}" target="_blank" rel="noopener">Demandez-nous sur WhatsApp</a>.</div>`,
+      noList: true,
+    }));
+  }
+  return null;
+}
+
+// Category pages that have products (for the sitemap).
+async function catalogueUrls(env) {
+  const snap = await navSnapshot(env);
+  const urls = new Set();
+  for (const [k, f] of Object.entries(snap.fam)) {
+    urls.add(familyUrl(k));
+    for (const t of Object.keys(f.types)) urls.add(typeUrl(t));
+    if (k === "objectif") for (const m of Object.keys(f.mounts)) urls.add(`/objectifs/${m}`);
+    if (f.occ) urls.add(`/occasion/${FAMILIES[k].slug}`);
+  }
+  if (snap.occ) urls.add("/occasion");
+  if (snap.deals) urls.add("/bonnes-affaires");
+  urls.add("/systeme");
+  for (const m of Object.keys(snap.mounts)) urls.add(`/systeme/${m}`);
+  for (const p of snap.list) if (p.brand) urls.add(`/marque/${brandSlug(p.brand)}`);
+  return [...urls];
+}
+
 async function placeOrder(request, env, ctx, url) {
   if (!auth.sameOrigin(request)) return new Response("Forbidden", { status: 403 });
   const f = await request.formData();
@@ -359,7 +631,8 @@ async function placeOrder(request, env, ctx, url) {
   const c = await cart.loadCart(env.DB, cart.readCart(request));
   if (!c.items.length) return redirect("/panier");
   const titleCase = (t) => t.replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
-  const form = { name: get("name", 80), phone: get("phone", 20), city: titleCase(get("city", 60)), address: get("address", 200), note: get("note", 300) };
+  const city = get("city", 60) === "__autre" ? get("city_other", 60) : get("city", 60);
+  const form = { name: get("name", 80), phone: get("phone", 20), city: titleCase(city), address: get("address", 200), note: get("note", 300) };
   const digits = form.phone.replace(/\D/g, "");
   const validPhone = /^0[5-7]\d{8}$/.test(digits) || /^212[5-7]\d{8}$/.test(digits);
   const rules = db.deliveryRules(await db.getSettings(env.DB));
@@ -386,6 +659,7 @@ async function placeOrder(request, env, ctx, url) {
   const h = new Headers({ location: `/merci/${ref}`, "cache-control": "no-store" });
   h.append("set-cookie", cart.cartCookie(new Map()));
   h.append("set-cookie", `tm_order=${ref}; Path=/merci; HttpOnly; Secure; SameSite=Lax; Max-Age=86400`);
+  h.append("set-cookie", `tm_city=${encodeURIComponent(form.city)}; Path=/; Secure; SameSite=Lax; Max-Age=31536000`);
   return new Response(null, { status: 303, headers: h });
 }
 
@@ -548,6 +822,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   if (path === "/stats" && method === "GET") return json(await db.stats(DB));
 
   // --- products ---
+  if (path.startsWith("/products") && method !== "GET") NAV.at = 0;
   if (path === "/products" && method === "GET") return json(await db.listProducts(DB, { all: true }));
   if (path === "/products" && method === "POST") {
     const p = await db.createProduct(DB, body);
@@ -556,7 +831,11 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   }
   if ((m = path.match(/^\/products\/(\d+)$/))) {
     const id = +m[1];
-    if (method === "GET") return json(await db.getProduct(DB, { id }));
+    if (method === "GET") {
+      const p = await db.getProduct(DB, { id });
+      if (p) { const e = enrich({ ...p, type: null, mount: null, sensor: null }); p.auto = { type: e.type, mount: e.mount, sensor: e.sensor }; }
+      return json(p);
+    }
     if (method === "PUT") {
       const before = await db.getProduct(DB, { id });
       const p = await db.updateProduct(DB, id, body);

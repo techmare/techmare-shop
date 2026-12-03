@@ -51,11 +51,64 @@
   });
   syncFav();
 
-  // Underline the current category in the top menu.
-  const cat = new URLSearchParams(location.search).get("cat");
-  const cond = new URLSearchParams(location.search).get("cond");
-  document.querySelectorAll(".main-nav a").forEach((a) => {
-    const u = new URL(a.href);
-    if ((cat && u.searchParams.get("cat") === cat) || (cond && u.searchParams.get("cond") === cond)) a.setAttribute("aria-current", "page");
+  // Phone menu: opens with #menu (works without JS); here Esc, the × and the dimmed page close it via Back,
+  // so the phone's Back button also closes it.
+  const drawer = document.getElementById("menu");
+  if (drawer) {
+    const isOpen = () => location.hash === "#menu";
+    const close = () => { if (isOpen()) history.back(); };
+    drawer.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) { e.preventDefault(); close(); } });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) close(); });
+    const sync = () => {
+      document.documentElement.classList.toggle("menu-open", isOpen());
+      if (isOpen()) drawer.querySelector(".drawer-x")?.focus();
+    };
+    addEventListener("hashchange", sync); sync();
+    // Swipe left to close.
+    let sx = null;
+    drawer.addEventListener("touchstart", (e) => (sx = e.touches[0].clientX), { passive: true });
+    drawer.addEventListener("touchend", (e) => { if (sx !== null && sx - e.changedTouches[0].clientX > 70) close(); sx = null; });
+  }
+  // Desktop dropdowns: Esc closes the open panel.
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.activeElement?.closest(".mn-item")) document.activeElement.blur(); });
+
+  // Header search icon: a search sheet over the page (with live suggestions) instead of a new page.
+  const sheet = document.getElementById("search-sheet");
+  document.querySelector(".search-link")?.addEventListener("click", (e) => {
+    if (!sheet) return;
+    e.preventDefault();
+    sheet.hidden = false;
+    sheet.querySelector("input").focus();
+  });
+  sheet?.querySelector(".sheet-x").addEventListener("click", () => (sheet.hidden = true));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && sheet && !sheet.hidden) sheet.hidden = true; });
+
+  // Filters: live result count on the button ("Voir 3 produits"), so nobody applies a filter that gives nothing.
+  document.querySelectorAll("form[data-live]").forEach((form) => {
+    const rows = JSON.parse(form.dataset.live || "[]"), ranges = JSON.parse(form.dataset.ranges || "{}");
+    const btn = form.querySelector("[data-live-btn]");
+    const val = (n) => form.elements[n]?.value || "";
+    const count = () => rows.filter(([brand, cond, grade, price, mount]) => {
+      const r = ranges[val("price")];
+      return (!val("brand") || brand === val("brand")) && (!val("cond") || cond === val("cond")) && (!val("grade") || (cond === "occasion" && grade === val("grade")))
+        && (!val("mount") || mount === val("mount")) && (!r || (price >= r[0] && (r[1] == null || price <= r[1])));
+    }).length;
+    form.addEventListener("change", () => { const n = count(); btn.textContent = n ? `Voir ${n} produit${n > 1 ? "s" : ""}` : "Aucun produit"; btn.disabled = !n; });
+    const panel = form.closest("details");
+    form.querySelector(".sheet-close")?.addEventListener("click", () => (panel.open = false));
+    document.addEventListener("click", (e) => { if (panel.open && matchMedia("(max-width: 719px)").matches && !form.contains(e.target) && !e.target.closest("summary")) panel.open = false; });
+  });
+
+  // "Mon appareil": choosing a system applies it straight away.
+  document.querySelectorAll(".sys-pick select").forEach((sel) => {
+    sel.addEventListener("change", () => sel.form.submit());
+    sel.form.querySelector("button")?.classList.add("sr-only");
+  });
+
+  // Copy buttons (order number on the thank-you page).
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-copy]");
+    if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copié ✓"; setTimeout(() => (b.textContent = "Copier"), 2000); } catch {}
   });
 })();

@@ -184,6 +184,6 @@ export function searchPage(env) {
   <p class="muted">Recherches populaires</p>
   <div class="popular">${POPULAR.map((t) => `<a class="chip" href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>
 </section>
-<script src="/search.js?v=1" defer></script>`,
+`,
   });
 }

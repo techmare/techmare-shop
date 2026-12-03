@@ -4,7 +4,18 @@ const { user, csrf, shop, delay } = CFG;
 // Order statuses are stored in French (the store's language); the backoffice shows them in English.
 const STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "annulée"];
 const STATUS_EN = { nouvelle: "New", "confirmée": "Confirmed", "expédiée": "Shipped", "livrée": "Delivered", "annulée": "Cancelled" };
-const categories = { boitier: "Camera bodies", objectif: "Lenses", video: "Video", audio: "Audio", eclairage: "Lighting", accessoire: "Accessories" };
+const categories = { boitier: "Cameras (incl. action cams)", objectif: "Lenses", audio: "Audio", eclairage: "Lighting", support: "Tripods & gimbals", accessoire: "Accessories" };
+// Subcategories per category (shown in the store menu). Empty = worked out from the name.
+const TYPES = {
+  boitier: { hybride: "Mirrorless", reflex: "DSLR", action: "Action / vlog camera" },
+  objectif: { zoom: "Zoom", fixe: "Prime" },
+  audio: { micro: "Microphone" },
+  eclairage: { led: "LED light", flash: "Flash" },
+  support: { trepied: "Tripod", stabilisateur: "Gimbal / stabiliser" },
+  accessoire: { batterie: "Battery", carte: "Memory card", sac: "Bag", filtre: "Filter" },
+};
+const MOUNTS = { "sony-e": "Sony E", "canon-rf": "Canon RF", "canon-ef": "Canon EF", "nikon-z": "Nikon Z", "nikon-f": "Nikon F", "fujifilm-x": "Fujifilm X" };
+const SENSORS = { ff: "Full frame", apsc: "APS-C" };
 const grades = { "": "— choose —", "comme-neuf": "Like new", excellent: "Excellent", bon: "Good", use: "Well used" };
 const conditions = { neuf: "New", occasion: "Used" };
 const app = document.getElementById("app");
@@ -276,8 +287,17 @@ function editProduct(p) {
     <label>Name<input name="name" required maxlength="120" value="${esc(p.name)}" placeholder="A7 III + 28-70mm"></label>
     <div class="two">
       <label>Brand<input name="brand" maxlength="40" value="${esc(p.brand)}" placeholder="Sony"></label>
-      <label>Category<select name="category">${opt(categories, p.category)}</select></label>
+      <label>Category<select name="category" id="pcat">${opt(categories, p.category)}</select></label>
     </div>
+    <div class="two">
+      <label><span>Subcategory <small>(store menu)</small></span><select name="type" id="ptype"></select></label>
+      <label class="mount-only"><span>Lens mount</span><select name="mount">${opt({ "": `Auto${p.auto?.mount ? ` (${MOUNTS[p.auto.mount]})` : ""}`, ...MOUNTS }, p.mount || "")}</select></label>
+    </div>
+    <div class="two mount-only">
+      <label><span>Sensor</span><select name="sensor">${opt({ "": `Auto${p.auto?.sensor ? ` (${SENSORS[p.auto.sensor]})` : ""}`, ...SENSORS }, p.sensor || "")}</select></label>
+      <span></span>
+    </div>
+    <label class="compat-only"><span>Fits these cameras <small>(shown as “Compatible avec”)</small></span><input name="compat" maxlength="300" value="${esc(p.compat || "")}" placeholder="A7 III, A7 IV, FX3"></label>
     <div class="two">
       <label>Condition<select name="condition" id="cond">${opt(conditions, p.condition)}</select></label>
       <label>Shutter count<input name="shutter_count" type="number" min="0" inputmode="numeric" value="${p.shutter_count ?? ""}" placeholder="used only"></label>
@@ -329,6 +349,14 @@ function editProduct(p) {
     e.target.value = "";
   };
 
+  const catSel = app.querySelector("#pcat"), typeSel = app.querySelector("#ptype");
+  const syncCat = () => {
+    const c = catSel.value, auto = p.auto?.type && TYPES[c]?.[p.auto.type] && p.category === c ? ` (${TYPES[c][p.auto.type]})` : "";
+    typeSel.innerHTML = opt({ "": `Auto${auto}`, ...(TYPES[c] || {}) }, p.category === c ? p.type || "" : "");
+    app.querySelectorAll(".mount-only").forEach((el) => (el.hidden = !["boitier", "objectif"].includes(c)));
+    app.querySelector(".compat-only").hidden = c !== "accessoire";
+  };
+  catSel.addEventListener("change", syncCat); syncCat();
   const condSel = app.querySelector("#cond"), usedBox = app.querySelector("#used-box");
   const syncUsed = () => (usedBox.hidden = condSel.value !== "occasion");
   condSel.addEventListener("change", syncUsed); syncUsed();

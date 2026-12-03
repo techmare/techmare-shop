@@ -11,6 +11,7 @@ import * as auth from "./auth.js";
 import { layout, esc } from "./views.js";
 import { loadDemo, removeDemo } from "./demo.js";
 import { rank } from "./search.js";
+import { FAMILIES, TYPES, MOUNTS } from "./catalog.js";
 
 const ACCESS_TTL = 3600 * 1000; // 1 hour
 const REFRESH_TTL = 30 * 86400 * 1000; // 30 days
@@ -314,6 +315,10 @@ const productOut = (p, origin) => ({
   new_price_dh: p.new_price ?? null,
   notes: p.notes || "",
   specs: p.specs || "",
+  type: p.type || null,
+  mount: p.mount || null,
+  sensor: p.sensor || null,
+  compat: p.compat || "",
   photos: p.images ? p.images.length : p.cover ? 1 : 0,
   url: `${origin}/p/${p.slug}`,
   demo: !!p.demo,
@@ -350,7 +355,11 @@ const toDbProduct = (a, base = {}) => ({
 const PRODUCT_FIELDS = {
   name: { type: "string", description: "Product name, in French" },
   brand: { type: "string" },
-  category: { type: "string", enum: ["boitier", "objectif", "video", "audio", "eclairage", "accessoire"], description: "boitier = camera body, objectif = lens, audio = microphones/sound, eclairage = lighting" },
+  category: { type: "string", enum: Object.keys(FAMILIES), description: "boitier = cameras (incl. action cams), objectif = lens, audio = microphones, eclairage = lighting, support = tripods and gimbals, accessoire = batteries, cards, bags, filters" },
+  type: { type: ["string", "null"], enum: [...Object.keys(TYPES), null], description: "Subcategory, must belong to the category: " + Object.entries(TYPES).map(([k, t]) => `${k} (${t.cat})`).join(", ") + ". Leave empty to work it out from the name." },
+  mount: { type: ["string", "null"], enum: [...Object.keys(MOUNTS), null], description: "Lens mount of a camera or lens. Leave empty to work it out." },
+  sensor: { type: ["string", "null"], enum: ["ff", "apsc", null], description: "ff = full frame, apsc = APS-C (cameras and lenses)" },
+  compat: { type: "string", description: "Batteries and similar: models it fits, e.g. 'A7 III, A7 IV, FX3'" },
   condition: { type: "string", enum: ["new", "used"] },
   price_dh: { type: "integer", minimum: 0 },
   old_price_dh: { type: ["integer", "null"], minimum: 0, description: "Optional struck-out price" },

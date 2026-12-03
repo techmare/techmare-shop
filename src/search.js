@@ -2,6 +2,7 @@
 // accent-insensitive, every word must match, synonyms ("appareil photo" → camera bodies),
 // prefix matching ("sony a7" → "A7 IV"), and typo tolerance ("canonn", "objectiff").
 import { CATEGORIES, CONDITIONS } from "./db.js";
+import { MOUNTS, SENSORS, enrich } from "./catalog.js";
 
 export const norm = (s) =>
   String(s || "")
@@ -17,15 +18,39 @@ const STOP = new Set(["de", "du", "des", "le", "la", "les", "un", "une", "pour",
 // Generic words → the category/condition they stand for. Specific words (micro, batterie, trépied…)
 // are NOT here: they must match the product itself, so "micro" only returns microphones.
 const SYNONYMS = {
-  boitier: ["appareil", "appareils", "camera", "cameras", "boitier", "boitiers", "hybride", "hybrides", "reflex", "dslr", "mirrorless", "body", "photo"],
-  objectif: ["objectif", "objectifs", "lens", "lense", "zoom", "focale", "optique", "grand-angle", "teleobjectif"],
-  video: ["video", "videos", "vlog"],
+  boitier: ["appareil", "appareils", "camera", "cameras", "boitier", "boitiers", "body", "photo"],
+  objectif: ["objectif", "objectifs", "lens", "lense", "lenses", "optique", "grand-angle", "teleobjectif"],
   audio: ["audio", "son", "sons"],
+  support: ["support", "supports"],
   eclairage: ["eclairage", "eclairages", "lumiere", "lumieres", "lampe", "lampes", "lighting", "light"],
   accessoire: ["accessoire", "accessoires"],
   occasion: ["occasion", "occasions", "used", "seconde", "reconditionne"],
   neuf: ["neuf", "neufs", "neuve", "new"],
 };
+// Words that name a subcategory: matched against the product's type field only (never its description),
+// so "reflex" doesn't return mirrorless cameras and "micro" only returns microphones.
+const TYPE_WORDS = {
+  hybride: ["hybride", "hybrides", "mirrorless"],
+  reflex: ["reflex", "dslr"],
+  action: ["gopro", "vlog"],
+  zoom: ["zoom", "zooms"],
+  fixe: ["fixe", "fixes", "prime"],
+  micro: ["micro", "micros", "microphone", "microphones", "mic", "mics"],
+  led: ["led", "leds"],
+  flash: ["flash", "flashs", "speedlite"],
+  trepied: ["trepied", "trepieds", "tripod", "tripode"],
+  stabilisateur: ["stabilisateur", "stabilisateurs", "gimbal", "gimbals", "stabilizer"],
+  batterie: ["batterie", "batteries", "battery"],
+  carte: ["carte", "cartes", "card", "sd"],
+  sac: ["sac", "sacs", "bag", "backpack"],
+  filtre: ["filtre", "filtres", "filter"],
+};
+const TYPE_INDEX = {};
+for (const [type, words] of Object.entries(TYPE_WORDS)) for (const w of words) (TYPE_INDEX[w] ||= []).push(type);
+// English words people type → the French ones used in the catalogue.
+const EN = [[/\bwireless\b/g, "sans fil"], [/\blights?\b/g, "eclairage"], [/\bused\b/g, "occasion"]];
+const LENS_WORDS = new Set(["objectif", "objectifs", "lens", "lenses", "optique", "zoom", "zooms", "fixe"]);
+
 const SYN_INDEX = {};
 for (const [target, words] of Object.entries(SYNONYMS)) for (const w of words) (SYN_INDEX[w] ||= []).push(target);
 
@@ -44,7 +69,9 @@ function editDistanceAtMost1(a, b) {
 }
 
 export function tokenize(q) {
-  return norm(q).split(/\s+/).filter((t) => t && !STOP.has(t)).slice(0, 8);
+  let x = norm(q);
+  for (const [re, to] of EN) x = x.replace(re, to);
+  return x.split(/\s+/).filter((t) => t && !STOP.has(t)).slice(0, 8);
 }
 
 // Score one product for one token. 0 = no match.
@@ -54,6 +81,16 @@ const short = (t) => t.length <= 2 && !/^[a-z]\d|\d[a-z]$/.test(t); // "a", "7",
 function tokenScore(t, f) {
   let best = 0;
   const words = (field) => field.split(/[\s\/+-]+/).flatMap((w) => (ROMAN[w] ? [w, ROMAN[w]] : [w]));
+  // Type words: the product's subcategory decides.
+  if (TYPE_INDEX[t]) {
+    if (TYPE_INDEX[t].includes(f.type)) return 9;
+    return words(f.name).includes(t) ? 7 : 0;
+  }
+  // Focal lengths match whole values: "50mm" is a 50 mm, not a 16-50mm zoom.
+  if (/^\d+mm$/.test(t) || (/^\d{2,3}$/.test(t) && t.length >= 2)) {
+    const n = t.replace(/mm$/, "");
+    return f.name.split(/[\s\/+]+/).some((w) => w === n || w === n + "mm") ? 9 : 0;
+  }
   if (short(t) || /^\d+$/.test(t)) {
     // Short words and plain numbers only count as whole words ("4" must not match "24-70").
     const t2 = ROMAN[t] || t;
@@ -69,13 +106,14 @@ function tokenScore(t, f) {
       else if (t.length >= 2 && w.startsWith(t)) best = Math.max(best, prefix);
       else if (t.length >= 4 && editDistanceAtMost1(t, w)) best = Math.max(best, fuzzy);
     }
-    if (best < prefix && t.length >= 3 && field.replace(/[\s-]/g, "").includes(t)) best = Math.max(best, prefix - 1); // "a7iv", "2470"
+    if (best < prefix && t.length >= 3 && /\d/.test(t) && field.replace(/[\s-]/g, "").includes(t)) best = Math.max(best, prefix - 1); // "a7iv", "2470"
   };
   check(f.name, 10, 7, 4);
   check(f.brand, 9, 7, 5);
+  check(f.sys, 8, 6, 0); // "sony" finds a Sigma lens for Sony E
   for (const target of SYN_INDEX[t] || []) if (f.category === target || f.condition === target) best = Math.max(best, 6);
   check(f.catLabel, 5, 4, 2);
-  check(f.desc, 2, 1, 0);
+  if (!SYN_INDEX[t]) check(f.desc, 2, t.length >= 4 ? 1 : 0, 0); // category words never match from descriptions ("basse lumière")
   return best;
 }
 
@@ -90,7 +128,24 @@ export function compact(s, brands = []) {
 export function rank(products, q) {
   const tokens = tokenize(q);
   if (!tokens.length) return { results: products, tokens, partial: false };
+  products.forEach(enrich);
   const brands = [...new Set(products.map((p) => norm(p.brand)).filter(Boolean))];
+  // "objectif pour a7 iv", "batterie z6 ii": a camera model plus a lens/battery word → what fits that camera.
+  const qc = compact(q, [...brands, ...STOP, "objectif", "objectifs", "lens", "pour", "batterie", "batteries", "compatible"]);
+  const wantsLens = tokens.some((t) => LENS_WORDS.has(t)), wantsBattery = tokens.some((t) => TYPE_INDEX[t]?.includes("batterie"));
+  if ((wantsLens || wantsBattery) && qc.length >= 2 && /\d/.test(qc)) {
+    const body = products.find((p) => p.category === "boitier" && p.mount && compact(p.name.replace(/\(.*?\)|\+.*$/g, ""), brands) === qc);
+    if (body) {
+      const model = `${body.brand} ${body.name.replace(/\s*\(.*?\)|\s*\+.*$/g, "")}`;
+      if (wantsLens) {
+        const results = products.filter((p) => p.category === "objectif" && p.mount === body.mount).sort((a, b) => (b.stock > 0) - (a.stock > 0));
+        return { results, tokens, partial: false, note: `Objectifs compatibles avec le ${model} (monture ${MOUNTS[body.mount].label}).${body.sensor === "ff" && results.some((p) => p.sensor === "apsc") ? " Les objectifs APS-C fonctionnent dessus, mais recadrent l'image." : ""}` };
+      }
+      const code = compact(body.name.replace(/\(.*?\)|\+.*$/g, ""), brands);
+      const results = products.filter((p) => p.type === "batterie" && p.compat && p.compat.split(",").some((m) => compact(m, brands) === code));
+      if (results.length) return { results, tokens, partial: false, note: `Batteries compatibles avec le ${model}.` };
+    }
+  }
   const qBrands = brands.filter((b) => tokens.includes(b) || norm(q).includes(b));
   const qCode = compact(q, [...brands, ...[...STOP]]); // model part of the query, brand removed
   const scored = products.map((p) => {
@@ -101,11 +156,13 @@ export function rank(products, q) {
       condition: p.condition,
       catLabel: norm(`${CATEGORIES[p.category] || ""} ${CONDITIONS[p.condition] || ""}`),
       desc: norm(p.description),
+      type: p.type,
+      sys: p.mount ? norm(MOUNTS[p.mount].label) : "",
     };
     const per = tokens.map((t) => tokenScore(t, f));
     // Model code match: the query's code appears in the product's code ("a74" in "a74boitiernu").
     let code = 0;
-    if (qCode.length >= 2 && /\d/.test(qCode)) {
+    if (qCode.length >= 2 && /\d/.test(qCode) && !/^\d+mm$|^\d{2,3}$/.test(qCode)) {
       const nameCode = compact(p.name, brands);
       const words = norm(p.name).split(/\s+/).map((w) => compact(w));
       if (words.some((w) => w === qCode) || nameCode.startsWith(qCode)) code = 30;
@@ -127,7 +184,12 @@ export function rank(products, q) {
   let partial = false;
   if (!results.length) {
     // Nothing matches every word: show the closest products instead, clearly labelled.
-    results = scored.filter((s) => s.matched > 0 && s.score >= 5);
+    // Only real matches count (not a word found in a description), and the most telling word wins:
+    // a type word ("micro sans fil" → microphones), a focal length ("sony 50mm" → lenses).
+    results = scored.filter((s) => s.per.some((x) => x >= 4));
+    const ti = tokens.findIndex((t) => TYPE_INDEX[t]);
+    if (ti >= 0 && results.some((s) => s.per[ti] > 0)) results = results.filter((s) => s.per[ti] > 0);
+    else if (tokens.some((t) => /^\d+mm$/.test(t)) && results.some((s) => s.p.category === "objectif")) results = results.filter((s) => s.p.category === "objectif");
     partial = results.length > 0;
   }
   results.sort((a, b) => b.code - a.code || b.matched - a.matched || b.score - a.score);

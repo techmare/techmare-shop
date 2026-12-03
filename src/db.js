@@ -152,6 +152,8 @@ const SCHEMA = [
 ];
 
 // Only real image types are accepted and served (blocks uploading HTML/SVG disguised as a photo).
+import { FAMILIES, TYPES, MOUNTS as SYSTEMS, SENSORS } from "./catalog.js";
+
 export const IMAGE_MIMES = ["image/webp", "image/jpeg", "image/png"];
 
 let ready = false;
@@ -176,6 +178,22 @@ export async function ensureSchema(db) {
   await addColumn(db, "images", "mid", "TEXT"); // 800px version for phones
   await addColumn(db, "reviews", "photo", "TEXT");
   await addColumn(db, "reviews", "photo_mime", "TEXT");
+  // Subcategory, lens mount, sensor size, "compatible with" list (empty = worked out automatically).
+  await addColumn(db, "products", "type", "TEXT");
+  await addColumn(db, "products", "mount", "TEXT");
+  await addColumn(db, "products", "sensor", "TEXT");
+  await addColumn(db, "products", "compat", "TEXT");
+  // New menu (once): "Vidéo" is split between action cameras and stabilisers, tripods move to Supports.
+  const mig = await db.prepare(`SELECT value FROM settings WHERE key = 'mig_families'`).first();
+  if (!mig) {
+    await db.batch([
+      db.prepare(`UPDATE products SET category = 'support' WHERE category = 'video' AND (lower(name) LIKE '%stabilis%' OR lower(name) LIKE '%gimbal%' OR lower(name) LIKE '%ronin%')`),
+      db.prepare(`UPDATE products SET category = 'boitier' WHERE category = 'video'`),
+      db.prepare(`UPDATE products SET category = 'support' WHERE category = 'accessoire' AND (lower(name) LIKE '%trépied%' OR lower(name) LIKE '%trepied%' OR lower(name) LIKE '%tripod%' OR lower(name) LIKE '%monopode%')`),
+      db.prepare(`UPDATE sell_requests SET category = 'boitier' WHERE category = 'video'`),
+      db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('mig_families', '1')`),
+    ]);
+  }
   ready = true;
 }
 
@@ -184,14 +202,8 @@ async function addColumn(db, table, col, type) {
   if (!r.n) await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run();
 }
 
-export const CATEGORIES = {
-  boitier: "Boîtiers",
-  objectif: "Objectifs",
-  video: "Vidéo",
-  audio: "Audio",
-  eclairage: "Éclairage",
-  accessoire: "Accessoires",
-};
+// Product families (menu). Labels and URLs live in catalog.js.
+export const CATEGORIES = Object.fromEntries(Object.entries(FAMILIES).map(([k, f]) => [k, f.label]));
 // Cosmetic grades for used gear (inspired by MPB/KEH), shown on cards, product pages and explained on /garantie#etats.
 export const GRADES = {
   "comme-neuf": { label: "Comme neuf", desc: "Aucune trace visible. Fonctionne parfaitement, souvent avec sa boîte." },
@@ -220,7 +232,7 @@ const PRODUCT_COLS = `p.*, (SELECT id FROM images i WHERE i.product_id = p.id OR
   (SELECT COALESCE(SUM(oi.qty), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
      WHERE oi.product_id = p.id AND o.status != 'annulée' AND o.created_at > datetime('now', '-90 days')) AS sold90`;
 
-export const SORTS = { recent: "Nouveautés", "prix-asc": "Prix croissant", "prix-desc": "Prix décroissant" };
+export const SORTS = { recent: "Nouveautés", "prix-asc": "Prix croissant", "prix-desc": "Prix décroissant", affaires: "Meilleures affaires", occasion: "Occasion d'abord" };
 export const PRICE_RANGES = {
   "0-1000": ["Moins de 1 000 DH", 0, 999],
   "1000-3000": ["1 000 – 3 000 DH", 1000, 3000],
@@ -353,7 +365,11 @@ function cleanProduct(input) {
     new_price: int(input.new_price),
     notes: String(input.notes || "").trim().slice(0, 600),
     specs: String(input.specs || "").trim().slice(0, 2000),
+    mount: SYSTEMS[input.mount] ? input.mount : null,
+    sensor: SENSORS[input.sensor] ? input.sensor : null,
+    compat: String(input.compat || "").trim().slice(0, 300),
   };
+  p.type = TYPES[input.type] && TYPES[input.type].cat === p.category ? input.type : null;
   p.grade = p.condition === "occasion" && GRADES[input.grade] ? input.grade : null;
   if (!p.name) throw new Error("Name is required");
   if (!p.price || p.price < 0) throw new Error("Price is required");
@@ -401,10 +417,10 @@ export async function createProduct(db, input) {
   const slug = await uniqueSlug(db, slugify(`${p.brand} ${p.name}`));
   const row = await db
     .prepare(
-      `INSERT INTO products (slug, name, brand, category, condition, shutter_count, price, old_price, description, stock, active, grade, notes, new_price, specs)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+      `INSERT INTO products (slug, name, brand, category, condition, shutter_count, price, old_price, description, stock, active, grade, notes, new_price, specs, type, mount, sensor, compat)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
     )
-    .bind(slug, p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.stock, p.active, p.grade, p.notes, p.new_price, p.specs)
+    .bind(slug, p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.stock, p.active, p.grade, p.notes, p.new_price, p.specs, p.type, p.mount, p.sensor, p.compat)
     .first();
   await saveImages(db, row.id, input.images);
   return getProduct(db, { id: row.id });
@@ -417,9 +433,10 @@ export async function updateProduct(db, id, input) {
   await db
     .prepare(
       `UPDATE products SET name=?, brand=?, category=?, condition=?, shutter_count=?, price=?, old_price=?, description=?, active=?, grade=?, notes=?, new_price=?, specs=?,
+       type=?, mount=?, sensor=?, compat=?,
        restocked_at = CASE WHEN stock <= 0 AND ? > 0 THEN datetime('now') ELSE restocked_at END, stock=? WHERE id=?`
     )
-    .bind(p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.active, p.grade, p.notes, p.new_price, p.specs, p.stock, p.stock, id)
+    .bind(p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.active, p.grade, p.notes, p.new_price, p.specs, p.type, p.mount, p.sensor, p.compat, p.stock, p.stock, id)
     .run();
   await saveImages(db, id, input.images);
   return getProduct(db, { id });
@@ -787,7 +804,7 @@ export async function kitSuggestions(db, p, limit = 4) {
     const lensBody = (p.category === "boitier" && c.category === "objectif") || (p.category === "objectif" && c.category === "boitier");
     if (lensBody && (!pm || !cm || pm !== cm)) continue;
     // Otherwise never suggest accessories made for another camera system.
-    if (!lensBody && cameraBrands.has(cb) && cb !== brand && !["video", "audio", "eclairage"].includes(c.category)) continue;
+    if (!lensBody && cameraBrands.has(cb) && cb !== brand && !["audio", "eclairage", "support"].includes(c.category)) continue;
     if (!lensBody && mountsHere.length && !mountsHere.includes(brand)) continue;
     let score = 0;
     const codes = textCodes(text);

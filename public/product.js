@@ -78,3 +78,37 @@ document.querySelectorAll("[data-stepper]").forEach((st) => {
   input.addEventListener("blur", () => { if (!input.value) input.value = min; sync(); });
   sync();
 });
+
+// Sticky buy bar: appears once the main buttons have scrolled out of view (and never over the footer).
+(() => {
+  const bar = document.getElementById("buybar"), buy = document.querySelector(".product .buy");
+  if (!bar || !buy || !("IntersectionObserver" in window)) return;
+  let buyGone = false, footSeen = false;
+  const sync = () => { bar.hidden = !(buyGone && !footSeen); document.body.classList.toggle("has-buybar", !bar.hidden); };
+  new IntersectionObserver(([e]) => { buyGone = !e.isIntersecting && e.boundingClientRect.top < 0; sync(); }).observe(buy);
+  const foot = document.querySelector(".foot");
+  if (foot) new IntersectionObserver(([e]) => { footSeen = e.isIntersecting; sync(); }).observe(foot);
+  // Hide while typing (phone keyboard open).
+  document.addEventListener("focusin", (e) => { if (e.target.matches("input, textarea, select")) bar.classList.add("kb"); });
+  document.addEventListener("focusout", () => bar.classList.remove("kb"));
+})();
+
+// Photo counter on the swipeable gallery ("1 / 4").
+(() => {
+  const g = document.querySelector(".gallery"), imgs = g ? g.querySelectorAll("img") : [];
+  if (imgs.length < 2) return;
+  const c = document.createElement("span");
+  c.className = "g-count"; c.setAttribute("aria-hidden", "true");
+  g.parentElement.append(c);
+  const upd = () => (c.textContent = `${Math.round(g.scrollLeft / g.clientWidth) + 1} / ${imgs.length}`);
+  g.addEventListener("scroll", upd, { passive: true }); upd();
+})();
+
+// Recently viewed: remembered on this phone (shown on the homepage).
+(() => {
+  const id = document.getElementById("seen-id")?.textContent.trim();
+  if (!/^\d+$/.test(id || "")) return;
+  const ids = (document.cookie.match(/(?:^|;\s*)tm_seen=([0-9,]*)/)?.[1] || "").split(",").filter((x) => x && x !== id);
+  ids.push(id);
+  document.cookie = `tm_seen=${ids.slice(-8).join(",")}; Path=/; Max-Age=2592000; SameSite=Lax; Secure`;
+})();
