@@ -133,16 +133,3 @@ export function fullTitle(p) {
   const base = `${p.brand && !low(p.name).includes(low(p.brand)) ? p.brand + " " : ""}${p.name}`;
   return p.category === "objectif" && p.mount ? `${base} — ${MOUNTS[p.mount].label}` : base;
 }
-
-// Does this product fit the visitor's camera system? true / false / null (not a lens, or unknown).
-export function fitsSystem(p, sys) {
-  enrich(p);
-  if (!sys || !MOUNTS[sys] || p.category !== "objectif" || !p.mount) return null;
-  return p.mount === sys;
-}
-
-export const SYS_COOKIE = "tm_sys";
-export function readSys(request) {
-  const m = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)tm_sys=([a-z-]+)/);
-  return m && MOUNTS[m[1]] ? m[1] : "";
-}

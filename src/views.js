@@ -1,7 +1,8 @@
 import { POPULAR } from "./search.js";
 import { CATEGORIES, CONDITIONS, SORTS, PRICE_RANGES, GRADES } from "./db.js";
-import { FAMILIES, TYPES, MOUNTS, SENSORS, enrich, familyUrl, typeUrl, mountLine, fullTitle, fitsSystem, brandSlug } from "./catalog.js";
+import { FAMILIES, TYPES, MOUNTS, SENSORS, enrich, familyUrl, typeUrl, mountLine, fullTitle, brandSlug } from "./catalog.js";
 import { fmt } from "./notify.js";
+import { faqItems } from "./policy.js";
 import CSS from "../public/style.css";
 
 // Storefront CSS is inlined in each page (allowed by a CSP hash), so the first paint needs no extra request.
@@ -157,13 +158,13 @@ ${lang === "en" ? "" : `<footer class="foot">
         <a href="${esc(env.INSTAGRAM_URL || "#")}" target="_blank" rel="noopener" aria-label="Instagram">${ICONS.instagram}</a>
       </div>
     </div>
-    <nav aria-label="Boutique"><b>Boutique</b>${Object.entries(FAMILIES).map(([k, f]) => `<a href="${familyUrl(k)}">${f.label}</a>`).join("")}<a href="/occasion">Occasions vérifiées</a><a href="/bonnes-affaires">Bonnes affaires</a><a href="/systeme">Par système</a></nav>
+    <nav aria-label="Boutique"><b>Boutique</b>${Object.entries(FAMILIES).map(([k, f]) => `<a href="${familyUrl(k)}">${f.label}</a>`).join("")}<a href="/occasion">Occasions vérifiées</a><a href="/nouveautes">Nouveautés</a><a href="/bonnes-affaires">Bonnes affaires</a><a href="/systeme">Marques &amp; systèmes</a></nav>
     <nav aria-label="Aide"><b>Aide</b><a href="/faq">Questions fréquentes</a><a href="/suivi">Suivre ma commande</a><a href="/vendre">Vendre mon matériel</a><a href="/livraison-retours">Livraison &amp; retours</a><a href="/garantie">Garantie</a><a href="/avis">Avis clients</a><a href="/a-propos">À propos</a></nav>
     <div><b>Contact</b><a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp : ${esc(prettyPhone(env.WHATSAPP))}</a><span>Réponse rapide, en français ou en darija.</span></div>
   </div>
   <p class="copy">© ${new Date().getFullYear()} ${esc(env.SHOP_NAME || "Techmare Camera")} · Boutique 100&nbsp;% en ligne · Paiement à la livraison</p>
 </footer>`}
-${lang === "en" ? "" : `<script src="/ui.js?v=4" defer></script>
+${lang === "en" ? "" : `<script src="/ui.js?v=5" defer></script>
 <script src="/search.js?v=2" defer></script>`}
 </body>
 </html>`;
@@ -172,18 +173,7 @@ ${lang === "en" ? "" : `<script src="/ui.js?v=4" defer></script>
 // ---------- Menu: desktop dropdowns + phone drawer, built from what's in stock ----------
 // snap = { fam: { boitier: { n, types: {hybride: 3}, mounts: {"sony-e": 2}, best } }, occ, occFam: {}, deals, mounts: {} }
 const cnt = (n) => `<span class="n">${n}</span>`;
-function sysPicker(sys, back) {
-  return `<form class="sys-pick" action="/mon-appareil" method="get">
-    <input type="hidden" name="back" value="${esc(back)}">
-    <label><span>Mon appareil</span><select name="sys" aria-label="Choisir mon appareil">
-      <option value="">Choisir mon appareil…</option>
-      ${Object.entries(MOUNTS).map(([k, m]) => `<option value="${k}"${k === sys ? " selected" : ""}>${m.label} (${m.models})</option>`).join("")}
-      ${sys ? `<option value="aucun">Oublier mon appareil</option>` : ""}
-    </select></label>
-    <button type="submit" class="btn btn-sm">OK</button>
-  </form>`;
-}
-export function navHtml(snap, { sys = "", path = "/", wa = "" } = {}) {
+export function navHtml(snap, { path = "/", wa = "" } = {}) {
   const fams = Object.entries(FAMILIES).filter(([k]) => snap.fam[k]?.n);
   const here = (href) => path === href || path.startsWith(href + "/");
   const cur = (href) => (here(href) ? ` aria-current="page"` : "");
@@ -199,17 +189,30 @@ export function navHtml(snap, { sys = "", path = "/", wa = "" } = {}) {
       <div><b>Raccourcis</b><a href="${familyUrl(k)}">Tout voir${cnt(f.n)}</a>${f.occ ? `<a href="/occasion/${FAMILIES[k].slug}">D'occasion${cnt(f.occ)}</a>` : ""}${f.neuf ? `<a href="${familyUrl(k)}?cond=neuf">Neuf${cnt(f.neuf)}</a>` : ""}</div>
     </div>${feat(f.best)}</div>`;
   };
+  const brands = Object.entries(snap.brands || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
+  const brandLinks = brands.map(([b, n]) => `<a href="/marque/${esc(brandSlug(b))}">${esc(b)}${cnt(n)}</a>`).join("");
+  const sysLinks = Object.entries(snap.mounts).map(([m, n]) => `<a href="/systeme/${m}">${MOUNTS[m].label}${cnt(n)}</a>`).join("");
+  const helpLinks = `<a href="/suivi">Suivre ma commande</a><a href="/livraison-retours">Livraison &amp; retours</a><a href="/garantie">Garantie</a><a href="/faq">Questions fréquentes</a><a href="/vendre">Vendre mon matériel</a>`;
+  // Collections: verified used gear, newest arrivals, best deals.
   const occPanel = `<div class="mn-panel"><div class="mn-cols">
-    <div><b>Occasion vérifiée</b><a href="/occasion">Tout l'occasion${cnt(snap.occ)}</a>${Object.entries(snap.occFam).map(([k, n]) => `<a href="/occasion/${FAMILIES[k].slug}">${FAMILIES[k].label}${cnt(n)}</a>`).join("")}</div>
-    <div><b>Prix</b>${snap.deals ? `<a href="/bonnes-affaires">Bonnes affaires${cnt(snap.deals)}</a>` : ""}<a href="/occasion?sort=prix-asc">Les moins chères d'abord</a></div>
+    ${snap.occ ? `<div><b>Occasion vérifiée</b><a href="/occasion">Tout l'occasion${cnt(snap.occ)}</a>${Object.entries(snap.occFam).map(([k, n]) => `<a href="/occasion/${FAMILIES[k].slug}">${FAMILIES[k].label}${cnt(n)}</a>`).join("")}</div>` : ""}
+    <div><b>Collections</b><a href="/nouveautes">Nouveautés</a>${snap.deals ? `<a href="/bonnes-affaires">Bonnes affaires${cnt(snap.deals)}</a>` : ""}${snap.occ ? `<a href="/occasion?sort=prix-asc">Occasions, prix croissant</a>` : ""}</div>
     <div><b>Confiance</b><a href="/garantie#etats">Nos états d'occasion</a><a href="/garantie">Garantie et tests</a></div>
   </div></div>`;
-  const sysPanel = `<div class="mn-panel"><div class="mn-sys">${Object.entries(snap.mounts).map(([m, n]) => `<a class="sys-tile" href="/systeme/${m}"><b>${MOUNTS[m].label}</b><span>${n} article${n > 1 ? "s" : ""}</span></a>`).join("")}</div>${sysPicker(sys, path)}</div>`;
+  const brandPanel = `<div class="mn-panel"><div class="mn-cols">
+    ${sysLinks ? `<div><b>Par système</b>${sysLinks}<a href="/systeme">Tous les systèmes</a></div>` : ""}
+    ${brandLinks ? `<div class="mn-brands"><b>Par marque</b>${brandLinks}</div>` : ""}
+  </div></div>`;
+  const helpPanel = `<div class="mn-panel mn-help"><div class="mn-cols">
+    <div><b>Commande</b>${helpLinks}</div>
+    <div><b>Contact</b><a href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a><span class="mn-note">Réponse rapide, en français ou en darija.</span><a href="/a-propos">À propos</a></div>
+  </div></div>`;
   const desktop = `<nav class="main-nav" aria-label="Catégories">
     <div class="mn-left">${fams.map(([k, f]) => `<div class="mn-item"><a class="mn-top" href="${familyUrl(k)}"${cur(familyUrl(k))}>${f.short || f.label}</a>${panel(k)}</div>`).join("")}</div>
     <div class="mn-right">
-      ${snap.occ ? `<div class="mn-item"><a class="mn-top" href="/occasion"${cur("/occasion")}>Occasions</a>${occPanel}</div>` : ""}
-      ${Object.keys(snap.mounts).length ? `<div class="mn-item"><a class="mn-top" href="/systeme"${cur("/systeme")}>Par système</a>${sysPanel}</div>` : ""}
+      <div class="mn-item"><a class="mn-top" href="${snap.occ ? "/occasion" : "/nouveautes"}"${cur("/occasion") || cur("/nouveautes") || cur("/bonnes-affaires")}>${snap.occ ? "Occasions" : "Nouveautés"}</a>${occPanel}</div>
+      ${brandLinks || sysLinks ? `<div class="mn-item"><a class="mn-top" href="/systeme"${cur("/systeme") || cur("/marque")}>Marques</a>${brandPanel}</div>` : ""}
+      <div class="mn-item"><a class="mn-top" href="/faq"${cur("/faq") || cur("/suivi") || cur("/livraison-retours") || cur("/garantie") || cur("/vendre")}>Aide</a>${helpPanel}</div>
     </div>
   </nav>`;
   const drawer = `<div class="drawer" id="menu">
@@ -217,16 +220,19 @@ export function navHtml(snap, { sys = "", path = "/", wa = "" } = {}) {
   <div class="drawer-panel" role="dialog" aria-modal="true" aria-label="Menu">
     <div class="drawer-head"><b>Menu</b><a class="drawer-x" href="#" data-close aria-label="Fermer le menu">${ICONS.close}</a></div>
     <form class="search" action="/" method="get" role="search"><input type="search" name="q" placeholder="Rechercher…" aria-label="Rechercher un produit" enterkeyhint="search" autocomplete="off"></form>
-    ${sys ? `<details class="sys-chip"><summary>📷 ${MOUNTS[sys].label} · <u>changer</u></summary>${sysPicker(sys, path)}</details>` : `<details class="sys-chip"><summary>📷 Choisir mon appareil</summary>${sysPicker(sys, path)}</details>`}
     <div class="drawer-list">
+      <p class="dl-label">Boutique</p>
       ${fams.map(([k, f]) => `<details class="dl-fam"${here(familyUrl(k)) ? " open" : ""}><summary${here(familyUrl(k)) ? ' class="on"' : ""}>${f.label}${cnt(snap.fam[k].n)}</summary>
         <div class="dl-sub"><a href="${familyUrl(k)}"><b>Tout voir</b>${cnt(snap.fam[k].n)}</a>${typeLinks(k)}${k === "objectif" ? mountLinks(k) : ""}</div></details>`).join("")}
+      <p class="dl-label">Collections</p>
       ${snap.occ ? `<a class="dl-row${here("/occasion") ? " on" : ""}" href="/occasion">Occasions vérifiées${cnt(snap.occ)}</a>` : ""}
+      <a class="dl-row${here("/nouveautes") ? " on" : ""}" href="/nouveautes">Nouveautés</a>
       ${snap.deals ? `<a class="dl-row${here("/bonnes-affaires") ? " on" : ""}" href="/bonnes-affaires">Bonnes affaires${cnt(snap.deals)}</a>` : ""}
-      ${Object.keys(snap.mounts).length ? `<details class="dl-fam"><summary>Par système</summary><div class="dl-sub">${Object.entries(snap.mounts).map(([m, n]) => `<a href="/systeme/${m}">${MOUNTS[m].label}${cnt(n)}</a>`).join("")}</div></details>` : ""}
+      ${brandLinks || sysLinks ? `<details class="dl-fam"${here("/systeme") || here("/marque") ? " open" : ""}><summary>Marques &amp; systèmes</summary><div class="dl-sub">${sysLinks}${brandLinks}</div></details>` : ""}
     </div>
     <nav class="drawer-help" aria-label="Aide">
-      <a href="/suivi">Suivre ma commande</a><a href="/livraison-retours">Livraison &amp; retours</a><a href="/garantie">Garantie</a><a href="/vendre">Vendre mon matériel</a><a href="/faq">Questions fréquentes</a>
+      <p class="dl-label">Aide</p>
+      ${helpLinks}
       <a class="dl-wa" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${ICONS.whatsapp}WhatsApp</a>
     </nav>
   </div>
@@ -287,21 +293,20 @@ function cardImg(p, i) {
 
 const PLACEHOLDER = `<div class="ph"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="6" y="18" width="52" height="36" rx="6"/><path d="M22 18l4-7h12l4 7"/><circle cx="32" cy="36" r="10"/></svg></div>`;
 
-export function productCards(products, { sys = "" } = {}) {
+export function productCards(products) {
   return products
     .map((p, i) => {
       enrich(p);
-      const fit = fitsSystem(p, sys);
       const ml = mountLine(p);
-      return `<div class="card-wrap"><a class="card${p.stock <= 0 ? " is-sold" : ""}${fit === false ? " no-fit" : ""}" href="/p/${esc(p.slug)}">
+      return `<div class="card-wrap"><a class="card${p.stock <= 0 ? " is-sold" : ""}" href="/p/${esc(p.slug)}">
   <div class="thumb">${p.cover ? cardImg(p, i) : PLACEHOLDER}<div class="badges">${badges(p)}</div></div>
   <div class="info">
     ${p.brand ? `<div class="brand-name">${esc(p.brand)}</div>` : ""}
     <div class="name">${esc(p.name)}</div>
     ${ml ? `<div class="mount">${esc(ml)}</div>` : ""}
     ${p.condition === "occasion" && (gradeLabel(p) || p.shutter_count != null) ? `<div class="shutter">${[gradeLabel(p), p.shutter_count != null ? `${fmt(p.shutter_count)} décl.` : ""].filter(Boolean).join(" · ")}</div>` : ""}
-    ${fit === true ? `<div class="fit ok">✓ Compatible ${esc(MOUNTS[sys].label)}</div>` : fit === false ? `<div class="fit no">Ne convient pas à votre ${esc(MOUNTS[sys].label)}</div>` : ""}
     <div class="row">${price(p)}</div>
+    ${p.stock === 1 ? `<div class="avail low">Dernière pièce</div>` : ""}
   </div>
 </a>${favBtn(p)}</div>`;
     })
@@ -337,30 +342,40 @@ function photoWall(photos) {
 </section>`;
 }
 
+// Four key questions on the homepage, same wording as /faq.
+const TEASER = ["Dois-je payer en ligne ?", "Puis-je tester le matériel avant de payer ?", "Combien coûte la livraison ?", "L'occasion est-elle garantie ?"];
+function faqTeaser(env, rules) {
+  const all = faqItems(env, rules).flatMap(([, qs]) => qs);
+  const items = TEASER.map((q) => all.find(([x]) => x === q)).filter(Boolean);
+  return `<section class="faq-teaser" aria-labelledby="faqt-title"><div class="sys-group-head"><h2 id="faqt-title">Questions fréquentes</h2><a class="link" href="/faq">Toutes les questions</a></div>
+  <div class="faq">${items.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</div></section>`;
+}
+
 const MIN_REVIEWS_SHOWN = 5; // below this, ratings look thin: keep them on /avis and product pages only
 
 // Filters + grid shared by every listing. Values with no product are never offered.
 function listSection(env, products, c) {
-  const { base, f, facets = {}, sys = "" } = c;
+  const { base, f, facets = {} } = c;
   const params = (changes = {}) => {
     const sp = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q: f.q, cond: f.cond, grade: f.grade, brand: f.brand, mount: f.mount, price: f.price, sort: f.sort, ...changes })) if (v && !(k === "sort" && v === "recent")) sp.set(k, v);
+    for (const [k, v] of Object.entries({ q: f.q, cond: f.cond, grade: f.grade, type: f.type, brand: f.brand, mount: f.mount, sensor: f.sensor, price: f.price, sort: f.sort, ...changes })) if (v && !(k === "sort" && v === "recent")) sp.set(k, v);
     const qs = sp.toString();
     return qs ? `?${qs}` : "";
   };
   const opt = (val, label, cur) => `<option value="${esc(val)}"${val === (cur || "") ? " selected" : ""}>${esc(label)}</option>`;
-  const active = !!(f.brand || f.price || f.cond || f.grade || f.mount);
+  const active = !!(f.brand || f.price || f.cond || f.grade || f.mount || f.type || f.sensor);
   const fx = facets;
   const brandOpts = (fx.brands || []).filter(([b, n]) => n || b === f.brand);
   const gradeOpts = Object.entries(GRADES).filter(([k]) => (fx.grades || {})[k] || k === f.grade);
   const mountOpts = Object.entries(fx.mounts || {});
+  const typeOpts = Object.entries(TYPES).filter(([k]) => (fx.types || {})[k] || k === f.type);
+  const sensorOpts = Object.entries(SENSORS).filter(([k]) => (fx.sensors || {})[k] || k === f.sensor);
   const condOpts = Object.entries(CONDITIONS).filter(([k]) => (fx.conds || {})[k] || k === f.cond);
   const priceOpts = Object.entries(PRICE_RANGES).filter(([k]) => (fx.prices || {})[k] || k === f.price);
   const data = esc(JSON.stringify(c.live || []));
   const ranges = esc(JSON.stringify(Object.fromEntries(Object.entries(PRICE_RANGES).map(([k, [, a, b]]) => [k, [a, b]]))));
   return `
 ${c.chips && c.chips.length > 1 ? `<nav class="chips-row" aria-label="Sous-catégories">${c.chips.map((ch) => `<a class="chip${ch.on ? " on" : ""}" href="${esc(ch.href)}"${ch.on ? ' aria-current="page"' : ""}>${esc(ch.label)}${ch.n != null ? ` <span class="n">${ch.n}</span>` : ""}</a>`).join("")}</nav>` : ""}
-${c.picker || ""}
 <div class="list-head">
   <${c.hTag || "h2"} class="list-title">${c.title} <span class="count">${products.length}</span></${c.hTag || "h2"}>
   <details class="filters-panel"${active || (f.sort && f.sort !== "recent") ? " open" : ""}>
@@ -370,17 +385,19 @@ ${c.picker || ""}
       ${f.q ? `<input type="hidden" name="q" value="${esc(f.q)}">` : ""}
       ${condOpts.length > 1 || f.cond ? `<label>État<select name="cond">${opt("", "Neuf et occasion", f.cond)}${condOpts.map(([k, v]) => opt(k, `${v} (${fx.conds[k] || 0})`, f.cond)).join("")}</select></label>` : ""}
       ${gradeOpts.length ? `<label>Usure <small>(occasion)</small><select name="grade">${opt("", "Tous les états", f.grade)}${gradeOpts.map(([k, g]) => opt(k, `${g.label} (${fx.grades[k] || 0})`, f.grade)).join("")}</select></label>` : ""}
+      ${typeOpts.length > 1 || f.type ? `<label>Type<select name="type">${opt("", "Tous les types", f.type)}${typeOpts.map(([k, t]) => opt(k, `${t.label} (${fx.types[k] || 0})`, f.type)).join("")}</select></label>` : ""}
       ${mountOpts.length > 1 || f.mount ? `<label>Monture<select name="mount">${opt("", "Toutes", f.mount)}${mountOpts.map(([k, n]) => opt(k, `${MOUNTS[k].label} (${n})`, f.mount)).join("")}</select></label>` : ""}
+      ${sensorOpts.length > 1 || f.sensor ? `<label>Capteur<select name="sensor">${opt("", "Tous", f.sensor)}${sensorOpts.map(([k, l]) => opt(k, `${l} (${fx.sensors[k] || 0})`, f.sensor)).join("")}</select></label>` : ""}
       ${brandOpts.length > 1 || f.brand ? `<label>Marque<select name="brand">${opt("", "Toutes", f.brand)}${brandOpts.map(([b, n]) => opt(b, `${b} (${n})`, f.brand)).join("")}</select></label>` : ""}
       ${priceOpts.length > 1 || f.price ? `<label>Prix<select name="price">${opt("", "Tous les prix", f.price)}${priceOpts.map(([k, [label]]) => opt(k, `${label} (${fx.prices[k]})`, f.price)).join("")}</select></label>` : ""}
       <label>Trier par<select name="sort">${Object.entries(SORTS).map(([k, label]) => opt(k, label, f.sort || "recent")).join("")}</select></label>
-      <div class="filter-btns"><button type="submit" class="btn btn-primary" data-live-btn>Voir ${products.length} produit${products.length > 1 ? "s" : ""}</button>${active ? `<a class="link" href="${esc(base + params({ cond: "", grade: "", brand: "", mount: "", price: "" }))}">Tout effacer</a>` : ""}</div>
+      <div class="filter-btns"><button type="submit" class="btn btn-primary" data-live-btn>Voir ${products.length} produit${products.length > 1 ? "s" : ""}</button>${active ? `<a class="link" href="${esc(base + params({ cond: "", grade: "", type: "", brand: "", mount: "", sensor: "", price: "" }))}">Tout effacer</a>` : ""}</div>
     </form>
   </details>
 </div>
 ${c.note || ""}
 ${products.length
-  ? `<section class="grid" aria-label="Produits">${productCards(products, { sys })}</section>`
+  ? `<section class="grid" aria-label="Produits">${productCards(products)}</section>`
   : `<div class="empty">${c.empty || `Aucun produit ne correspond. <a href="${esc(base)}">Voir tout</a>`}</div>`}`;
 }
 
@@ -392,11 +409,6 @@ const crumbsLd = (crumbs, origin) => ({
   "@type": "BreadcrumbList",
   itemListElement: crumbs.map(([name, href], i) => ({ "@type": "ListItem", position: i + 1, name, item: `${origin}${href}` })),
 });
-
-export function sysBar(sys, back, show) {
-  if (!show) return "";
-  return `<div class="sys-bar">${sys ? `<span>📷 Votre appareil : <b>${esc(MOUNTS[sys].label)}</b>. Les articles compatibles s'affichent en premier.</span>` : `<span><b>Quel appareil avez-vous ?</b> On vous montre ce qui est compatible.</span>`}${sysPicker(sys, back)}</div>`;
-}
 
 // Category, subcategory, used, deals, brand and system pages.
 export function listingPage(env, products, c) {
@@ -427,14 +439,15 @@ export function systemsIndex(env, mounts, origin) {
   });
 }
 
-export function homePage(env, products, f, origin = "", { reviews = [], summary = { count: 0 }, sold = [], featured = null, covers = {}, partial = false, photos = [], facets = {}, live = [], sys = "", seen = [], searchNote = "", fams = [] } = {}) {
+export function homePage(env, products, f, origin = "", { reviews = [], summary = { count: 0 }, sold = [], featured = null, covers = {}, partial = false, photos = [], facets = {}, live = [], seen = [], searchNote = "", fams = [], total = 0, usedRow = [], dealsRow = [], mounts = {}, occCount = 0, dealCount = 0, rules = null } = {}) {
   const { q } = f;
-  const filtered = !!(q || f.brand || f.price || f.grade || f.cond || f.mount || (f.sort && f.sort !== "recent"));
+  const filtered = !!(q || f.brand || f.price || f.grade || f.cond || f.mount || f.type || f.sensor || (f.sort && f.sort !== "recent"));
   const showReviews = summary.count >= MIN_REVIEWS_SHOWN;
   const bubble = (href, label, key, img) => `<a class="cat" href="${href}">
       <span class="cat-img">${img ? `<img src="/img/${img}/t" width="480" height="480" alt="" decoding="async">` : ICONS["cam_" + key] || ICONS.grid}</span>
       <span class="cat-label">${label}</span></a>`;
   const wa = `https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je cherche : ${q || ""}`)}`;
+  const row = (title, sub, list, href, n) => (!filtered && list.length ? `<section class="home-row"><div class="sys-group-head"><h2>${title}</h2><a class="link" href="${href}">Tout voir${n ? ` (${n})` : ""}</a></div><p class="muted">${sub}</p><div class="grid small">${productCards(list).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : "");
   const searchEnd = q ? `<div class="search-end"><p><b>Vous ne trouvez pas exactement ce qu'il vous faut ?</b> On peut le chercher pour vous.</p><a class="btn wa-btn" href="${wa}" target="_blank" rel="noopener">${ICONS.whatsapp}Demander « ${esc(q)} » sur WhatsApp</a></div>` : "";
 
   return layout(env, {
@@ -478,22 +491,26 @@ ${q ? "" : `<section class="hero${featured ? " has-feature" : ""}">
 <nav class="cats" aria-label="Catégories">
   ${fams.map((k) => bubble(familyUrl(k), FAMILIES[k].short || FAMILIES[k].label, k, covers[k]?.cover)).join("")}
   ${covers._occ ? bubble("/occasion", "Occasions", "occasion", covers._occ) : ""}
-  ${bubble("/systeme", "Par système", "systeme", null)}
-</nav>`}
+</nav>
+${Object.keys(mounts).length ? `<nav class="sys-strip" aria-label="Par système"><span>Par système</span>${Object.entries(mounts).map(([m, n]) => `<a class="chip" href="/systeme/${m}">${MOUNTS[m].label} <span class="n">${n}</span></a>`).join("")}</nav>` : ""}`}
 ${q ? `<h1 class="page-title">Résultats pour « ${esc(q)} »</h1><form class="search results-search" action="/" method="get" role="search">
   <input type="search" name="q" value="${esc(q)}" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
 </form>` : ""}
 ${listSection(env, products, {
-  base: "/", f, facets, live, sys,
-  title: q ? "Résultats" : filtered ? "Sélection" : "Nouveautés",
+  base: "/", f, facets, live,
+  title: q ? "Résultats" : filtered ? "Sélection" : "Derniers arrivages",
   note: `${searchNote}${partial ? `<p class="notice">Pas de résultat exact pour « ${esc(q)} ». Voici les produits les plus proches.</p>` : ""}`,
   empty: q ? `<p>Aucun résultat pour « ${esc(q)} ».</p><div class="popular center">${POPULAR.map((t) => `<a class="chip" href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>` : "",
 })}
+${!filtered && total > products.length ? `<p class="more-link"><a class="btn ghost" href="/nouveautes">Voir toutes les nouveautés (${total})</a></p>` : ""}
 ${searchEnd}
+${row("Occasions vérifiées", "Testées, notées honnêtement et garanties.", usedRow, "/occasion", occCount)}
+${row("Bonnes affaires", "Les plus grosses économies du moment.", dealsRow, "/bonnes-affaires", dealCount)}
 ${!filtered && seen.length ? `<section class="seen-row"><h2>Vus récemment</h2><div class="grid small">${productCards(seen).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}
 ${!filtered ? compareBlock(env) : ""}
 ${!filtered && photos.length >= MIN_PHOTOS_SHOWN ? photoWall(photos) : ""}
 ${!filtered && showReviews ? reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length }) : ""}
+${!filtered && rules ? faqTeaser(env, rules) : ""}
 ${sold.length ? `<section class="sold-row"><h2>Récemment vendus</h2><p class="muted">Ils ont déjà trouvé preneur. Écrivez-nous si vous cherchez le même.</p><div class="grid small">${productCards(sold).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`,
   });
 }
@@ -515,23 +532,55 @@ function descHtml(text) {
   return `<div class="desc">${html}</div>`;
 }
 
-export function productPage(env, p, origin, { reviews = [], summary = { count: 0 }, similar = [], added = false, kitAdded = false, inCart = new Set(), kit = [], kitTitle = "", alerted = false, alertError = "", delivery = null, related = [], sys = "", hasFF = false } = {}) {
+// Lens facts read from the product name or spec sheet only (nothing guessed): "24-70mm", "f/2.8".
+function lensInfo(p) {
+  const src = `${p.name} ${p.specs || ""}`;
+  const fm = src.match(/(\d{1,3}(?:[.,]\d)?(?:\s*-\s*\d{1,3}(?:[.,]\d)?)?)\s*mm/i);
+  const am = src.match(/\bf\s*\/\s*(\d{1,2}(?:[.,]\d{1,2})?(?:\s*-\s*\d{1,2}(?:[.,]\d{1,2})?)?)/i);
+  return { focal: fm ? `${fm[1].replace(/\s+/g, "")} mm` : "", aperture: am ? `f/${am[1].replace(/\s+/g, "")}` : "" };
+}
+// "Inclus : …" / "Dans la boîte : …" line of the description.
+const includedOf = (text) => (String(text || "").match(/^\s*(?:Inclus|Dans la boîte)\s*:\s*(.+)$/im) || [])[1]?.trim() || "";
+
+// Used items: one clear condition report, built only from what the shop entered for this unit.
+function conditionReport(env, p, { lens, included, realPhotos, specSheet }) {
+  const g = GRADES[p.grade];
+  const optics = specSheet.find(([, k]) => /optique|lentille|verre|optical/i.test(k));
+  const rows = [
+    ["Aspect", g ? `<b>${esc(g.label)}</b> <span class="muted">${esc(g.desc)}</span> <a class="what" href="/garantie#etats">Nos états</a>` : "Occasion vérifiée"],
+    p.category === "boitier" && p.shutter_count != null && ["Déclenchements", `<b>${fmt(p.shutter_count)}</b> ${wearMeter(p.shutter_count)}`],
+    p.category === "objectif" && optics && ["Optique", esc(optics[2])],
+    p.notes && ["À savoir", `<span class="cr-defect">${esc(p.notes)}</span>`],
+    included && ["Inclus", esc(included)],
+    ["Photos", realPhotos ? "Photos réelles de cet exemplaire" : "Photos d'illustration : demandez les photos réelles sur WhatsApp"],
+    ["Contrôle", `Testé avant l'envoi · garantie ${esc(env.WARRANTY_USED_MONTHS || "3")} mois · vous testez à la livraison`],
+  ].filter(Boolean);
+  return `<section class="cond-report" aria-labelledby="cr-title"><h2 id="cr-title">Rapport d'état</h2><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
+}
+
+export function productPage(env, p, origin, { reviews = [], summary = { count: 0 }, similar = [], added = false, kitAdded = false, inCart = new Set(), kit = [], kitTitle = "", alerted = false, alertError = "", delivery = null, related = [], hasFF = false } = {}) {
   enrich(p);
   const fam = FAMILIES[p.category];
   const crumbs = [["Accueil", "/"], [fam?.label || "Boutique", familyUrl(p.category)]];
   if (p.category === "objectif" && p.mount) crumbs.push([MOUNTS[p.mount].label, `/objectifs/${p.mount}`]);
   else if (p.type && TYPES[p.type]) crumbs.push([TYPES[p.type].label, typeUrl(p.type)]);
   const title = fullTitle(p);
-  const fit = fitsSystem(p, sys);
   // "Compatible avec": bodies a lens fits / lenses a body takes / models a battery fits.
   const relLinks = related.slice(0, 3).map((r) => `<a href="/p/${esc(r.slug)}">${esc(r.name.replace(/\s*\(.*?\)|\s*\+.*$/g, ""))}</a>`).join(", ");
   const compatHtml =
-    fit === false ? `<p class="compat no">✕ Ne convient pas à votre ${esc(MOUNTS[sys].label)}. <a href="/objectifs/${sys}">Voir les objectifs ${esc(MOUNTS[sys].label)}</a></p>`
-    : p.category === "objectif" && p.mount ? `<p class="compat">${fit ? `✓ Compatible avec votre ${esc(MOUNTS[sys].label)}` : `Pour appareils ${esc(MOUNTS[p.mount].label)}`}${relLinks ? ` · en boutique : ${relLinks}` : ""}${p.sensor === "apsc" && hasFF ? `<small>Sur un plein format, l'image est recadrée (mode APS-C).</small>` : ""}</p>`
+    p.category === "objectif" && p.mount ? `<p class="compat">Pour appareils ${esc(MOUNTS[p.mount].label)}${relLinks ? ` · en boutique : ${relLinks}` : ""}${p.sensor === "apsc" && hasFF ? `<small>Sur un plein format, l'image est recadrée (mode APS-C).</small>` : ""}</p>`
     : p.category === "boitier" && p.mount ? (related.length ? `<p class="compat">Objectifs compatibles : ${relLinks} · <a href="/objectifs/${p.mount}">voir tout</a></p>` : `<p class="compat">Monture ${esc(MOUNTS[p.mount].label)} · <a href="/objectifs/${p.mount}">objectifs compatibles</a></p>`)
     : p.compat ? `<p class="compat">Compatible avec : ${esc(p.compat)}</p>` : "";
   const months = env.WARRANTY_USED_MONTHS || "3";
-  const facts = [
+  const lens = p.category === "objectif" ? lensInfo(p) : {};
+  const included = includedOf(p.description);
+  const facts = p.category === "objectif" ? [
+    ["État", p.condition === "occasion" ? GRADES[p.grade]?.label || "Occasion vérifiée" : "Neuf"],
+    p.mount && ["Monture", MOUNTS[p.mount].label, p.sensor ? SENSORS[p.sensor] : ""],
+    lens.focal && ["Focale", lens.focal],
+    lens.aperture && ["Ouverture", lens.aperture],
+    ["Garantie", p.condition === "occasion" ? `${months} mois` : "Fabricant"],
+  ].filter(Boolean).slice(0, 4) : [
     p.condition === "occasion" ? ["État", GRADES[p.grade]?.label || "Occasion vérifiée"] : ["État", "Neuf"],
     p.condition === "occasion" && p.shutter_count != null ? ["Déclenchements", `${fmt(p.shutter_count)}`, shutterWear(p.shutter_count)?.[0]] : p.mount ? ["Monture", MOUNTS[p.mount].label, p.sensor ? SENSORS[p.sensor] : ""] : p.type ? ["Type", TYPES[p.type].one] : null,
     p.condition === "occasion" && p.shutter_count != null && p.mount ? ["Monture", MOUNTS[p.mount].label, p.sensor ? SENSORS[p.sensor] : ""] : null,
@@ -557,7 +606,6 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
     ["Catégorie", `<a href="${familyUrl(p.category)}">${esc(CATEGORIES[p.category] || p.category)}</a>${p.type && TYPES[p.type] ? ` › <a href="${typeUrl(p.type)}">${esc(TYPES[p.type].label)}</a>` : ""}`],
     p.mount && ["Monture", `<a href="/systeme/${p.mount}">${esc(MOUNTS[p.mount].label)}</a>${p.sensor ? ` · ${SENSORS[p.sensor]}` : ""}`],
     ["État", p.condition === "occasion" && GRADES[p.grade] ? `${esc(GRADES[p.grade].label)} <a class="what" href="/garantie#etats">Nos états</a>` : esc(CONDITIONS[p.condition] || p.condition)],
-    p.condition === "occasion" && p.shutter_count != null && ["Déclenchements", `${fmt(p.shutter_count)} ${wearMeter(p.shutter_count)}`],
     ["Disponibilité", p.stock > 0 ? (p.stock === 1 ? "Dernière pièce" : "En stock") : "Vendu"],
   ].filter(Boolean);
   const buy =
@@ -648,19 +696,19 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
     ${save ? `<p class="saving">Prix neuf : <s>${fmt(p.new_price)} DH</s> · <b>Vous économisez ${fmt(save)} DH</b> (−${Math.round((save / p.new_price) * 100)} %)</p>` : ""}
     ${p.stock > 0 ? deliveryHtml : ""}
     <ul class="facts">${facts.map(([k, v, sub]) => `<li><span>${esc(k)}</span><b>${esc(v)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</li>`).join("")}</ul>
+    ${p.condition === "occasion" ? conditionReport(env, p, { lens, included, realPhotos, specSheet }) : ""}
     ${compatHtml}
     ${buy}
     <div class="ask-row">
-      <a class="btn ghost wa-ask" href="https://wa.me/${esc(env.WHATSAPP)}?text=${waText}" target="_blank" rel="noopener">Une question ? WhatsApp</a>
+      <a class="wa-ask" href="https://wa.me/${esc(env.WHATSAPP)}?text=${waText}" target="_blank" rel="noopener">${ICONS.whatsapp}<span>Une question ? <b>Écrire sur WhatsApp</b></span></a>
       ${favBtn(p, "fav fav-lg")}
     </div>
     ${p.stock > 0 && ["boitier", "objectif"].includes(p.category) ? `<a class="trade-in" href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je voudrais échanger mon matériel contre : ${[p.brand, p.name].filter(Boolean).join(" ")} (${fmt(p.price)} DH)
 ${origin}/p/${p.slug}
 
-Mon matériel : (modèle, état, accessoires)`)}" target="_blank" rel="noopener">${ICONS.swap || "⇄"}<span><b>Échangez votre ancien matériel</b><small>On reprend votre appareil ou objectif, la valeur est déduite du prix.</small></span></a>` : ""}
+Mon matériel : (modèle, état, accessoires)`)}" target="_blank" rel="noopener">${ICONS.swap || "⇄"}<span>Vous avez un ancien appareil ou objectif ? <b>Proposez un échange</b></span></a>` : ""}
     ${trustBlock(env, p)}
     <dl class="specs">${specs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
-    ${p.condition === "occasion" && p.notes ? `<div class="notes"><b>À savoir sur cet exemplaire</b><p>${esc(p.notes)}</p></div>` : ""}
     ${p.description ? descHtml(p.description) : ""}
     ${specSheet.length ? `<details class="spec-sheet" open><summary>Caractéristiques</summary><table>${specSheet.map(([, k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table></details>` : ""}
     ${kit.length ? `<section class="kit" id="kit" aria-labelledby="kit-title">
@@ -887,7 +935,7 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=25">
+<link rel="stylesheet" href="/style.css?v=26">
 <link rel="stylesheet" href="/admin.css?v=14">
 </head><body class="admin">
 <header class="top">

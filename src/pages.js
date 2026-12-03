@@ -2,6 +2,7 @@
 // Settings like warranty length and delivery delay come from wrangler.jsonc "vars".
 import { layout, esc } from "./views.js";
 import { GRADES } from "./db.js";
+import { deliveryFeesText } from "./policy.js";
 
 export const INFO_PAGES = ["/a-propos", "/livraison-retours", "/garantie"];
 
@@ -20,7 +21,7 @@ function page(env, origin, path, { title, description, body }) {
   });
 }
 
-export function infoPage(env, origin, path) {
+export function infoPage(env, origin, path, rules) {
   const months = esc(env.WARRANTY_USED_MONTHS || "3");
   const delay = esc(env.DELIVERY_DELAY || "24 à 72 h");
 
@@ -37,7 +38,7 @@ export function infoPage(env, origin, path) {
 <ul class="points">
   <li><b>Vous testez avant de payer.</b> À la livraison, vous ouvrez le colis et vous essayez le matériel. S'il ne vous convient pas, vous ne payez rien.</li>
   <li><b>Chaque occasion est vérifiée.</b> Nombre de déclenchements, capteur, autofocus, écran, boutons et batterie : on contrôle tout avant de mettre en vente.</li>
-  <li><b>Des photos de l'article réel.</b> Les défauts éventuels sont montrés et décrits, pas cachés.</li>
+  <li><b>Des défauts montrés, pas cachés.</b> Chaque particularité d'un exemplaire est écrite dans sa fiche. Quand la fiche n'a que des photos d'illustration, c'est indiqué, et on vous envoie des photos réelles sur WhatsApp.</li>
   <li><b>Une garantie sur l'occasion.</b> ${months} mois de garantie sur le matériel d'occasion. <a href="/garantie">Voir la garantie</a></li>
   <li><b>Des prix clairs.</b> Le prix affiché est le prix payé pour l'article, sans frais cachés.</li>
 </ul>
@@ -73,7 +74,7 @@ export function infoPage(env, origin, path) {
 <ul class="points">
   <li><b>Partout au Maroc.</b> Nous livrons dans toutes les villes.</li>
   <li><b>Délai : ${delay}</b> après la confirmation de votre commande par téléphone.</li>
-  <li><b>Frais de livraison :</b> ils vous sont annoncés lors de l'appel de confirmation, avant l'envoi. Aucune surprise à la réception.</li>
+  <li><b>Frais de livraison :</b> ${esc(deliveryFeesText(rules))}</li>
   <li><b>Paiement à la livraison</b>, en espèces, au livreur. Aucun paiement en ligne.</li>
 </ul>
 

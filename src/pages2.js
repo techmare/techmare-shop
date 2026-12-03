@@ -3,43 +3,13 @@ import { layout, esc } from "./views.js";
 import { CATEGORIES } from "./db.js";
 import { fmt } from "./notify.js";
 import { POPULAR } from "./search.js";
+import { faqItems } from "./policy.js";
 
 const waLink = (env, text) => `https://wa.me/${esc(env.WHATSAPP)}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 
 // ---------------- FAQ ----------------
-function faqItems(env) {
-  const months = env.WARRANTY_USED_MONTHS || "3";
-  const delay = env.DELIVERY_DELAY || "24 à 72 h";
-  return [
-    ["Commande & paiement", [
-      ["Comment passer commande ?", "Ajoutez vos articles au panier, puis indiquez votre nom, votre téléphone et votre ville. C'est tout : pas de compte à créer. On vous appelle ensuite pour confirmer la commande avant l'envoi."],
-      ["Dois-je payer en ligne ?", "Non. Vous payez en espèces au livreur, à la réception du colis. Aucune carte bancaire n'est demandée sur le site."],
-      ["Puis-je tester le matériel avant de payer ?", "Oui. À la livraison, ouvrez le colis devant le livreur et essayez le matériel. S'il ne vous convient pas, vous pouvez refuser le colis sans rien payer."],
-      ["Puis-je modifier ou annuler ma commande ?", "Oui, tant qu'elle n'est pas expédiée. Écrivez-nous sur WhatsApp avec votre numéro de commande."],
-    ]],
-    ["Livraison", [
-      ["Livrez-vous dans ma ville ?", "Oui, nous livrons partout au Maroc."],
-      ["Quels sont les délais ?", `En général ${delay} après la confirmation de votre commande par téléphone.`],
-      ["Combien coûte la livraison ?", "Les frais dépendent de votre ville. Ils s'affichent dans le panier quand vous indiquez votre ville, ou vous sont annoncés à l'appel de confirmation. Jamais de surprise à la réception."],
-      ["Comment suivre ma commande ?", "Sur la page « Suivre ma commande », avec votre numéro de commande (ex : TM-AB12C) et votre téléphone."],
-    ]],
-    ["Matériel d'occasion", [
-      ["Comment savoir si un appareil d'occasion est en bon état ?", "Chaque appareil est contrôlé avant la mise en vente : capteur, autofocus, écran, boutons, batterie et nombre de déclenchements. Les éventuels défauts sont montrés en photo et écrits dans l'annonce."],
-      ["Qu'est-ce que le nombre de déclenchements ?", "C'est le nombre de photos prises par l'appareil, comme le kilométrage d'une voiture. Plus il est bas, moins l'obturateur est usé. Nous l'indiquons pour chaque boîtier d'occasion."],
-      ["L'occasion est-elle garantie ?", `Oui, ${months} mois de garantie à partir de la livraison. Le matériel neuf bénéficie de la garantie du fabricant.`],
-    ]],
-    ["Retours & garantie", [
-      ["Puis-je retourner un article ?", "Oui, vous avez 7 jours après la réception pour nous le retourner, complet et dans l'état où vous l'avez reçu. Remboursement sous 15 jours maximum."],
-      ["Mon appareil tombe en panne, que faire ?", "Écrivez-nous sur WhatsApp avec votre numéro de commande et une vidéo du problème. Après diagnostic, on répare, on remplace ou on rembourse."],
-    ]],
-    ["Vendre ou échanger", [
-      ["Rachetez-vous du matériel ?", "Oui. Décrivez votre appareil sur la page « Vendez votre matériel » et on vous fait une proposition, sans engagement."],
-    ]],
-  ];
-}
-
-export function faqPage(env, origin) {
-  const groups = faqItems(env);
+export function faqPage(env, origin, rules) {
+  const groups = faqItems(env, rules);
   const jsonld = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
@@ -89,7 +59,9 @@ export function trackPage(env, { order = null, error = "", ref = "", phone = "" 
   <div class="track-head"><b>${esc(order.ref)}</b><span class="muted">${esc(String(order.created_at).slice(0, 10).split("-").reverse().join("/"))}</span></div>
   ${cancelled
     ? `<p class="notice">Cette commande a été annulée. Une question ? <a href="${waLink(env, `Bonjour, à propos de ma commande ${order.ref}`)}" target="_blank" rel="noopener">Écrivez-nous</a>.</p>`
-    : `<ol class="timeline">${STEPS.map(([k, label, hint], i) => `<li class="${i < idx ? "done" : i === idx ? "now" : ""}"><b>${label}</b>${i === idx ? `<span>${hint}</span>` : ""}</li>`).join("")}</ol>`}
+    : `<div class="track-progress" role="img" aria-label="Avancement : étape ${idx + 1} sur ${STEPS.length}"><span class="tp${Math.max(idx, 0)}"></span></div>
+  <p class="track-now"><b>${esc(STEPS[idx]?.[1] || order.status)}</b> · ${esc(STEPS[idx]?.[2] || "")}${order.status === "expédiée" ? ` Livraison en général sous ${esc(env.DELIVERY_DELAY || "24 à 72 h")}. Gardez votre téléphone allumé : le livreur vous appelle.` : ""}</p>
+  <ol class="timeline">${STEPS.map(([k, label, hint], i) => `<li class="${i < idx ? "done" : i === idx ? "now" : ""}"><b>${label}</b>${i === idx ? `<span>${hint}</span>` : ""}</li>`).join("")}</ol>`}
   <div class="recap">
     ${order.items.map((i) => `<div><span>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ""}</span><b>${fmt(i.price * i.qty)} DH</b></div>`).join("")}
     ${order.delivery_fee != null ? `<div><span>Livraison</span><b>${order.delivery_fee ? `${fmt(order.delivery_fee)} DH` : "Gratuite"}</b></div>` : ""}
@@ -104,10 +76,11 @@ export function trackPage(env, { order = null, error = "", ref = "", phone = "" 
     body: `<div class="info-page narrow">
   <p class="kicker">Commande</p>
   <h1>Suivre ma commande</h1>
-  <form class="order" method="post" action="/suivi">
-    ${error ? `<p class="error">${esc(error)}</p>` : ""}
-    <label><span>Numéro de commande <small>(ex : TM-AB12C)</small></span><input name="ref" required maxlength="12" value="${esc(ref)}" autocapitalize="characters" autocomplete="off"></label>
-    <label>Téléphone utilisé pour la commande<input name="phone" type="tel" inputmode="tel" required maxlength="20" value="${esc(phone)}" autocomplete="tel"></label>
+  <p class="muted">Le numéro de commande figure sur la page de confirmation et dans votre message WhatsApp.</p>
+  <form class="order track-form" method="post" action="/suivi" novalidate data-track>
+    ${error ? `<p class="error" role="alert">${esc(error)} <a href="${waLink(env, `Bonjour, je n'arrive pas à suivre ma commande ${ref}`)}" target="_blank" rel="noopener">Besoin d'aide ?</a></p>` : ""}
+    <label><span>Numéro de commande <small>(ex : TM-AB12C)</small></span><input name="ref" required maxlength="12" value="${esc(ref)}" autocapitalize="characters" autocomplete="off" spellcheck="false" pattern="\s*(TM|tm|Tm|tM)?[\s\-]*[A-Za-z0-9]{5}\s*" aria-describedby="ref-err"><small class="field-err" id="ref-err" hidden>Format attendu : TM- suivi de 5 caractères (ex : TM-AB12C).</small></label>
+    <label><span>Téléphone utilisé pour la commande</span><input name="phone" type="tel" inputmode="tel" required maxlength="20" value="${esc(phone)}" autocomplete="tel" placeholder="06 12 34 56 78" aria-describedby="phone-err"><small class="field-err" id="phone-err" hidden>Numéro marocain attendu (ex : 06 12 34 56 78).</small></label>
     <button type="submit">Voir ma commande</button>
   </form>
   ${result}

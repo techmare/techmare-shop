@@ -41,15 +41,17 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Homepage**: a "buy here vs from a private seller" comparison, and a "Clients satisfaits" photo wall that appears once 3 approved reviews include a customer photo (customers can add one on the review page; you approve it in Reviews).
 
 ## Menu, categories and compatibility
-- **Menu**: 6 families (Appareils photo, Objectifs, Audio, Éclairage, Supports & stabilisation, Accessoires) plus Occasions and Par système. Desktop: dropdowns with subcategories, counts and the best deal. Phones: a "Menu" drawer on every page (search, "Mon appareil", families, help links). Empty subcategories hide themselves.
-- **Real category pages**: `/appareils-photo`, `/appareils-photo/hybrides`, `/objectifs/sony-e`, `/occasion`, `/occasion/objectifs`, `/bonnes-affaires`, `/marque/sony`, `/systeme/canon-rf`, each with breadcrumbs (also for Google) and in the sitemap. Old `/?cat=` links redirect.
+- **Menu**: 6 families (Appareils photo, Objectifs, Audio, Éclairage, Supports & stabilisation, Accessoires), then Occasions (used gear, Nouveautés, Bonnes affaires), Marques (systems + brands) and Aide (tracking, delivery & returns, warranty, FAQ, sell your gear, WhatsApp). Desktop: dropdowns with counts. Phones: a "Menu" drawer grouped Boutique / Collections / Aide. Empty subcategories hide themselves.
+- **Real category pages**: `/appareils-photo`, `/appareils-photo/hybrides`, `/objectifs/sony-e`, `/occasion`, `/occasion/objectifs`, `/bonnes-affaires`, `/nouveautes`, `/marque/sony`, `/systeme/canon-rf`, each with breadcrumbs (also for Google) and in the sitemap. Old `/?cat=` links redirect.
 - **Subcategory, mount, sensor, "fits these cameras"** fields in the backoffice. Leave them on "Auto" and they're worked out from the name and specs.
-- **Mon appareil**: the customer picks their system once (saved on their phone). Lenses show "✓ Compatible" or "Ne convient pas", compatible items come first, product pages warn before a wrong purchase.
-- **Filters** only offer values that exist, with counts; on phones they open as a bottom sheet whose button shows the live result count. Extra sorts: best deals, used first.
+- **Filters** (condition, grade, type, mount, sensor, brand, price) only offer values that exist, with counts; on phones they open as a bottom sheet whose button shows the live result count. Extra sorts: best deals, used first.
 - **Search** understands types ("reflex", "micro"), systems ("objectif sony"), camera models ("objectif pour a7 iv", "batterie a7 iv"), whole focal lengths ("50mm") and a few English words. Every search ends with a WhatsApp request.
 - **Product page**: breadcrumb, mount in the title, delivery price for the customer's city, 4 key facts, "Compatible avec" line, sticky buy bar on phones, linked brand/category, "Souvent achetés avec" for items in small categories, photo counter.
 - **Cart**: city chosen from a list ("Autre ville…" for the rest), remembered for next time, progress bar to free delivery. **Thank-you page**: WhatsApp confirmation first, copy order number.
-- **Homepage**: 8 shortcuts with a scroll hint, "Vus récemment".
+- **Homepage**: category shortcuts, "Par système" links, the 8 latest arrivals, Occasions vérifiées and Bonnes affaires rows, "Vus récemment", and 4 FAQ answers.
+- **Used product pages**: a "Rapport d'état" (grade, shutter count, notes on the unit, what's included, real vs illustration photos). Lens pages show focal length and aperture read from the name or spec sheet.
+- **Delivery fees** are explained by one shared text (`src/policy.js`) built from Backoffice → Settings, so the FAQ, the delivery page and the cart always agree.
+- **Order tracking**: accepts `TM-AB12C`, `ab12c` or `TM AB12C`, checks fields before sending, shows a progress bar.
 
 ## Shopping extras
 

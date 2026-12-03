@@ -7,7 +7,7 @@ import * as cart from "./cart.js";
 import { loadDemo, removeDemo } from "./demo.js";
 import { faqPage, trackPage, sellPage, searchPage } from "./pages2.js";
 import { rank } from "./search.js";
-import { enrich, FAMILIES, TYPES, MOUNTS, familyBySlug, typeBySlug, familyUrl, typeUrl, brandSlug, readSys } from "./catalog.js";
+import { enrich, FAMILIES, TYPES, MOUNTS, SENSORS, familyBySlug, typeBySlug, familyUrl, typeUrl, brandSlug } from "./catalog.js";
 import { findCandidates, fetchForImport } from "./commons.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 
@@ -69,7 +69,7 @@ export default {
       // Menu (desktop dropdowns + phone drawer), built from what's in stock right now.
       if (text.includes("<!--NAV-->")) {
         let nav = { desktop: "", drawer: "" };
-        try { nav = views.navHtml(await navSnapshot(env), { sys: readSys(request), path: new URL(request.url).pathname, wa: env.WHATSAPP }); } catch (e) { console.error(e); }
+        try { nav = views.navHtml(await navSnapshot(env), { path: new URL(request.url).pathname, wa: env.WHATSAPP }); } catch (e) { console.error(e); }
         text = text.replace("<!--NAV-->", nav.desktop).replace("<!--DRAWER-->", nav.drawer);
       }
       res = new Response(text, res);
@@ -110,9 +110,8 @@ async function route(request, env, ctx) {
         return new Response(null, { status: 301, headers: { location: dest + (qs ? `?${qs}` : "") } });
       }
       const f = readFilters(sp);
-      const sys = readSys(request);
-      const plain = !f.q && !f.cond && !f.brand && !f.price && !f.grade && !f.mount && f.sort === "recent";
-      const [all, reviews, summary, sold, featured, covers, photos, snap] = await Promise.all([
+      const plain = !f.q && !f.cond && !f.brand && !f.price && !f.grade && !f.mount && !f.type && !f.sensor && f.sort === "recent";
+      const [all, reviews, summary, sold, featured, covers, photos, snap, settings] = await Promise.all([
         activeProducts(env),
         db.approvedReviews(env.DB, { limit: 6 }),
         db.reviewSummary(env.DB),
@@ -121,6 +120,7 @@ async function route(request, env, ctx) {
         db.categoryCovers(env.DB),
         plain ? db.photoReviews(env.DB, 8) : [],
         navSnapshot(env),
+        plain ? db.getSettings(env.DB) : {},
       ]);
       let base = plain ? all.filter((p) => p.stock > 0) : all, partial = false, searchNote = "";
       if (f.q) {
@@ -129,12 +129,19 @@ async function route(request, env, ctx) {
         base = r.results;
         if (r.note) searchNote = `<p class="notice">${views.esc(r.note)}</p>`;
       }
-      const products = f.q && f.sort === "recent" ? applyFilters(base, f) : sortList(applyFilters(base, f), f.sort, sys);
+      const products = f.q && f.sort === "recent" ? applyFilters(base, f) : sortList(applyFilters(base, f), f.sort);
       const occ = snap.list.find((p) => p.condition === "occasion" && p.cover);
       const seenM = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)tm_seen=([0-9,]*)/);
       const seen = plain && seenM ? await db.productsByIds(env.DB, seenM[1].split(",").map(Number).reverse().slice(0, 4)) : [];
-      return html(views.homePage(env, products, f, url.origin, {
-        reviews, summary, sold, featured, partial, photos, sys, seen, searchNote,
+      // Homepage rows (only on the plain homepage): verified used gear, then best deals not already shown in that row.
+      const latest = plain ? products.slice(0, 8) : products;
+      const usedRow = plain ? snap.list.filter((p) => p.condition === "occasion").slice(0, 4) : [];
+      const shown = new Set(usedRow.map((p) => p.id));
+      const dealsRow = plain ? snap.list.filter((p) => isDeal(p) && !shown.has(p.id)).sort((a, b) => savingOf(b) - savingOf(a)).slice(0, 4) : [];
+      return html(views.homePage(env, latest, f, url.origin, {
+        reviews, summary, sold, featured, partial, photos, seen, searchNote,
+        total: products.length, usedRow, dealsRow, mounts: snap.mounts, occCount: snap.occ, dealCount: snap.deals,
+        rules: plain ? db.deliveryRules(settings) : null,
         covers: { ...covers, _occ: occ?.cover },
         fams: Object.keys(FAMILIES).filter((k) => snap.fam[k]?.n),
         facets: facetsOf(base), live: liveData(base),
@@ -146,13 +153,11 @@ async function route(request, env, ctx) {
       if (page) return page;
     }
 
-    // "Mon appareil": remember the visitor's camera system (no account, a cookie on this phone).
+    // The old "Mon appareil" picker is gone: keep the address working (old links, bookmarks) and forget the saved choice.
     if (path === "/mon-appareil" && method === "GET") {
-      const sys = url.searchParams.get("sys") || "";
       const back = url.searchParams.get("back") || "/";
       const safe = /^\/(?!\/)[\w\-./?=&%+]*$/.test(back) ? back : "/";
-      const cookie = MOUNTS[sys] ? `tm_sys=${sys}; Path=/; Max-Age=31536000; SameSite=Lax; Secure` : `tm_sys=; Path=/; Max-Age=0; SameSite=Lax; Secure`;
-      return redirect(safe, { "set-cookie": cookie, "cache-control": "no-store" });
+      return redirect(safe, { "set-cookie": "tm_sys=; Path=/; Max-Age=0; SameSite=Lax; Secure", "cache-control": "no-store" });
     }
 
     let m;
@@ -189,7 +194,7 @@ async function route(request, env, ctx) {
       const related = p.mount ? snap.list.filter((x) => x.id !== p.id && x.mount === p.mount && x.category === (p.category === "objectif" ? "boitier" : p.category === "boitier" ? "objectif" : "-")) : [];
       const hasFF = p.mount ? snap.list.some((x) => x.category === "boitier" && x.mount === p.mount && x.sensor === "ff") : false;
       return html(views.productPage(env, p, url.origin, {
-        reviews, summary, kit, kitTitle, delivery, related, hasFF, sys: readSys(request),
+        reviews, summary, kit, kitTitle, delivery, related, hasFF,
         similar: similar.filter((x) => !kitIds.has(x.id)),
         added: url.searchParams.has("ajoute"),
         kitAdded: url.searchParams.has("kit"),
@@ -226,8 +231,8 @@ async function route(request, env, ctx) {
       });
     }
 
-    if (INFO_PAGES.includes(path) && method === "GET") return html(infoPage(env, url.origin, path));
-    if (path === "/faq" && method === "GET") return html(faqPage(env, url.origin));
+    if (INFO_PAGES.includes(path) && method === "GET") return html(infoPage(env, url.origin, path, db.deliveryRules(await db.getSettings(env.DB))));
+    if (path === "/faq" && method === "GET") return html(faqPage(env, url.origin, db.deliveryRules(await db.getSettings(env.DB))));
     if (path === "/recherche" && method === "GET") return html(searchPage(env));
 
     // Instant suggestions while typing (public, read-only, cached briefly).
@@ -269,7 +274,10 @@ async function route(request, env, ctx) {
       if (method === "POST") {
         if (!auth.sameOrigin(request)) return new Response("Forbidden", { status: 403 });
         const f = await request.formData();
-        const ref = String(f.get("ref") || "").trim().toUpperCase().slice(0, 12);
+        // Accept "ab12c", "TM AB12C", "tm-ab12c": keep the 5 characters, add the TM- prefix.
+        const raw = String(f.get("ref") || "").trim().toUpperCase().slice(0, 12);
+        const rm = raw.match(/^(?:TM)?[\s-]*([A-Z0-9]{5})$/);
+        const ref = rm ? `TM-${rm[1]}` : raw;
         const phone = String(f.get("phone") || "").slice(0, 20);
         // Limit guesses: an order is only shown with its reference AND the right phone number.
         if (await auth.rateLimited(env.DB, `track:${auth.clientIp(request)}`, 15, 3600))
@@ -422,7 +430,7 @@ async function activeProducts(env) {
 async function navSnapshot(env) {
   if (NAV.snap && Date.now() - NAV.at < 60000) return NAV.snap;
   const list = (await activeProducts(env)).filter((p) => p.stock > 0);
-  const snap = { fam: {}, occ: 0, occFam: {}, deals: 0, mounts: {}, list };
+  const snap = { fam: {}, occ: 0, occFam: {}, deals: 0, mounts: {}, brands: {}, list };
   for (const p of list) {
     const f = (snap.fam[p.category] ||= { n: 0, occ: 0, neuf: 0, types: {}, mounts: {}, best: null });
     f.n++;
@@ -431,6 +439,7 @@ async function navSnapshot(env) {
     if (p.mount && ["objectif", "boitier"].includes(p.category)) f.mounts[p.mount] = (f.mounts[p.mount] || 0) + 1;
     if (p.cover && (!f.best || savingOf(p) > savingOf(f.best))) f.best = p;
     if (isDeal(p)) snap.deals++;
+    if (p.brand) snap.brands[p.brand] = (snap.brands[p.brand] || 0) + 1;
     for (const m of systemsOf(p)) snap.mounts[m] = (snap.mounts[m] || 0) + 1;
   }
   for (const f of Object.values(snap.fam)) if (f.best && !savingOf(f.best)) f.best = null;
@@ -450,55 +459,56 @@ function readFilters(sp) {
     grade: db.GRADES[sp.get("grade")] ? sp.get("grade") : "",
     brand: (sp.get("brand") || "").slice(0, 40),
     mount: MOUNTS[sp.get("mount")] ? sp.get("mount") : "",
+    type: TYPES[sp.get("type")] ? sp.get("type") : "",
+    sensor: SENSORS[sp.get("sensor")] ? sp.get("sensor") : "",
     price: db.PRICE_RANGES[sp.get("price")] ? sp.get("price") : "",
     sort: db.SORTS[sp.get("sort")] ? sp.get("sort") : "recent",
   };
 }
 const inRange = (p, key) => { const r = db.PRICE_RANGES[key]; return !r || (p.price >= r[1] && (r[2] == null || p.price <= r[2])); };
 function applyFilters(list, f) {
-  return list.filter((p) => (!f.cond || p.condition === f.cond) && (!f.grade || (p.condition === "occasion" && p.grade === f.grade)) && (!f.brand || p.brand === f.brand) && (!f.mount || p.mount === f.mount) && inRange(p, f.price));
+  return list.filter((p) => (!f.cond || p.condition === f.cond) && (!f.grade || (p.condition === "occasion" && p.grade === f.grade)) && (!f.brand || p.brand === f.brand) && (!f.mount || p.mount === f.mount) && (!f.type || p.type === f.type) && (!f.sensor || p.sensor === f.sensor) && inRange(p, f.price));
 }
 function facetsOf(list) {
-  const fx = { brands: {}, grades: {}, mounts: {}, conds: {}, prices: {} };
+  const fx = { brands: {}, grades: {}, mounts: {}, conds: {}, prices: {}, types: {}, sensors: {} };
   for (const p of list) {
     if (p.brand) fx.brands[p.brand] = (fx.brands[p.brand] || 0) + 1;
     if (p.condition === "occasion" && p.grade) fx.grades[p.grade] = (fx.grades[p.grade] || 0) + 1;
     if (p.mount) fx.mounts[p.mount] = (fx.mounts[p.mount] || 0) + 1;
+    if (p.type) fx.types[p.type] = (fx.types[p.type] || 0) + 1;
+    if (p.sensor) fx.sensors[p.sensor] = (fx.sensors[p.sensor] || 0) + 1;
     fx.conds[p.condition] = (fx.conds[p.condition] || 0) + 1;
     for (const k of Object.keys(db.PRICE_RANGES)) if (inRange(p, k)) fx.prices[k] = (fx.prices[k] || 0) + 1;
   }
   fx.brands = Object.entries(fx.brands).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return fx;
 }
-function sortList(list, sort, sys) {
-  const fit = (p) => (sys && p.category === "objectif" && p.mount ? (p.mount === sys ? 0 : 2) : 1);
+function sortList(list, sort) {
   const key = {
     "prix-asc": (a, b) => a.price - b.price,
     "prix-desc": (a, b) => b.price - a.price,
     affaires: (a, b) => savingOf(b) - savingOf(a),
     occasion: (a, b) => (a.condition === "occasion" ? 0 : 1) - (b.condition === "occasion" ? 0 : 1),
   }[sort];
-  return list.map((p, i) => [p, i]).sort(([a, i], [b, j]) => (b.stock > 0) - (a.stock > 0) || (sort === "recent" && sys ? fit(a) - fit(b) : 0) || (key ? key(a, b) : 0) || i - j).map(([p]) => p);
+  return list.map((p, i) => [p, i]).sort(([a, i], [b, j]) => (b.stock > 0) - (a.stock > 0) || (key ? key(a, b) : 0) || i - j).map(([p]) => p);
 }
-const liveData = (list) => list.map((p) => [p.brand, p.condition, p.grade || "", p.price, p.mount || ""]);
+const liveData = (list) => list.map((p) => [p.brand, p.condition, p.grade || "", p.price, p.mount || "", p.type || "", p.sensor || ""]);
 
 // One listing page: scope = products of this page; the rest comes from the URL filters.
 async function listing(request, env, url, page) {
   const f = readFilters(url.searchParams);
   if (page.fixed) Object.assign(f, page.fixed);
-  const sys = readSys(request);
   const all = await activeProducts(env);
   const scope = all.filter(page.scope);
   const inStock = scope.filter((p) => p.stock > 0);
-  const products = sortList(applyFilters(inStock, f), f.sort, sys);
+  const products = sortList(applyFilters(inStock, f), f.sort);
   const sold = scope.filter((p) => p.stock <= 0).slice(0, 4);
-  const filtered = !!(f.cond || f.grade || f.brand || f.mount || f.price || f.sort !== "recent");
+  const filtered = !!(f.cond || f.grade || f.brand || f.mount || f.type || f.sensor || f.price || f.sort !== "recent");
   return html(views.listingPage(env, products, {
-    ...page, f, sys, sold, origin: url.origin, base: url.pathname,
+    ...page, f, sold, origin: url.origin, base: url.pathname,
     facets: facetsOf(inStock), live: liveData(inStock),
     canonical: filtered ? "" : url.pathname,
     chips: page.chips ? page.chips(inStock, all.filter((p) => p.stock > 0)) : null,
-    picker: page.picker ? views.sysBar(sys, url.pathname + url.search, true) : "",
     hTag: "h2",
   }), 200);
 }
@@ -526,7 +536,6 @@ async function catalogueRoute(request, env, url, path) {
         scope: (p) => p.category === cat, crumbs, h1: fam.label, intro: fam.intro,
         seoTitle: `${fam.label} neufs et d'occasion au Maroc`, description: `${fam.intro} Livraison partout au Maroc, paiement à la livraison.`,
         chips: (list) => (cat === "objectif" ? familyChips(cat, list).concat(mountChips(list)) : familyChips(cat, list)),
-        picker: cat === "objectif",
       });
     const type = typeBySlug(cat, m[2]);
     if (type)
@@ -535,7 +544,6 @@ async function catalogueRoute(request, env, url, path) {
         h1: `${TYPES[type].label}`, intro: `${TYPES[type].label} neufs et d'occasion vérifiés, testés avant l'envoi.`,
         seoTitle: `${TYPES[type].label} neufs et d'occasion au Maroc`, description: `${TYPES[type].label} : neuf et occasion vérifiée. Livraison partout au Maroc, paiement à la livraison.`,
         chips: (list, every) => familyChips(cat, every.filter((p) => p.category === cat), type),
-        picker: cat === "objectif",
       });
     if (cat === "objectif" && MOUNTS[m[2]]) {
       const mt = MOUNTS[m[2]];
@@ -565,6 +573,12 @@ async function catalogueRoute(request, env, url, path) {
       sections: `<p class="list-help"><a href="/garantie#etats">Comment on note l'état de l'occasion</a></p>`,
     });
   }
+  if (path === "/nouveautes")
+    return listing(request, env, url, {
+      scope: () => true, crumbs: [["Accueil", "/"], ["Nouveautés", "/nouveautes"]],
+      h1: "Nouveautés", intro: "Les derniers articles mis en ligne, du plus récent au plus ancien. Neuf et occasion vérifiée.",
+      seoTitle: "Nouveautés photo et vidéo au Maroc", description: "Les derniers arrivages en matériel photo et vidéo, neuf et d'occasion. Livraison partout au Maroc, paiement à la livraison.",
+    });
   if (path === "/bonnes-affaires")
     return listing(request, env, url, {
       scope: isDeal, crumbs: [["Accueil", "/"], ["Bonnes affaires", "/bonnes-affaires"]], fixed: url.searchParams.get("sort") ? {} : { sort: "affaires" },
@@ -617,6 +631,7 @@ async function catalogueUrls(env) {
   if (snap.occ) urls.add("/occasion");
   if (snap.deals) urls.add("/bonnes-affaires");
   urls.add("/systeme");
+  urls.add("/nouveautes");
   for (const m of Object.keys(snap.mounts)) urls.add(`/systeme/${m}`);
   for (const p of snap.list) if (p.brand) urls.add(`/marque/${brandSlug(p.brand)}`);
   return [...urls];

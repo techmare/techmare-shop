@@ -88,10 +88,10 @@
     const rows = JSON.parse(form.dataset.live || "[]"), ranges = JSON.parse(form.dataset.ranges || "{}");
     const btn = form.querySelector("[data-live-btn]");
     const val = (n) => form.elements[n]?.value || "";
-    const count = () => rows.filter(([brand, cond, grade, price, mount]) => {
+    const count = () => rows.filter(([brand, cond, grade, price, mount, type, sensor]) => {
       const r = ranges[val("price")];
       return (!val("brand") || brand === val("brand")) && (!val("cond") || cond === val("cond")) && (!val("grade") || (cond === "occasion" && grade === val("grade")))
-        && (!val("mount") || mount === val("mount")) && (!r || (price >= r[0] && (r[1] == null || price <= r[1])));
+        && (!val("mount") || mount === val("mount")) && (!val("type") || type === val("type")) && (!val("sensor") || sensor === val("sensor")) && (!r || (price >= r[0] && (r[1] == null || price <= r[1])));
     }).length;
     form.addEventListener("change", () => { const n = count(); btn.textContent = n ? `Voir ${n} produit${n > 1 ? "s" : ""}` : "Aucun produit"; btn.disabled = !n; });
     const panel = form.closest("details");
@@ -99,10 +99,23 @@
     document.addEventListener("click", (e) => { if (panel.open && matchMedia("(max-width: 719px)").matches && !form.contains(e.target) && !e.target.closest("summary")) panel.open = false; });
   });
 
-  // "Mon appareil": choosing a system applies it straight away.
-  document.querySelectorAll(".sys-pick select").forEach((sel) => {
-    sel.addEventListener("change", () => sel.form.submit());
-    sel.form.querySelector("button")?.classList.add("sr-only");
+  // Order tracking: check the fields before sending, with a clear message under each one.
+  document.querySelectorAll("form[data-track]").forEach((form) => {
+    const checks = {
+      ref: (v) => /^\s*(TM)?[\s-]*[A-Z0-9]{5}\s*$/i.test(v),
+      phone: (v) => { const d = v.replace(/\D/g, ""); return /^0[5-7]\d{8}$/.test(d) || /^212[5-7]\d{8}$/.test(d); },
+    };
+    const check = (name) => {
+      const input = form.elements[name], ok = checks[name](input.value);
+      input.setAttribute("aria-invalid", String(!ok));
+      document.getElementById(`${name}-err`).hidden = ok;
+      return ok;
+    };
+    form.addEventListener("submit", (e) => {
+      const ok = ["ref", "phone"].map(check).every(Boolean);
+      if (!ok) { e.preventDefault(); e.stopImmediatePropagation(); form.querySelector("[aria-invalid=true]")?.focus(); }
+    }, true);
+    ["ref", "phone"].forEach((n) => form.elements[n].addEventListener("blur", () => form.elements[n].value && check(n)));
   });
 
   // Copy buttons (order number on the thank-you page).
