@@ -23,6 +23,8 @@ const prettyPhone = (intl) => {
 };
 
 const ICONS = {
+  swap: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>`,
+  heart: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.9 3.6 4.5 7.1 4.5c2 0 3.4 1.1 4.9 2.9 1.5-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.4 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2Z"/></svg>`,
   cam_audio: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg>`,
   cam_eclairage: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="11" rx="2"/><path d="M8 8h8M8 11h8M12 15v6M9 21h6"/></svg>`,
   cam_boitier: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>`,
@@ -124,6 +126,7 @@ ${lang === "en" ? "" : `<div class="announce">Livraison partout au Maroc<span ar
   ${lang === "en" ? `<a class="signout" href="/">View store</a>` : `<div class="top-actions">
     <a class="cart-link" href="/recherche" aria-label="Rechercher">${ICONS.search}</a>
     <a class="wa-top" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICONS.whatsapp}<span class="wa-label">WhatsApp</span></a>
+    <a class="cart-link fav-link" href="/favoris" aria-label="Mes favoris" hidden>${ICONS.heart}<span class="cart-count fav-count"></span></a>
     <a class="cart-link" href="/panier" aria-label="Panier">${ICONS.bag}<!--CARTCOUNT--></a>
   </div>`}
 </header>
@@ -145,7 +148,7 @@ ${lang === "en" ? "" : `<footer class="foot">
   </div>
   <p class="copy">© ${new Date().getFullYear()} ${esc(env.SHOP_NAME || "Techmare Camera")} · Boutique 100&nbsp;% en ligne · Paiement à la livraison</p>
 </footer>`}
-${lang === "en" ? "" : `<script src="/ui.js?v=2" defer></script>`}
+${lang === "en" ? "" : `<script src="/ui.js?v=3" defer></script>`}
 </body>
 </html>`;
 }
@@ -175,12 +178,28 @@ function badges(p) {
   if (p.stock <= 0) b.push(`<span class="badge sold">Vendu</span>`);
   return b.join("");
 }
+// Favourites: a heart on cards and product pages, stored in a cookie on the visitor's phone (no account needed).
+const favBtn = (p, cls = "fav") => `<button type="button" class="${cls}" data-fav="${p.id}" aria-pressed="false" aria-label="Ajouter ${esc(p.name)} aux favoris" hidden>${ICONS.heart}</button>`;
+
+// Shutter count → plain-language wear level (bands similar to MPB's for enthusiast cameras).
+function shutterWear(n) {
+  if (n == null) return null;
+  if (n < 10000) return ["Très faible usure", 1];
+  if (n < 50000) return ["Faible usure", 2];
+  if (n < 100000) return ["Usure moyenne", 3];
+  return ["Usure élevée", 4];
+}
+const wearMeter = (n) => {
+  const w = shutterWear(n);
+  return w ? `<span class="wear" title="Déclenchements : l'« odomètre » de l'appareil"><span class="wear-bar" aria-hidden="true">${[1, 2, 3, 4].map((i) => `<i${i <= w[1] ? ` class="on l${w[1]}"` : ""}></i>`).join("")}</span>${w[0]}</span>` : "";
+};
+
 const gradeLabel = (p) => (p.condition === "occasion" && GRADES[p.grade] ? GRADES[p.grade].label : "");
 
 // Grid photos: small thumbnail on phones, sharper version on big screens. First row loads eagerly (it's what people see first).
 function cardImg(p, i) {
   const eager = i < 4;
-  return `<img src="/img/${p.cover}/t" srcset="/img/${p.cover}/t 480w, /img/${p.cover} 1400w"
+  return `<img src="/img/${p.cover}/t" srcset="/img/${p.cover}/t 480w, /img/${p.cover}/m 800w"
     sizes="(min-width: 1100px) 260px, (min-width: 980px) 24vw, (min-width: 720px) 32vw, 48vw"
     width="480" height="480" alt="${esc([p.brand, p.name].filter(Boolean).join(" "))}" decoding="async"${eager ? ` fetchpriority="high"` : ` loading="lazy"`}>`;
 }
@@ -190,7 +209,7 @@ const PLACEHOLDER = `<div class="ph"><svg viewBox="0 0 64 64" fill="none" stroke
 export function productCards(products) {
   return products
     .map(
-      (p, i) => `<a class="card${p.stock <= 0 ? " is-sold" : ""}" href="/p/${esc(p.slug)}">
+      (p, i) => `<div class="card-wrap"><a class="card${p.stock <= 0 ? " is-sold" : ""}" href="/p/${esc(p.slug)}">
   <div class="thumb">${p.cover ? cardImg(p, i) : PLACEHOLDER}<div class="badges">${badges(p)}</div></div>
   <div class="info">
     ${p.brand ? `<div class="brand-name">${esc(p.brand)}</div>` : ""}
@@ -198,7 +217,7 @@ export function productCards(products) {
     ${p.condition === "occasion" && (gradeLabel(p) || p.shutter_count != null) ? `<div class="shutter">${[gradeLabel(p), p.shutter_count != null ? `${fmt(p.shutter_count)} décl.` : ""].filter(Boolean).join(" · ")}</div>` : ""}
     <div class="row">${price(p)}</div>
   </div>
-</a>`
+</a>${favBtn(p)}</div>`
     )
     .join("");
 }
@@ -282,7 +301,7 @@ ${filtered ? "" : `<section class="hero${featured ? " has-feature" : ""}">
   </div>
   ${featured ? `<a class="feature" href="/p/${esc(featured.slug)}">
     <span class="feature-tag">Coup de cœur</span>
-    <img src="/img/${featured.cover}/t" srcset="/img/${featured.cover}/t 480w, /img/${featured.cover} 1400w" sizes="(min-width: 900px) 440px, 1px" width="480" height="480" alt="${esc(featured.name)}" fetchpriority="high" decoding="async">
+    <img src="/img/${featured.cover}/t" srcset="/img/${featured.cover}/t 480w, /img/${featured.cover}/m 800w, /img/${featured.cover} 1400w" sizes="(min-width: 900px) 440px, 1px" width="480" height="480" alt="${esc(featured.name)}" fetchpriority="high" decoding="async">
     <span class="feature-info"><span class="brand-name">${esc(featured.brand)}</span><b>${esc(featured.name)}</b><span class="row">${price(featured)}</span></span>
   </a>` : ""}
 </section>
@@ -349,7 +368,7 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
   const gallery = p.images.length
     ? p.images
         .map(
-          (id, i) => `<img id="photo-${i + 1}" src="/img/${id}" srcset="/img/${id}/t 480w, /img/${id} 1400w" sizes="(min-width: 860px) 560px, 100vw"
+          (id, i) => `<img id="photo-${i + 1}" src="/img/${id}" srcset="/img/${id}/m 800w, /img/${id} 1400w" sizes="(min-width: 860px) 560px, 100vw"
           width="1400" height="1400" alt="${esc(p.name)} — photo ${i + 1}" decoding="async"${i ? ` loading="lazy"` : ` fetchpriority="high"`}>`
         )
         .join("")
@@ -362,7 +381,7 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
     p.brand && ["Marque", esc(p.brand)],
     ["Catégorie", esc(CATEGORIES[p.category] || p.category)],
     ["État", p.condition === "occasion" && GRADES[p.grade] ? `${esc(GRADES[p.grade].label)} <a class="what" href="/garantie#etats">Nos états</a>` : esc(CONDITIONS[p.condition] || p.condition)],
-    p.condition === "occasion" && p.shutter_count != null && ["Déclenchements", `${fmt(p.shutter_count)}`],
+    p.condition === "occasion" && p.shutter_count != null && ["Déclenchements", `${fmt(p.shutter_count)} ${wearMeter(p.shutter_count)}`],
     ["Disponibilité", p.stock > 0 ? (p.stock === 1 ? "Dernière pièce" : "En stock") : "Vendu"],
   ].filter(Boolean);
   const buy =
@@ -452,7 +471,14 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
     <div class="row big">${price(p)}</div>
     ${save ? `<p class="saving">Prix neuf : <s>${fmt(p.new_price)} DH</s> · <b>Vous économisez ${fmt(save)} DH</b> (−${Math.round((save / p.new_price) * 100)} %)</p>` : ""}
     ${buy}
-    <a class="btn ghost wa-ask" href="https://wa.me/${esc(env.WHATSAPP)}?text=${waText}" target="_blank" rel="noopener">Une question ? Demander sur WhatsApp</a>
+    <div class="ask-row">
+      <a class="btn ghost wa-ask" href="https://wa.me/${esc(env.WHATSAPP)}?text=${waText}" target="_blank" rel="noopener">Une question ? WhatsApp</a>
+      ${favBtn(p, "fav fav-lg")}
+    </div>
+    ${p.stock > 0 && ["boitier", "objectif"].includes(p.category) ? `<a class="trade-in" href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je voudrais échanger mon matériel contre : ${[p.brand, p.name].filter(Boolean).join(" ")} (${fmt(p.price)} DH)
+${origin}/p/${p.slug}
+
+Mon matériel : (modèle, état, accessoires)`)}" target="_blank" rel="noopener">${ICONS.swap || "⇄"}<span><b>Échangez votre ancien matériel</b><small>On reprend votre appareil ou objectif, la valeur est déduite du prix.</small></span></a>` : ""}
     ${trustBlock(env, p)}
     <dl class="specs">${specs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
     ${p.condition === "occasion" && p.notes ? `<div class="notes"><b>À savoir sur cet exemplaire</b><p>${esc(p.notes)}</p></div>` : ""}
@@ -524,6 +550,13 @@ ${items.length
     <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
     <button type="submit" id="pay">Commander · ${fmt(grand)} DH</button>
     <p class="fine">Paiement à la livraison. On vous appelle pour confirmer avant l'envoi.</p>
+    <a class="quote-link" href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je voudrais un devis pour mon entreprise :
+${items.map((i) => `• ${i.qty} × ${[i.product.brand, i.product.name].filter(Boolean).join(" ")} (${fmt(i.product.price)} DH)`).join("\n")}
+Total : ${fmt(total)} DH
+
+Raison sociale :
+ICE :
+Ville :`)}" target="_blank" rel="noopener">Pour une entreprise ? Demandez un devis ou une facture</a>
   </form>
 </div>
 <script src="/shop.js?v=1" defer></script>`
@@ -660,7 +693,7 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=20">
+<link rel="stylesheet" href="/style.css?v=23">
 <link rel="stylesheet" href="/admin.css?v=13">
 </head><body class="admin">
 <header class="top">
@@ -670,6 +703,17 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=14" type="module"></script>
+<script src="/admin.js?v=15" type="module"></script>
 </body></html>`;
+}
+
+export function favoritesPage(env, products) {
+  return layout(env, {
+    title: "Mes favoris",
+    noindex: true,
+    body: `<h1 class="page-title">Mes favoris</h1>
+${products.length
+  ? `<p class="muted">Gardés sur ce téléphone. Touchez le cœur pour retirer un article.</p><section class="grid" aria-label="Favoris">${productCards(products)}</section>`
+  : `<div class="empty"><p>Aucun favori pour l'instant.</p><p>Touchez le cœur sur un produit pour le retrouver ici.</p><a class="btn" href="/">Voir les produits</a></div>`}`,
+  });
 }

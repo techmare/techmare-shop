@@ -70,17 +70,26 @@ export async function loadDemo(env, origin, batch = 2) {
           .bind(d.description, d.category, d.condition === "occasion" ? d.grade || null : null, d.new_price ?? null, d.notes || "", d.specs || "", d.name)
       )
     );
+  // Demo photos loaded before medium sizes existed: add them (a few per call, free-plan friendly).
+  const { results: noMid } = await env.DB.prepare(
+    `SELECT i.id, i.position, p.name FROM images i JOIN products p ON p.id = i.product_id WHERE p.demo = 1 AND i.mid IS NULL AND (i.credit IS NULL OR i.credit = '')`
+  ).all();
+  const fixable = noMid.map((r) => ({ ...r, key: DEMO_PRODUCTS.find((x) => x.name === r.name)?.imgs[r.position] })).filter((r) => r.key);
+  for (const r of fixable.slice(0, 6)) {
+    await env.DB.prepare(`UPDATE images SET mid = ? WHERE id = ?`).bind(await asset(env, origin, `/demo/${r.key}-m.webp`), r.id).run();
+  }
+  const midsLeft = Math.max(0, fixable.length - 6);
   let added = 0;
   for (const d of pending.slice(0, batch)) {
     const images = [];
     for (const key of d.imgs) {
-      images.push({ data: await asset(env, origin, `/demo/${key}.webp`), thumb: await asset(env, origin, `/demo/${key}-t.webp`), mime: "image/webp" });
+      images.push({ data: await asset(env, origin, `/demo/${key}.webp`), thumb: await asset(env, origin, `/demo/${key}-t.webp`), mid: await asset(env, origin, `/demo/${key}-m.webp`), mime: "image/webp" });
     }
     const p = await createProduct(env.DB, { ...d, stock: d.stock ?? 1, active: true, images });
     await env.DB.prepare(`UPDATE products SET demo = 1 WHERE id = ?`).bind(p.id).run();
     added++;
   }
-  return { added, total: DEMO_PRODUCTS.length, loaded: have.size + added, remaining: pending.length - added };
+  return { added, total: DEMO_PRODUCTS.length, loaded: have.size + added, remaining: pending.length - added + (midsLeft ? 1 : 0), photos_to_optimise: midsLeft };
 }
 
 export async function removeDemo(env) {

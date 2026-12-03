@@ -40,6 +40,14 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Categories**: Boîtiers, Objectifs, Vidéo, Audio, Éclairage, Accessoires.
 - **Homepage**: a "buy here vs from a private seller" comparison, and a "Clients satisfaits" photo wall that appears once 3 approved reviews include a customer photo (customers can add one on the review page; you approve it in Reviews).
 
+## Shopping extras
+
+- **Favourites**: a heart on every product (saved on the visitor's phone, no account). A heart appears in the header with the count, linking to /favoris.
+- **Trade-in**: on camera and lens pages, "Échangez votre ancien matériel" opens WhatsApp with the product filled in.
+- **Shutter wear**: used cameras show a 4-level wear meter next to the shutter count (very low < 10k, low < 50k, medium < 100k, high).
+- **Business quotes**: the cart has "Pour une entreprise ? Demandez un devis ou une facture", which opens WhatsApp with the cart and fields for company name and ICE.
+- **Lighter photos on phones**: every photo also has an 800 px version. New uploads and Wikimedia imports get it automatically; older Wikimedia photos get it the first time someone views them.
+
 ## Visitor stats (Cloudflare Web Analytics, free, no cookies)
 
 Cloudflare dashboard → **Analytics & Logs → Web Analytics → Add a site**, choose "manual" (JS snippet) and copy the `token` value from the snippet. Then in the Worker → **Settings → Variables and Secrets**, add `CF_BEACON_TOKEN` with that value. Nothing loads until it's set.

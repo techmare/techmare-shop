@@ -352,7 +352,7 @@ function editProduct(p) {
     btn.disabled = true; btn.textContent = "Saving…";
     const body = Object.fromEntries(new FormData(e.target));
     body.active = body.active === "1";
-    body.images = images.map((i) => (i.id ? { id: i.id } : { data: i.data, thumb: i.thumb, mime: i.mime }));
+    body.images = images.map((i) => (i.id ? { id: i.id } : { data: i.data, thumb: i.thumb, mid: i.mid, mime: i.mime }));
     try {
       await api(isNew ? "/products" : `/products/${p.id}`, { method: isNew ? "POST" : "PUT", body });
       toast(isNew ? "Product published ✓" : "Saved ✓");
@@ -388,7 +388,9 @@ async function compress(file) {
   const mime = full.slice(5, full.indexOf(";"));
   let thumb = encode(render(bmp, 480, true), 0.72);
   if (!thumb.startsWith("data:" + mime)) thumb = render(bmp, 480, true).toDataURL(mime, 0.74);
-  return { data: full.split(",")[1], thumb: thumb.split(",")[1], mime, preview: thumb };
+  let mid = encode(render(bmp, 800, false), 0.78);
+  if (!mid.startsWith("data:" + mime)) mid = render(bmp, 800, false).toDataURL(mime, 0.8);
+  return { data: full.split(",")[1], thumb: thumb.split(",")[1], mid: mid.split(",")[1], mime, preview: thumb };
 }
 
 // ---------- Reviews ----------

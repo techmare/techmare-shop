@@ -95,6 +95,15 @@ async function download(url) {
   return { data: toBase64(buf), mime };
 }
 
+// 800px version of an already-imported Commons photo (for photos imported before medium sizes existed).
+export async function fetchMid(creditUrl) {
+  const m = String(creditUrl || "").match(/^https:\/\/commons\.wikimedia\.org\/wiki\/(File:[^?#]+)$/);
+  if (!m) return null;
+  const r = await api({ action: "query", titles: decodeURIComponent(m[1]), ...INFO, iiurlwidth: "800" });
+  const url = r.query?.pages?.[0]?.imageinfo?.[0]?.thumburl;
+  return url ? download(url) : null;
+}
+
 // Re-reads the licence from Commons (never trusts the browser), downloads a 1400px and a 480px version.
 export async function fetchForImport(title) {
   if (!/^File:/.test(title)) throw new Error("Invalid file");
@@ -104,12 +113,16 @@ export async function fetchForImport(title) {
   if (!cand) throw new Error("This photo is not freely licensed or not available");
   const small = await api({ action: "query", titles: title, ...INFO, iiurlwidth: "480" });
   const thumbUrl = small.query?.pages?.[0]?.imageinfo?.[0]?.thumburl || cand.thumb;
+  const medium = await api({ action: "query", titles: title, ...INFO, iiurlwidth: "800" });
+  const midUrl = medium.query?.pages?.[0]?.imageinfo?.[0]?.thumburl;
   const full = await download(cand.thumb);
   const thumb = await download(thumbUrl);
+  const mid = midUrl ? await download(midUrl) : null;
   if (full.mime !== thumb.mime) throw new Error("Image type mismatch");
   return {
     data: full.data,
     thumb: thumb.data,
+    mid: mid && mid.mime === full.mime ? mid.data : null,
     mime: full.mime,
     credit: `Photo : ${cand.author}, ${cand.license}, via Wikimedia Commons`,
     credit_url: cand.page,

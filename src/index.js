@@ -147,12 +147,25 @@ async function route(request, env, ctx) {
       return new Response(Uint8Array.from(atob(r.photo), (c) => c.charCodeAt(0)), { headers: { "content-type": r.photo_mime, "cache-control": "public, max-age=86400" } });
     }
 
-    if ((m = path.match(/^\/img\/(\d+)(\/t)?$/)) && method === "GET") {
-      const img = await db.getImage(env.DB, +m[1], !!m[2]);
+    if ((m = path.match(/^\/img\/(\d+)(\/t|\/m)?$/)) && method === "GET") {
+      const size = m[2] === "/t" ? "thumb" : m[2] === "/m" ? "mid" : "full";
+      const img = await db.getImage(env.DB, +m[1], size);
       if (!img || !db.IMAGE_MIMES.includes(img.mime)) return new Response("Not found", { status: 404 });
       const bytes = Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0));
+      // Medium size missing (older photo): serve the full one briefly cached, and create the medium one
+      // in the background for free Commons photos, so next visitors get the lighter file.
+      const fallback = size === "mid" && !img.has_mid;
+      if (fallback && img.credit_url) {
+        ctx.waitUntil((async () => {
+          try {
+            const { fetchMid } = await import("./commons.js");
+            const mid = await fetchMid(img.credit_url);
+            if (mid && mid.mime === img.mime) await db.setImageMid(env.DB, +m[1], mid.data);
+          } catch {}
+        })());
+      }
       return new Response(bytes, {
-        headers: { "content-type": img.mime, "cache-control": "public, max-age=31536000, immutable" },
+        headers: { "content-type": img.mime, "cache-control": fallback ? "public, max-age=600" : "public, max-age=31536000, immutable" },
       });
     }
 
@@ -291,10 +304,16 @@ async function route(request, env, ctx) {
       return html(views.thanksPage(env, order, await db.orderItems(env.DB, order)), 200, NO_STORE);
     }
 
+    if (path === "/favoris" && method === "GET") {
+      const m = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)tm_fav=([0-9,]*)/);
+      const ids = m ? m[1].split(",").map(Number).reverse() : [];
+      return html(views.favoritesPage(env, await db.productsByIds(env.DB, ids)), 200, NO_STORE);
+    }
+
     if (path === "/robots.txt" && !(await indexingOn(env)))
       return new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
     if (path === "/robots.txt")
-      return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /suivi\nDisallow: /recherche\nDisallow: /api\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
+      return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /suivi\nDisallow: /recherche\nDisallow: /favoris\nDisallow: /api\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
         headers: { "content-type": "text/plain; charset=utf-8" },
       });
 

@@ -693,3 +693,36 @@ button.is-busy::after { content: ""; display: inline-block; width: 14px; height:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+/* Favourites heart */
+.card-wrap { position: relative; display: grid; }
+.card-wrap > .card { height: 100%; }
+.fav { position: absolute; top: 8px; right: 8px; z-index: 3; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--card) 88%, transparent); color: var(--ink); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.1); transition: transform var(--t1) var(--ease), color var(--t2); }
+.fav[hidden] { display: none; }
+.fav svg { width: 18px; height: 18px; }
+.fav[aria-pressed="true"] { color: var(--red); }
+.fav[aria-pressed="true"] svg { fill: currentColor; }
+.fav:active { transform: scale(.9); }
+.fav.burst svg { animation: pop .45s var(--ease); }
+.ask-row { display: flex; gap: 10px; align-items: stretch; }
+.ask-row .wa-ask { flex: 1; }
+.fav.fav-lg { position: static; width: 50px; height: auto; min-height: 48px; border-radius: 999px; border: 1px solid var(--ink); background: transparent; box-shadow: none; flex: none; }
+.fav.fav-lg svg { width: 20px; height: 20px; }
+.fav-link .fav-count:empty { display: none; }
+/* Shutter wear meter */
+.wear { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.wear-bar { display: inline-flex; gap: 2px; }
+.wear-bar i { width: 10px; height: 6px; border-radius: 2px; background: var(--line); }
+.wear-bar i.on.l1, .wear-bar i.on.l2 { background: var(--green); }
+.wear-bar i.on.l3 { background: #c98a00; }
+.wear-bar i.on.l4 { background: var(--red); }
+/* Trade-in + business quote */
+.trade-in { display: flex; gap: 12px; align-items: center; margin: 12px 0 0; padding: 12px 14px; border-radius: var(--r); border: 1px dashed var(--line); background: var(--card); text-decoration: none; color: var(--ink); transition: border-color var(--t2); }
+.trade-in span { display: grid; gap: 2px; }
+.trade-in small { color: var(--muted); font-size: 13px; }
+@media (hover: hover) { .trade-in:hover { border-color: var(--ink); } }
+.quote-link { display: block; margin-top: 10px; text-align: center; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.page-title { margin: 8px 0 6px; }
+.cart-link[hidden], .fav-link[hidden] { display: none; }
+.ask-row { align-items: center; }
+.fav.fav-lg { width: 48px; height: 48px; min-height: 0; padding: 0; }
+.specs dd .wear { margin-left: 6px; }

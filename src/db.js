@@ -173,6 +173,7 @@ export async function ensureSchema(db) {
   await addColumn(db, "products", "specs", "TEXT");
   await addColumn(db, "products", "restocked_at", "TEXT");
   // Optional customer photo on a review (shown once the review is approved).
+  await addColumn(db, "images", "mid", "TEXT"); // 800px version for phones
   await addColumn(db, "reviews", "photo", "TEXT");
   await addColumn(db, "reviews", "photo_mime", "TEXT");
   ready = true;
@@ -253,6 +254,13 @@ export async function listProducts(db, { cat, cond, q, all, brand, price, sort, 
   return results;
 }
 
+export async function productsByIds(db, ids) {
+  ids = ids.filter((n) => Number.isInteger(n) && n > 0).slice(0, 50);
+  if (!ids.length) return [];
+  const { results } = await db.prepare(`SELECT ${PRODUCT_COLS} FROM products p WHERE p.active = 1 AND p.id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
+  return ids.map((id) => results.find((r) => r.id === id)).filter(Boolean);
+}
+
 export async function getProduct(db, { slug, id }) {
   const p = slug
     ? await db.prepare(`SELECT ${PRODUCT_COLS} FROM products p WHERE p.slug = ?`).bind(slug).first()
@@ -306,8 +314,13 @@ export async function similarProducts(db, p, limit = 4) {
   return results;
 }
 
-export async function getImage(db, id, thumb = false) {
-  return db.prepare(`SELECT mime, ${thumb ? "COALESCE(thumb, data)" : "data"} AS data FROM images WHERE id = ?`).bind(id).first();
+// size: "full" (1400px), "mid" (800px, falls back to full) or "thumb" (480px square for grids)
+export async function getImage(db, id, size = "full") {
+  const col = size === "thumb" ? "COALESCE(thumb, data)" : size === "mid" ? "COALESCE(mid, data)" : "data";
+  return db.prepare(`SELECT mime, ${col} AS data, (mid IS NOT NULL) AS has_mid, credit_url FROM images WHERE id = ?`).bind(id).first();
+}
+export async function setImageMid(db, id, data) {
+  await db.prepare(`UPDATE images SET mid = ? WHERE id = ? AND mid IS NULL`).bind(data, id).run();
 }
 
 export async function sitemapRows(db) {
@@ -374,8 +387,8 @@ async function saveImages(db, productId, images) {
       stmts.push(db.prepare(`UPDATE images SET position = ? WHERE id = ? AND product_id = ?`).bind(pos, +img.id, productId));
     } else if (img.data) {
       stmts.push(
-        db.prepare(`INSERT INTO images (product_id, position, mime, data, thumb) VALUES (?, ?, ?, ?, ?)`)
-          .bind(productId, pos, img.mime, img.data, img.thumb || null)
+        db.prepare(`INSERT INTO images (product_id, position, mime, data, thumb, mid) VALUES (?, ?, ?, ?, ?, ?)`)
+          .bind(productId, pos, img.mime, img.data, img.thumb || null, img.mid || null)
       );
     }
   });
@@ -689,8 +702,8 @@ export async function addCreditedImage(db, productId, img) {
   const keep = results.filter((r) => r.credit);
   const stmts = results.filter((r) => !r.credit).map((r) => db.prepare(`DELETE FROM images WHERE id = ?`).bind(r.id));
   stmts.push(
-    db.prepare(`INSERT INTO images (product_id, position, mime, data, thumb, credit, credit_url) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .bind(productId, keep.length, img.mime, img.data, img.thumb, img.credit, img.credit_url)
+    db.prepare(`INSERT INTO images (product_id, position, mime, data, thumb, mid, credit, credit_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(productId, keep.length, img.mime, img.data, img.thumb, img.mid || null, img.credit, img.credit_url)
   );
   await db.batch(stmts);
 }
