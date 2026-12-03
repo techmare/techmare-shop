@@ -79,6 +79,8 @@ if (user.must_change) {
   tabsEl.innerHTML = TABS.map(([k, label]) => `<button data-tab="${k}">${label}<span class="badge" hidden></span></button>`).join("");
   tabsEl.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.tab)));
   go(location.hash.slice(1) || "dashboard");
+  // A link to another tab (e.g. /admin#products from a Telegram alert) while the backoffice is already open.
+  addEventListener("hashchange", () => { const t = location.hash.slice(1); if (TABS.some((x) => x[0] === t) && !tabsEl.querySelector(`button.on[data-tab="${t}"]`)) go(t); });
   refreshBadges();
 }
 

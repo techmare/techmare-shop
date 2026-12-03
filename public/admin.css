@@ -4,7 +4,7 @@
 .bar { display: flex; align-items: center; gap: 12px; margin: 16px 0; }
 .bar h2 { margin: 0; flex: 1; font-size: 20px; }
 .pill { background: var(--red-ink); color: #fff; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
-.primary { font: inherit; font-weight: 700; padding: 10px 16px; border-radius: 999px; border: 0; background: var(--red-ink); color: #fff; cursor: pointer; }
+.primary { font: inherit; font-weight: 700; padding: 10px 16px; border-radius: 999px; border: 0; background: var(--ink); color: var(--on-ink); cursor: pointer; }
 .linkbtn { font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; }
 .list { display: grid; gap: 10px; }
 .item {
@@ -49,8 +49,8 @@
 .kpi span { color: var(--muted); font-size: 13px; }
 .kpi b { font-size: 22px; }
 .kpi small { color: var(--muted); font-size: 12px; }
-.kpi.alert { border-color: var(--red-ink); cursor: pointer; }
-.kpi.alert b { color: var(--red-text); }
+.kpi.alert { border-color: var(--ink); background: var(--ink); color: var(--on-ink); cursor: pointer; }
+.kpi.alert b, .kpi.alert span, .kpi.alert small { color: var(--on-ink); }
 .filters { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 12px; }
 .filters input, .filters select { font: inherit; font-size: 16px; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); min-width: 0; }
 .tag { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--soft); vertical-align: middle; }

@@ -14,9 +14,10 @@
     otherBox.hidden = sel.value !== "__autre";
     other.required = sel.value === "__autre";
     const c = city(), key = norm(c);
-    let fee = null;
+    // Over the free-delivery amount it's free whatever the city, so say so before a city is chosen.
+    let fee = r.f !== null && r.s >= r.f ? 0 : null;
     if (key) {
-      if (r.f !== null && r.s >= r.f) fee = 0;
+      if (fee === 0) {}
       else { const m = (r.c || []).find((x) => x[0] === key); fee = m ? m[1] : r.d; }
       document.cookie = `tm_city=${encodeURIComponent(c)}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`;
     }

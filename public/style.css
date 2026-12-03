@@ -1100,3 +1100,11 @@ body.has-buybar .foot { padding-bottom: 120px; }
 @media (prefers-color-scheme: dark) { .top { background: rgba(20, 21, 23, .92); } }
 .buy .btn { font-size: 15px; }
 .buy .primary-btn { font-size: 17px; }
+/* Screen-test fixes */
+.hero2 h1 { font-size: clamp(30px, 8.4vw, 60px); }
+.avail.low, .qty-left.low { color: var(--ink); }
+.filter-btns .btn-primary, .order > button[type=submit], .savebar > button[type=submit] { background: var(--ink) !important; border-color: var(--ink) !important; color: var(--on-ink) !important; }
+.order > button#pay { background: var(--red-ink) !important; border-color: var(--red-ink) !important; color: #fff !important; }
+.s-all a { color: var(--ink); }
+.sys-group-head .link, .faq-teaser .link, .thanks .link, .reviews > .link { display: inline-block; padding: 12px 0; }
+@media (max-width: 420px) { .two { grid-template-columns: 1fr; } }

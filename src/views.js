@@ -223,7 +223,7 @@ export function navHtml(snap, { path = "/", wa = "" } = {}) {
   const drawer = `<div class="drawer" id="menu">
   <a class="drawer-bg" href="#" tabindex="-1" aria-hidden="true" data-close></a>
   <div class="drawer-panel" role="dialog" aria-modal="true" aria-label="Menu">
-    <div class="drawer-head"><b>Menu</b><a class="drawer-x" href="#" data-close aria-label="Fermer le menu">${ICONS.close}</a></div>
+    <div class="drawer-head"><b>Rayons</b><a class="drawer-x" href="#" data-close aria-label="Fermer le menu">${ICONS.close}</a></div>
     <form class="search" action="/" method="get" role="search"><input type="search" name="q" placeholder="Rechercher…" aria-label="Rechercher un produit" enterkeyhint="search" autocomplete="off"></form>
     <div class="drawer-list">
       <p class="dl-label">Boutique</p>
@@ -384,7 +384,7 @@ function listSection(env, products, c) {
 ${c.chips && c.chips.length > 1 ? `<nav class="chips-row" aria-label="Sous-catégories">${c.chips.map((ch) => `<a class="chip${ch.on ? " on" : ""}" href="${esc(ch.href)}"${ch.on ? ' aria-current="page"' : ""}>${esc(ch.label)}${ch.n != null ? ` <span class="n">${ch.n}</span>` : ""}</a>`).join("")}</nav>` : ""}
 <div class="list-head">
   <${c.hTag || "h2"} class="list-title">${c.title} <span class="count">${products.length}</span></${c.hTag || "h2"}>
-  <details class="filters-panel"${active || (f.sort && f.sort !== "recent") ? " open" : ""}>
+  <details class="filters-panel"${active ? " open" : ""}>
     <summary>${ICONS.sliders}<span>Filtrer et trier</span>${active ? `<span class="dot-on" aria-label="filtres actifs"></span>` : ""}</summary>
     <form action="${esc(base)}" method="get" class="filters-form" data-live="${data}" data-ranges="${ranges}">
       <div class="sheet-head"><b>Filtrer et trier</b><button type="button" class="sheet-close" aria-label="Fermer">${ICONS.close}</button></div>
@@ -584,7 +584,7 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
     ["Garantie", p.condition === "occasion" ? `${months} mois` : "Fabricant"],
   ].filter(Boolean).slice(0, 4);
   const deliveryHtml = !delivery ? "" : delivery.fee === 0 ? `<p class="deliv">${ICONS.truck}<span><b>Livraison offerte</b>${delivery.city ? ` à ${esc(delivery.city)}` : ""}</span></p>`
-    : delivery.fee != null ? `<p class="deliv">${ICONS.truck}<span>+ livraison <b>${fmt(delivery.fee)} DH</b>${delivery.city ? ` à ${esc(delivery.city)} · <a href="/panier#commande">changer</a>` : delivery.varies ? " (selon la ville)" : ""}${delivery.freeOver ? ` · offerte dès ${fmt(delivery.freeOver)} DH` : ""}</span></p>`
+    : delivery.fee != null ? `<p class="deliv">${ICONS.truck}<span>+ livraison <b>${fmt(delivery.fee)} DH</b>${delivery.city ? ` à ${esc(delivery.city)} · <a href="/panier#commande">changer</a>` : delivery.varies ? " (selon la ville)" : ""}${delivery.freeOver ? `, offerte dès ${fmt(delivery.freeOver)} DH` : ""}</span></p>`
     : `<p class="deliv">${ICONS.truck}<span>Livraison partout au Maroc, frais annoncés à la confirmation</span></p>`;
   const gallery = p.images.length
     ? p.images
@@ -736,7 +736,8 @@ export function cartPage(env, { items, total, notes }, { error = "", form = {}, 
   if (!form.city && savedCity) form = { ...form, city: savedCity };
   const subtotal = total;
   const feeText = (f) => (f === null ? "Selon la ville" : f === 0 ? "Gratuite" : `${fmt(f)} DH`);
-  const shownFee = form.city ? fee : rules.default !== null && rules.cities.length === 0 ? fee : null;
+  const freeAnyway = rules.freeOver !== null && subtotal >= rules.freeOver;
+  const shownFee = freeAnyway ? 0 : form.city ? fee : rules.default !== null && rules.cities.length === 0 ? fee : null;
   const grand = subtotal + (shownFee || 0);
   const rulesJson = esc(JSON.stringify({ d: rules.default, f: rules.freeOver, c: rules.cities.map((c) => [c.key, c.fee]), s: subtotal }));
   const cityList = [...new Set([...rules.cities.map((c) => c.city), ...CITIES])].sort((a, b) => a.localeCompare(b, "fr"));
@@ -798,7 +799,7 @@ ICE :
 Ville :`)}" target="_blank" rel="noopener">Pour une entreprise ? Demandez un devis ou une facture</a>
   </form>
 </div>
-<script src="/shop.js?v=3" defer></script>`
+<script src="/shop.js?v=4" defer></script>`
   : `<div class="empty-cart"><p>Votre panier est vide.</p><a class="btn" href="/">Voir les produits</a></div>`}`,
   });
 }
@@ -933,8 +934,8 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=27">
-<link rel="stylesheet" href="/admin.css?v=14">
+<link rel="stylesheet" href="/style.css?v=28">
+<link rel="stylesheet" href="/admin.css?v=15">
 </head><body class="admin">
 <header class="top">
   <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>
@@ -943,7 +944,7 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=18" type="module"></script>
+<script src="/admin.js?v=19" type="module"></script>
 </body></html>`;
 }
 
