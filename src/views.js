@@ -504,9 +504,9 @@ ${listSection(env, products, {
 })}
 ${!filtered && total > products.length ? `<p class="more-link"><a class="btn ghost" href="/nouveautes">Voir toutes les nouveautés (${total})</a></p>` : ""}
 ${searchEnd}
+${!filtered && seen.length ? `<section class="seen-row"><h2>Vus récemment</h2><div class="grid small">${productCards(seen).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}
 ${row("Occasions vérifiées", "Testées, notées honnêtement et garanties.", usedRow, "/occasion", occCount)}
 ${row("Bonnes affaires", "Les plus grosses économies du moment.", dealsRow, "/bonnes-affaires", dealCount)}
-${!filtered && seen.length ? `<section class="seen-row"><h2>Vus récemment</h2><div class="grid small">${productCards(seen).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}
 ${!filtered ? compareBlock(env) : ""}
 ${!filtered && photos.length >= MIN_PHOTOS_SHOWN ? photoWall(photos) : ""}
 ${!filtered && showReviews ? reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length }) : ""}

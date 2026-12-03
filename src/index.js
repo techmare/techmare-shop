@@ -135,8 +135,9 @@ async function route(request, env, ctx) {
       const seen = plain && seenM ? await db.productsByIds(env.DB, seenM[1].split(",").map(Number).reverse().slice(0, 4)) : [];
       // Homepage rows (only on the plain homepage): verified used gear, then best deals not already shown in that row.
       const latest = plain ? products.slice(0, 8) : products;
-      const usedRow = plain ? snap.list.filter((p) => p.condition === "occasion").slice(0, 4) : [];
-      const shown = new Set(usedRow.map((p) => p.id));
+      // Never repeat the hero's "Coup de cœur" in these rows.
+      const usedRow = plain ? snap.list.filter((p) => p.condition === "occasion" && p.id !== featured?.id).slice(0, 4) : [];
+      const shown = new Set([featured?.id, ...usedRow.map((p) => p.id)]);
       const dealsRow = plain ? snap.list.filter((p) => isDeal(p) && !shown.has(p.id)).sort((a, b) => savingOf(b) - savingOf(a)).slice(0, 4) : [];
       return html(views.homePage(env, latest, f, url.origin, {
         reviews, summary, sold, featured, partial, photos, seen, searchNote,
