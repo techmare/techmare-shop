@@ -585,7 +585,7 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
   ].filter(Boolean).slice(0, 4);
   const deliveryHtml = !delivery ? "" : delivery.fee === 0 ? `<p class="deliv">${ICONS.truck}<span><b>Livraison offerte</b>${delivery.city ? ` à ${esc(delivery.city)}` : ""}</span></p>`
     : delivery.fee != null ? `<p class="deliv">${ICONS.truck}<span>+ livraison <b>${fmt(delivery.fee)} DH</b>${delivery.city ? ` à ${esc(delivery.city)} · <a href="/panier#commande">changer</a>` : delivery.varies ? " (selon la ville)" : ""}${delivery.freeOver ? `, offerte dès ${fmt(delivery.freeOver)} DH` : ""}</span></p>`
-    : `<p class="deliv">${ICONS.truck}<span>Livraison partout au Maroc, frais annoncés à la confirmation</span></p>`;
+    : `<p class="deliv">${ICONS.truck}<span>Livraison partout au Maroc, ${delivery.inCart ? "frais affichés dans le panier selon votre ville" : "frais annoncés à la confirmation"}</span></p>`;
   const gallery = p.images.length
     ? p.images
         .map(
@@ -737,7 +737,7 @@ export function cartPage(env, { items, total, notes }, { error = "", form = {}, 
   const subtotal = total;
   const feeText = (f) => (f === null ? "Selon la ville" : f === 0 ? "Gratuite" : `${fmt(f)} DH`);
   const freeAnyway = rules.freeOver !== null && subtotal >= rules.freeOver;
-  const shownFee = freeAnyway ? 0 : form.city ? fee : rules.default !== null && rules.cities.length === 0 ? fee : null;
+  const shownFee = freeAnyway ? 0 : form.city ? fee : null; // no fee until a city is given
   const grand = subtotal + (shownFee || 0);
   const rulesJson = esc(JSON.stringify({ d: rules.default, f: rules.freeOver, c: rules.cities.map((c) => [c.key, c.fee]), s: subtotal }));
   const cityList = [...new Set([...rules.cities.map((c) => c.city), ...CITIES])].sort((a, b) => a.localeCompare(b, "fr"));

@@ -191,7 +191,7 @@ async function route(request, env, ctx) {
       const fees = [rules.default, ...rules.cities.map((c) => c.fee)].filter((x) => x != null);
       const delivery = rules.freeOver !== null && p.price >= rules.freeOver ? { fee: 0, city }
         : city && (rules.default !== null || rules.cities.length) ? { fee: db.deliveryFee(rules, city, p.price), city, freeOver: rules.freeOver }
-        : fees.length ? { fee: Math.min(...fees), varies: new Set(fees).size > 1, freeOver: rules.freeOver } : { fee: null };
+        : { fee: null, inCart: fees.length > 0 }; // the fee is only shown once the customer gives a city
       const related = p.mount ? snap.list.filter((x) => x.id !== p.id && x.mount === p.mount && x.category === (p.category === "objectif" ? "boitier" : p.category === "boitier" ? "objectif" : "-")) : [];
       const hasFF = p.mount ? snap.list.some((x) => x.category === "boitier" && x.mount === p.mount && x.sensor === "ff") : false;
       return html(views.productPage(env, p, url.origin, {
