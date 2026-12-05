@@ -68,8 +68,34 @@ function editDistanceAtMost1(a, b) {
   return edits + (a.length - i) + (b.length - j) <= 1;
 }
 
+// Arabic and Darija (Arabic script or Latin letters) → the French words the catalogue uses.
+// Without this, norm() drops Arabic letters and an Arabic search finds nothing.
+const ar = (w) => w.replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+const AR_PHRASES = [["الة تصوير", "appareil photo"], ["اله تصوير", "appareil photo"], ["بطاقه ذاكره", "carte memoire"], ["كارت ميموري", "carte memoire"], ["كاميرا رياضيه", "gopro"]];
+const AR_WORDS = {
+  كاميرا: "appareil", كاميره: "appareil", كامرا: "appareil", كامره: "appareil", كاميرات: "appareil", تصوير: "photo",
+  عدسه: "objectif", عدسات: "objectif", لونتي: "objectif",
+  ميكرو: "micro", ميكروفون: "micro", مايك: "micro", ميك: "micro",
+  اضاءه: "eclairage", ضوء: "eclairage", لمبه: "eclairage", بروجكتور: "eclairage", فلاش: "flash",
+  ترايبود: "trepied", تريبود: "trepied", حامل: "trepied", جيمبال: "stabilisateur", مثبت: "stabilisateur", ستابلايزر: "stabilisateur",
+  بطاريه: "batterie", بطاريات: "batterie", باتري: "batterie", بطري: "batterie",
+  ميموري: "carte", كارت: "carte",
+  حقيبه: "sac", شنطه: "sac", صاك: "sac", فلتر: "filtre",
+  مستعمل: "occasion", مستعمله: "occasion", اوكازيون: "occasion", اوكازيو: "occasion", جديد: "neuf", جديده: "neuf",
+  سوني: "sony", كانون: "canon", نيكون: "nikon", غوبرو: "gopro", جوبرو: "gopro", قوبرو: "gopro", رود: "rode", غودوكس: "godox", مانفروتو: "manfrotto", سانديسك: "sandisk",
+};
+const DARIJA = { camira: "appareil", kamira: "appareil", kamera: "appareil", camera: "appareil", mosta3mal: "occasion", msta3mal: "occasion", mosta3mel: "occasion", mosta3mla: "occasion", jdid: "neuf", jdida: "neuf", batri: "batterie", batteri: "batterie", tripod: "trepied", lumiere: "eclairage" };
+export function fromArabic(q) {
+  let x = ar(String(q || ""));
+  for (const [a, b] of AR_PHRASES) x = x.split(a).join(` ${b} `);
+  return x.split(/\s+/).map((w) => {
+    if (/[\u0600-\u06FF]/.test(w)) { const bare = w.replace(/^(وال|بال|لل|ال|و)/, ""); return AR_WORDS[w] || AR_WORDS[bare] || w; }
+    return DARIJA[w.toLowerCase()] || w;
+  }).join(" ").trim();
+}
+
 export function tokenize(q) {
-  let x = norm(q);
+  let x = norm(fromArabic(q));
   for (const [re, to] of EN) x = x.replace(re, to);
   return x.split(/\s+/).filter((t) => t && !STOP.has(t)).slice(0, 8);
 }
@@ -126,6 +152,7 @@ export function compact(s, brands = []) {
 }
 
 export function rank(products, q) {
+  q = fromArabic(q);
   const tokens = tokenize(q);
   if (!tokens.length) return { results: products, tokens, partial: false };
   products.forEach(enrich);
