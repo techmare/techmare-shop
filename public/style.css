@@ -1108,3 +1108,158 @@ body.has-buybar .foot { padding-bottom: 120px; }
 .s-all a { color: var(--ink); }
 .sys-group-head .link, .faq-teaser .link, .thanks .link, .reviews > .link { display: inline-block; padding: 12px 0; }
 @media (max-width: 420px) { .two { grid-template-columns: 1fr; } }
+
+/* ===================== Homepage (Dec 2026 rework) ===================== */
+/* Spacing scale used by the homepage sections: 8 / 12 / 16 / 24 / 40. Section headings: 22px (24px on desktop). */
+.home-sec, .cat-sec, .rail-sec, .brand-sec, .guides-sec, .benefits, .promo { margin: 40px 0 0; }
+.cat-sec h2, .rail-sec h2, .brand-sec h2, .guides-sec h2, .benefits h2 { margin: 0; font-size: 22px; }
+.rail-sec .muted { margin: 4px 0 12px; }
+.cat-sec .sys-group-head, .brand-sec .sys-group-head, .guides-sec .sys-group-head { margin-bottom: 12px; }
+@media (min-width: 980px) { .cat-sec h2, .rail-sec h2, .brand-sec h2, .guides-sec h2, .benefits h2 { font-size: 24px; } }
+
+/* Hero: message + two actions + search, one real product photo in the viewfinder frame. */
+.hero3 { display: grid; gap: 20px; padding: 24px 0 8px; align-items: center; }
+.hero3 .kicker { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.hero3 h1 { margin: 0 0 12px; font-size: clamp(32px, 8.4vw, 54px); line-height: 1.04; font-stretch: 118%; letter-spacing: -0.025em; text-wrap: balance; }
+.hero3 .lead { margin: 0 0 16px; font-size: 17px; line-height: 1.5; color: var(--muted); max-width: 52ch; }
+.hero3-cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
+.hero3-cta .btn { min-height: 48px; display: inline-flex; align-items: center; padding: 0 22px; font-weight: 700; }
+.hero3 .hero-search { height: 52px; }
+.hero3-media { position: relative; display: block; border-radius: var(--r); overflow: hidden; background: var(--card); text-decoration: none; color: var(--ink); }
+.hero3-media img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; padding: 8%; }
+.hero3-cap { position: absolute; left: 12px; right: 12px; bottom: 12px; display: grid; gap: 2px; padding: 10px 14px; border-radius: 14px; background: var(--vf); color: var(--vf-text); font-size: 13px; }
+.hero3-cap b { font-size: 15px; }
+.hero3-cap span { color: var(--vf-cap); }
+@media (max-width: 719px) { .hero3-media { max-width: 420px; } .hero3-media img { aspect-ratio: 4 / 3; } }
+@media (min-width: 720px) {
+  .hero3 { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; padding: 32px 0 8px; }
+  .hero3.no-img { grid-template-columns: 1fr; }
+}
+@media (min-width: 900px) { .hero3 { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 40px; padding: 40px 0 8px; } }
+
+/* Category grid: real photo from the category when there is one, otherwise a line icon. Same tile everywhere. */
+.cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 719px) { .cat-tile { padding: 8px; border-radius: 16px; } .cat-tile img, .cat-ic { aspect-ratio: 1; margin-bottom: 6px; } .cat-tile b { font-size: 14px; } .cat-tile small { font-size: 12px; } }
+@media (max-width: 339px) { .cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cat-tile { display: grid; grid-template-rows: auto auto auto; gap: 2px; padding: 12px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); text-decoration: none; color: var(--ink); min-height: 44px; }
+.cat-tile img, .cat-ic { width: 100%; aspect-ratio: 4 / 3; height: auto; object-fit: contain; border-radius: 12px; background: var(--soft); margin-bottom: 8px; }
+.cat-ic { display: grid; place-items: center; color: var(--muted); }
+.cat-ic svg { width: 34px; height: 34px; }
+.cat-tile b { font-size: 16px; line-height: 1.2; }
+.cat-tile small { font-size: 13px; color: var(--muted); }
+@media (min-width: 720px) { .cat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 980px) { .cat-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } }
+@media (hover: hover) { .cat-tile:hover, .brand-tile:hover, .guide-card:hover { border-color: var(--ink); } }
+
+/* Product rails: scroll-snap, fixed card width so every card is the same size. Arrows appear on desktop (ui.js). */
+.rail { position: relative; }
+.rail-track { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; padding: 2px 16px 8px; margin: 0 -16px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.rail-track::-webkit-scrollbar { display: none; }
+.rail-track:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.rail-track > .card-wrap { flex: 0 0 calc((100% - 12px) / 2.2); scroll-snap-align: start; }
+@media (min-width: 720px) { .rail-track > .card-wrap { flex-basis: calc((100% - 36px) / 3.3); } }
+@media (min-width: 980px) {
+  .rail-track { padding: 2px 0 8px; margin: 0; scroll-padding: 0; }
+  .rail-track > .card-wrap { flex-basis: calc((100% - 36px) / 4); }
+}
+.rail-btn { display: none; }
+@media (min-width: 980px) and (hover: hover) {
+  .rail-btn { position: absolute; top: 34%; z-index: 3; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); display: grid; place-items: center; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+  .rail-btn[hidden] { display: none; }
+  .rail-btn.prev { left: -18px; }
+  .rail-btn.prev svg { transform: rotate(180deg); }
+  .rail-btn.next { right: -18px; }
+  
+}
+/* Used gear gets its own dark band, so it reads as a separate offer. */
+.rail-used { background: var(--vf); color: var(--vf-text); border-radius: var(--r); padding: 20px 16px 12px; margin-left: -4px; margin-right: -4px; }
+.rail-used > .sys-group-head, .rail-used > .muted, .rail-used .info { --ink: var(--vf-text); --muted: var(--vf-cap); --green: var(--vf-acc); --used: var(--vf-acc); color: var(--vf-text); }
+.rail-used .muted, .rail-used .link { color: var(--vf-cap); }
+.rail-used .card-wrap .fav { color: #1d1f23; background: #fff; border-color: #fff; }
+.rail-used .rail-track { margin: 0 -16px; }
+@media (min-width: 980px) { .rail-used { padding: 28px 24px 16px; margin-left: 0; margin-right: 0; } .rail-used .rail-track { margin: 0; } .rail-used .rail-btn.prev { left: -6px; } .rail-used .rail-btn.next { right: -6px; } }
+
+/* Availability on cards: always shown, never invented. */
+.avail { color: var(--green); }
+.avail.out { color: var(--muted); }
+
+/* Promotional banner (only when the owner turns one on, with dates). */
+.promo { display: grid; gap: 0; border-radius: var(--r); overflow: hidden; background: var(--card); border: 1px solid var(--line); }
+.promo img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: var(--soft); padding: 4%; }
+.promo-text { display: grid; gap: 8px; justify-items: start; padding: 20px; }
+.promo-text h2 { margin: 0; font-size: 24px; }
+.promo-text p { margin: 0; color: var(--muted); }
+.promo-text small { color: var(--muted); }
+@media (min-width: 720px) { .promo { grid-template-columns: 1fr 1fr; align-items: center; } .promo.no-img { grid-template-columns: 1fr; } .promo img { aspect-ratio: 4 / 3; max-height: 360px; } .promo-text { padding: 32px; } }
+
+/* Brands: consistent wordmarks (no logos copied), linking to each brand page. */
+.brand-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.brand-tile { display: grid; gap: 2px; padding: 14px 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); text-decoration: none; color: var(--ink); min-height: 44px; }
+.brand-tile b { font-size: 18px; font-stretch: 112%; letter-spacing: -0.01em; }
+.brand-tile small { font-size: 13px; color: var(--muted); }
+@media (min-width: 720px) { .brand-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 980px) { .brand-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+/* Benefits: what every customer gets, each one already true for the store. */
+.benefits ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.benefits li { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.benefits li > svg { flex: none; width: 22px; height: 22px; color: var(--green); margin-top: 2px; }
+.benefits li span { display: grid; gap: 2px; }
+.benefits b { font-size: 15px; }
+.benefits small { font-size: 14px; color: var(--muted); line-height: 1.4; }
+.benefits small a { color: inherit; }
+@media (min-width: 720px) { .benefits ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 980px) { .benefits ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Buying guides */
+.guide-grid { display: grid; gap: 12px; }
+.guide-card { display: grid; gap: 6px; align-content: start; padding: 18px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); text-decoration: none; color: var(--ink); }
+.guide-card b { font-size: 18px; line-height: 1.25; }
+.guide-card span { color: var(--muted); font-size: 14px; line-height: 1.45; }
+.guide-card .guide-more { color: var(--ink); font-weight: 700; margin-top: 4px; }
+@media (min-width: 720px) { .guide-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.guide h2 { margin-top: 28px; }
+.guide p { line-height: 1.65; }
+.guide-links { margin-top: 32px; display: grid; gap: 10px; }
+.guide-links div { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Desktop "Boutique" mega menu */
+@media (min-width: 980px) {
+  .main-nav .mn-shop { display: block; }
+  .mn-shop .mn-cols { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px; }
+  .mn-shop .mn-cols div { min-width: 0; }
+  .mn-cols .mn-fam { font-weight: 800; padding-top: 0; margin-bottom: 4px; }
+  .mn-all { display: flex; gap: 20px; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
+  .mn-all a { font-weight: 700; text-decoration: none; }
+  .mn-all a:hover { color: var(--red-text); }
+}
+.announce { margin: 0; }
+
+/* Phones: the hero photo becomes a compact "featured item" strip, so the categories stay close to the top. */
+@media (max-width: 719px) {
+  .hero3 { gap: 14px; padding-top: 18px; }
+  .hero3 .lead { font-size: 16px; margin-bottom: 14px; }
+  .hero3-cta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .hero3-cta .btn { justify-content: center; padding: 0 10px; font-size: 15px; }
+  .hero3-cta .btn:only-child { grid-column: 1 / -1; }
+  .hero3-media { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px; padding: 8px; max-width: none; border: 1px solid var(--line); }
+  .hero3-media::before, .hero3-media::after { display: none; }
+  .hero3-media img { aspect-ratio: 1; padding: 6px; border-radius: 12px; background: var(--soft); }
+  .hero3-cap { position: static; padding: 0; background: none; color: var(--ink); }
+  .hero3-cap span { color: var(--muted); }
+  .announce { font-size: 12px; padding: 7px 10px; }
+}
+@media (max-width: 359px) { .hero3-cta { grid-template-columns: 1fr; } }
+
+.card-wrap .avail { padding-right: 40px; }
+@media (max-width: 719px) {
+  .brand-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .brand-tile { padding: 10px 12px; border-radius: 12px; }
+  .brand-tile b { font-size: 15px; }
+  .brand-tile small { font-size: 12px; }
+  .benefits ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .benefits li { flex-direction: column; gap: 6px; padding: 12px; }
+  .benefits b { font-size: 14px; line-height: 1.25; }
+  .benefits small { font-size: 13px; }
+}
+@media (min-width: 720px) and (max-width: 979px) { .hero3 h1 { font-size: 38px; font-stretch: 112%; } }

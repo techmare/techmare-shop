@@ -58,6 +58,7 @@ const TABS = [
   ["buyins", "Buy-ins", showBuyins],
   ...(isOwner ? [["team", "Team", showTeam]] : []),
   ["security", "Security", showSecurity],
+  ...(isOwner ? [["storefront", "Storefront", showStorefront]] : []),
   ...(isOwner ? [["settings", "Settings", showSettings]] : []),
   ...(isOwner ? [["audit", "Activity log", showAudit]] : []),
 ];
@@ -595,6 +596,126 @@ async function showSettings() {
     const bad = body.delivery_cities.split("\n").map((l) => l.trim()).filter((l) => l && !/^[^=:]+[=:]\s*\d+\s*(dh)?$/i.test(l));
     if (bad.length && !confirm(`These lines will be ignored (use "City = fee"):\n\n${bad.join("\n")}\n\nSave anyway?`)) return;
     try { const r = await api("/settings", { method: "PUT", body }); toast(`Saved ✓ (${r.rules.cities.length} cities)`); }
+    catch (err) { toast(err.message, true); }
+  };
+}
+
+// ---------- Storefront (owner): homepage sections, hero, promo banner, featured products, links, business claims ----------
+async function showStorefront() {
+  const [{ values: v, sections }, products] = await Promise.all([api("/storefront"), api("/products")]);
+  const online = products.filter((p) => p.active);
+  const withPhoto = online.filter((p) => p.cover);
+  const label = (p) => `${p.brand ? p.brand + " " : ""}${p.name} · ${fmt(p.price)} DH${p.stock > 0 ? "" : " (sold out)"}`;
+  const photoSelect = (name, cur, none) => `<select name="${name}"><option value="">${none}</option>${withPhoto.map((p) => `<option value="${p.id}"${String(p.id) === String(cur) ? " selected" : ""}>${esc(label(p))}</option>`).join("")}</select>`;
+  let order = (v.site_sections || "").split(",").filter((k) => sections[k]);
+  const all = Object.keys(sections);
+  let sec = order.concat(all.filter((k) => !order.includes(k))).map((k) => ({ k, on: order.includes(k) }));
+  let featured = (v.site_featured || "").split(",").filter(Boolean).map(Number).filter((id) => online.some((p) => p.id === id));
+  app.innerHTML = `
+  <div class="bar"><h2>Storefront</h2><a class="mini" href="/" target="_blank" rel="noopener">View homepage</a></div>
+  <form id="sfm">
+  <div class="order">
+    <h2>Announcement bar</h2>
+    <p class="fine left">One short line at the very top of every store page. Only write what you really offer. Empty = no bar.</p>
+    <label><span>Text</span><input name="site_announce" maxlength="140" value="${esc(v.site_announce)}"></label>
+  </div>
+  <div class="order">
+    <h2>Hero (top of the homepage)</h2>
+    <label><span>Title</span><input name="site_hero_title" maxlength="120" value="${esc(v.site_hero_title)}"></label>
+    <label><span>Text</span><textarea name="site_hero_text" rows="2" maxlength="240">${esc(v.site_hero_text)}</textarea></label>
+    <label><span>Photo <small>(taken from one of your products)</small></span>${photoSelect("site_hero_product", v.site_hero_product, "Automatic: best camera or deal in stock")}</label>
+  </div>
+  <div class="order">
+    <h2>Homepage sections</h2>
+    <p class="fine left">Tick what to show and use the arrows to change the order. Sections with nothing to show hide themselves (for example reviews until you have enough).</p>
+    <ol class="sec-list" id="secs"></ol>
+  </div>
+  <div class="order">
+    <h2>Featured products</h2>
+    <p class="fine left">Shown as “Meilleures ventes” when products have real sales in the last 90 days, otherwise as “Notre sélection” using the products you tick here, in the order you tick them. Nothing ticked and no sales = the section hides.</p>
+    <input class="pick-search" type="search" placeholder="Filter products…" aria-label="Filter products">
+    <div class="pick-list" id="feat"></div>
+  </div>
+  <div class="order">
+    <h2>Promotional banner</h2>
+    <p class="fine left">Only for a real offer. It shows between the dates you set (leave dates empty for no limit).</p>
+    <label class="check"><input type="checkbox" name="site_promo_on"${v.site_promo_on === "1" ? " checked" : ""}> <span>Show the banner</span></label>
+    <label><span>Heading</span><input name="site_promo_title" maxlength="120" value="${esc(v.site_promo_title)}"></label>
+    <label><span>Text</span><textarea name="site_promo_text" rows="2" maxlength="240">${esc(v.site_promo_text)}</textarea></label>
+    <div class="two">
+      <label><span>Button text</span><input name="site_promo_cta" maxlength="40" value="${esc(v.site_promo_cta)}" placeholder="e.g. Voir les offres"></label>
+      <label><span>Button link <small>(/page or https://…)</small></span><input name="site_promo_url" maxlength="200" value="${esc(v.site_promo_url)}" placeholder="/bonnes-affaires"></label>
+    </div>
+    <label><span>Photo</span>${photoSelect("site_promo_product", v.site_promo_product, "No photo")}</label>
+    <div class="two">
+      <label><span>From</span><input type="date" name="site_promo_from" value="${esc(v.site_promo_from)}"></label>
+      <label><span>Until</span><input type="date" name="site_promo_to" value="${esc(v.site_promo_to)}"></label>
+    </div>
+  </div>
+  <div class="order">
+    <h2>Brand order</h2>
+    <p class="fine left">Brands in “Shop by brand” and the menu. Write them in the order you want (one per line); brands you leave out follow, sorted by stock. Only brands with products in stock appear.</p>
+    <textarea name="site_brands" rows="4" placeholder="Sony&#10;Canon&#10;Nikon">${esc((v.site_brands || "").split(",").filter(Boolean).join("\n"))}</textarea>
+  </div>
+  <div class="order">
+    <h2>Links and contact</h2>
+    <p class="fine left">Leave a link empty and its icon is hidden (no more links to the Instagram homepage).</p>
+    <div class="two">
+      <label><span>Instagram profile</span><input name="site_instagram" type="url" value="${esc(v.site_instagram)}" placeholder="https://www.instagram.com/…"></label>
+      <label><span>TikTok profile</span><input name="site_tiktok" type="url" value="${esc(v.site_tiktok)}" placeholder="https://www.tiktok.com/@…"></label>
+    </div>
+    <label><span>WhatsApp hours <small>(shown next to the number)</small></span><input name="site_wa_hours" maxlength="60" value="${esc(v.site_wa_hours)}" placeholder="e.g. 7j/7, 9h à 21h"></label>
+  </div>
+  <div class="order">
+    <h2>New gear claim (French)</h2>
+    <p class="fine left">Shown to customers only when filled in. Write only what is true for your business.</p>
+    <label><span>New gear note <small>(product pages of new items)</small></span><input name="site_new_note" maxlength="120" value="${esc(v.site_new_note)}" placeholder="e.g. Neuf, original, dans son emballage d'origine."></label>
+  </div>
+  <div class="savebar"><button type="submit">Save storefront</button></div>
+  </form>`;
+  const secEl = app.querySelector("#secs");
+  const drawSecs = () => {
+    secEl.innerHTML = sec.map((s, i) => `<li><label class="check"><input type="checkbox" data-i="${i}"${s.on ? " checked" : ""}> <span>${esc(sections[s.k])}</span></label>
+      <span class="sec-move"><button type="button" class="mini" data-up="${i}" aria-label="Move up"${i ? "" : " disabled"}>↑</button><button type="button" class="mini" data-down="${i}" aria-label="Move down"${i < sec.length - 1 ? "" : " disabled"}>↓</button></span></li>`).join("");
+  };
+  secEl.onclick = (e) => {
+    const up = e.target.closest("[data-up]"), down = e.target.closest("[data-down]");
+    const i = up ? +up.dataset.up : down ? +down.dataset.down : -1;
+    if (i < 0) return;
+    const j = up ? i - 1 : i + 1;
+    [sec[i], sec[j]] = [sec[j], sec[i]];
+    drawSecs();
+    secEl.querySelector(`[data-${up ? "up" : "down"}="${j}"]`)?.focus();
+  };
+  secEl.onchange = (e) => { const i = e.target.dataset.i; if (i != null) sec[+i].on = e.target.checked; };
+  drawSecs();
+  const featEl = app.querySelector("#feat");
+  let filter = "";
+  const drawFeat = () => {
+    const list = online.filter((p) => !filter || label(p).toLowerCase().includes(filter));
+    featEl.innerHTML = list.length ? list.map((p) => {
+      const n = featured.indexOf(p.id);
+      return `<label class="check pick"><input type="checkbox" value="${p.id}"${n >= 0 ? " checked" : ""}> <span>${n >= 0 ? `<b class="pick-n">${n + 1}</b> ` : ""}${esc(label(p))}</span></label>`;
+    }).join("") : `<p class="fine left">No product matches.</p>`;
+  };
+  featEl.onchange = (e) => {
+    const id = +e.target.value;
+    featured = featured.filter((x) => x !== id);
+    if (e.target.checked) featured.push(id);
+    drawFeat();
+  };
+  app.querySelector(".pick-search").oninput = (e) => { filter = e.target.value.trim().toLowerCase(); drawFeat(); };
+  drawFeat();
+  app.querySelector("#sfm").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const body = Object.fromEntries([...fd.entries()].filter(([k]) => k.startsWith("site_")));
+    body.site_promo_on = fd.get("site_promo_on") ? "1" : "";
+    body.site_sections = sec.filter((s) => s.on).map((s) => s.k).join(",");
+    body.site_featured = featured.join(",");
+    body.site_brands = String(body.site_brands || "").split("\n").map((x) => x.trim()).filter(Boolean).join(",");
+    if (body.site_promo_on && !body.site_promo_title) { toast("Add a heading to show the banner", true); return; }
+    try { await api("/storefront", { method: "PUT", body }); toast("Saved ✓ The store updates within a minute."); }
     catch (err) { toast(err.message, true); }
   };
 }

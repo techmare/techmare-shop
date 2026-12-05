@@ -121,6 +121,22 @@
   // Bottom bar (phones): mark the tab of the page you're on.
   document.querySelectorAll(".tabbar [data-tab]").forEach((a) => { if (location.pathname === a.dataset.tab) a.setAttribute("aria-current", "page"); });
 
+  // Product rails (homepage): arrows on desktop scroll by one screen of cards and hide at each end.
+  document.querySelectorAll("[data-rail]").forEach((rail) => {
+    const track = rail.querySelector(".rail-track"), prev = rail.querySelector(".prev"), next = rail.querySelector(".next");
+    if (!track || !prev || !next) return;
+    const sync = () => {
+      prev.hidden = track.scrollLeft < 8;
+      next.hidden = track.scrollLeft + track.clientWidth > track.scrollWidth - 8;
+    };
+    const go = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.9, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    prev.addEventListener("click", () => go(-1));
+    next.addEventListener("click", () => go(1));
+    track.addEventListener("scroll", sync, { passive: true });
+    addEventListener("resize", sync, { passive: true });
+    sync();
+  });
+
   // Copy buttons (order number on the thank-you page).
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-copy]");

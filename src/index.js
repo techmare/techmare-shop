@@ -9,6 +9,8 @@ import { faqPage, trackPage, sellPage, searchPage } from "./pages2.js";
 import { rank } from "./search.js";
 import { enrich, FAMILIES, TYPES, MOUNTS, SENSORS, familyBySlug, typeBySlug, familyUrl, typeUrl, brandSlug } from "./catalog.js";
 import { findCandidates, fetchForImport } from "./commons.js";
+import { guidesIndex, guidePage, guideCards, GUIDES } from "./guides.js";
+import { readSite, cleanSite, siteForm, SECTIONS } from "./site.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 
 // Hash of the inlined CSS, so the CSP allows exactly that <style> block and nothing else.
@@ -32,6 +34,16 @@ async function indexingOn(env) {
     } catch { indexCache = { at: Date.now(), on: false }; }
   }
   return indexCache.on;
+}
+
+// Storefront settings (Backoffice → Storefront), read once a minute and handed to every page as env.SITE.
+let siteCache = { at: 0, st: null };
+async function withSite(env) {
+  if (!siteCache.st || Date.now() - siteCache.at > 60000) {
+    try { await db.ensureSchema(env.DB); siteCache = { at: Date.now(), st: await db.getSettings(env.DB) }; }
+    catch { siteCache = { at: Date.now(), st: siteCache.st || {} }; }
+  }
+  return { ...env, SITE: readSite(siteCache.st, env) };
 }
 
 // Security headers added to every response.
@@ -60,6 +72,7 @@ class HttpError extends Error {
 
 export default {
   async fetch(request, env, ctx) {
+    env = await withSite(env);
     let res = await route(request, env, ctx);
     // Fill in the cart badge in the header (pages are rendered without knowing the cookie).
     if ((res.headers.get("content-type") || "").startsWith("text/html")) {
@@ -69,7 +82,7 @@ export default {
       // Menu (desktop dropdowns + phone drawer), built from what's in stock right now.
       if (text.includes("<!--NAV-->")) {
         let nav = { desktop: "", drawer: "" };
-        try { nav = views.navHtml(await navSnapshot(env), { path: new URL(request.url).pathname, wa: env.WHATSAPP }); } catch (e) { console.error(e); }
+        try { nav = views.navHtml(await navSnapshot(env), { path: new URL(request.url).pathname, wa: env.WHATSAPP, site: env.SITE }); } catch (e) { console.error(e); }
         text = text.replace("<!--NAV-->", nav.desktop).replace("<!--DRAWER-->", nav.drawer);
       }
       res = new Response(text, res);
@@ -130,21 +143,37 @@ async function route(request, env, ctx) {
         if (r.note) searchNote = `<p class="notice">${views.esc(r.note)}</p>`;
       }
       const products = f.q && f.sort === "recent" ? applyFilters(base, f) : sortList(applyFilters(base, f), f.sort);
-      const occ = snap.list.find((p) => p.condition === "occasion" && p.cover);
       const seenM = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)tm_seen=([0-9,]*)/);
-      const seen = plain && seenM ? await db.productsByIds(env.DB, seenM[1].split(",").map(Number).reverse().slice(0, 4)) : [];
-      // Homepage rows (only on the plain homepage): verified used gear, then best deals not already shown in that row.
-      const latest = plain ? products.slice(0, 8) : products;
-      // Never repeat the hero's "Coup de cœur" in these rows.
-      const usedRow = plain ? snap.list.filter((p) => p.condition === "occasion" && p.id !== featured?.id).slice(0, 4) : [];
-      const shown = new Set([featured?.id, ...usedRow.map((p) => p.id)]);
-      const dealsRow = plain ? snap.list.filter((p) => isDeal(p) && !shown.has(p.id)).sort((a, b) => savingOf(b) - savingOf(a)).slice(0, 4) : [];
-      return html(views.homePage(env, latest, f, url.origin, {
-        reviews, summary, sold, featured, partial, photos, seen, searchNote,
-        total: products.length, usedRow, dealsRow, mounts: snap.mounts, occCount: snap.occ, dealCount: snap.deals,
+      const seen = plain && seenM ? await db.productsByIds(env.DB, seenM[1].split(",").map(Number).reverse().slice(0, 8)) : [];
+      let home = null;
+      if (plain) {
+        const site = env.SITE, list = snap.list; // in stock, newest first
+        const byId = (id) => list.find((p) => p.id === id) || all.find((p) => p.id === id && p.stock > 0);
+        // Best sellers only from real orders (90 days); otherwise the owner's own picks, named as such; otherwise hidden.
+        const bySales = list.filter((p) => p.sold90 > 0).sort((a, b) => b.sold90 - a.sold90);
+        const picks = site.featured.map(byId).filter(Boolean);
+        const best = bySales.length >= 3 ? { title: "Meilleures ventes", sub: "Les articles les plus commandés ces 90 derniers jours.", list: bySales.slice(0, 12) }
+          : picks.length ? { title: "Notre sélection", sub: "Les articles que nous recommandons en ce moment.", list: picks } : null;
+        const heroPick = site.heroProduct ? byId(site.heroProduct) : null;
+        const brandCounts = Object.entries(snap.brands);
+        const rankOf = (b) => { const i = site.brands.findIndex((x) => x.toLowerCase() === b.toLowerCase()); return i < 0 ? 999 : i; };
+        home = {
+          hero: { product: heroPick?.cover ? heroPick : featured || list.find((p) => p.cover) || null, occ: snap.occ },
+          fams: Object.keys(FAMILIES).filter((k) => snap.fam[k]?.n),
+          covers, cards: snap.fam.accessoire?.types?.carte || 0, cardsCover: list.find((p) => p.type === "carte" && p.cover)?.cover || null,
+          best,
+          used: list.filter((p) => p.condition === "occasion").slice(0, 12), occCount: snap.occ,
+          fresh: list.slice(0, 12), total: list.length,
+          promoImg: site.promo.on && site.promo.product ? byId(site.promo.product)?.cover || null : null,
+          brands: brandCounts.sort((a, b) => rankOf(a[0]) - rankOf(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 12),
+          guides: guideCards(),
+        };
+      }
+      return html(views.homePage(env, products, f, url.origin, {
+        reviews, summary, sold, partial, photos, seen, searchNote,
+        total: products.length,
         rules: plain ? db.deliveryRules(settings) : null,
-        covers: { ...covers, _occ: occ?.cover },
-        fams: Object.keys(FAMILIES).filter((k) => snap.fam[k]?.n),
+        home,
         facets: facetsOf(base), live: liveData(base),
       }));
     }
@@ -235,6 +264,11 @@ async function route(request, env, ctx) {
     if (INFO_PAGES.includes(path) && method === "GET") return html(infoPage(env, url.origin, path, db.deliveryRules(await db.getSettings(env.DB))));
     if (path === "/faq" && method === "GET") return html(faqPage(env, url.origin, db.deliveryRules(await db.getSettings(env.DB))));
     if (path === "/recherche" && method === "GET") return html(searchPage(env));
+    if (path === "/guides" && method === "GET") return html(guidesIndex(env, url.origin));
+    if ((m = path.match(/^\/guides\/([a-z0-9-]+)$/)) && method === "GET") {
+      const page = guidePage(env, url.origin, m[1]);
+      if (page) return html(page);
+    }
 
     // Instant suggestions while typing (public, read-only, cached briefly).
     if (path === "/api/search" && method === "GET") {
@@ -391,6 +425,7 @@ async function route(request, env, ctx) {
       const urls = [`<url><loc>${url.origin}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`]
         .concat([`<url><loc>${url.origin}/avis</loc><changefreq>weekly</changefreq></url>`, `<url><loc>${url.origin}/faq</loc><changefreq>monthly</changefreq></url>`, `<url><loc>${url.origin}/vendre</loc><changefreq>monthly</changefreq></url>`])
         .concat(INFO_PAGES.map((p) => `<url><loc>${url.origin}${p}</loc><changefreq>monthly</changefreq></url>`))
+        .concat(["/boutique", "/neuf", "/guides", ...GUIDES.map((g) => `/guides/${g.slug}`)].map((u) => `<url><loc>${url.origin}${u}</loc><changefreq>weekly</changefreq></url>`))
         .concat(await catalogueUrls(env).then((l) => l.map((u) => `<url><loc>${url.origin}${u}</loc><changefreq>daily</changefreq></url>`)))
         .concat(rows.map((r) => `<url><loc>${url.origin}/p/${r.slug}</loc><lastmod>${r.created_at.slice(0, 10)}</lastmod></url>`));
       return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, {
@@ -574,6 +609,28 @@ async function catalogueRoute(request, env, url, path) {
       sections: `<p class="list-help"><a href="/garantie#etats">Comment on note l'état de l'occasion</a></p>`,
     });
   }
+  if (path === "/boutique")
+    return listing(request, env, url, {
+      scope: () => true, crumbs: [["Accueil", "/"], ["Boutique", "/boutique"]],
+      h1: "Tout le matériel", intro: "Appareils photo, objectifs, audio, éclairage, supports et accessoires, neufs et d'occasion vérifiés.",
+      seoTitle: "Matériel photo et vidéo neuf et d'occasion au Maroc", description: "Tout le catalogue : appareils photo, objectifs et matériel vidéo, neufs et d'occasion. Livraison partout au Maroc, paiement à la livraison.",
+      chips: (list) => {
+        const n = {};
+        for (const p of list) n[p.category] = (n[p.category] || 0) + 1;
+        return Object.entries(FAMILIES).filter(([k]) => n[k]).map(([k, f]) => ({ href: familyUrl(k), label: f.short || f.label, n: n[k] }));
+      },
+    });
+  if (path === "/neuf")
+    return listing(request, env, url, {
+      scope: (p) => p.condition === "neuf", crumbs: [["Accueil", "/"], ["Neuf", "/neuf"]],
+      h1: "Matériel neuf", intro: "Appareils photo, objectifs et accessoires neufs, garantis et livrés partout au Maroc.",
+      seoTitle: "Matériel photo et vidéo neuf au Maroc", description: "Matériel photo et vidéo neuf. Livraison partout au Maroc, paiement à la livraison.",
+      chips: (list) => {
+        const n = {};
+        for (const p of list) n[p.category] = (n[p.category] || 0) + 1;
+        return Object.entries(FAMILIES).filter(([k]) => n[k]).map(([k, f]) => ({ href: `${familyUrl(k)}?cond=neuf`, label: f.short || f.label, n: n[k] }));
+      },
+    });
   if (path === "/nouveautes")
     return listing(request, env, url, {
       scope: () => true, crumbs: [["Accueil", "/"], ["Nouveautés", "/nouveautes"]],
@@ -913,6 +970,19 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     });
     await log("settings.updated", "delivery fees");
     return json({ ok: true, rules: db.deliveryRules(await db.getSettings(DB)) });
+  }
+
+  // --- storefront (owner): homepage sections, hero, promo banner, featured products, social links, business claims ---
+  if (path === "/storefront" && method === "GET") {
+    ownerOnly();
+    return json({ values: siteForm(await db.getSettings(DB), env), sections: SECTIONS });
+  }
+  if (path === "/storefront" && method === "PUT") {
+    ownerOnly();
+    await db.saveSettings(DB, cleanSite(body || {}));
+    siteCache.at = 0;
+    await log("settings.updated", "storefront");
+    return json({ ok: true, values: siteForm(await db.getSettings(DB), env) });
   }
 
   // --- buy-in requests ---

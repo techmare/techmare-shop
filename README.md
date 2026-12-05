@@ -60,6 +60,14 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Delivery fees** are explained by one shared text (`src/policy.js`) built from Backoffice → Settings, so the FAQ, the delivery page and the cart always agree.
 - **Order tracking**: accepts `TM-AB12C`, `ab12c` or `TM AB12C`, checks fields before sending, shows a progress bar.
 
+## Homepage and Storefront tab (Dec 2026)
+
+- **Homepage**: announcement bar, hero (message, "Voir le catalogue" + "Occasions vérifiées", search, one real product photo), Rayons grid, featured rail, used-gear rail (dark band), new arrivals rail, optional promo banner, brands, benefits + comparison, buying guides, reviews (once there are enough), FAQ. Rails swipe on phones and have arrows on desktop.
+- **Backoffice → Storefront** (owner): announcement text, hero title/text/photo, show/hide/reorder homepage sections, featured products, promo banner (heading, text, button, link, photo, dates), brand order, Instagram/TikTok links (icons hide when empty), WhatsApp hours, and an optional "new gear" line for product pages. Stored in the existing `settings` table: no migration.
+- **Best sellers** are only called "Meilleures ventes" when 3+ products have real orders in the last 90 days; otherwise the section shows your ticked products as "Notre sélection", or hides.
+- **Menu**: Boutique (mega menu of every family), Neuf, Occasions, Marques, Bonnes affaires, Guides, Aide. New pages `/boutique` (everything), `/neuf`, `/guides` and three buying guides.
+- **Search** understands Arabic and Darija words (كاميرا مستعملة, عدسة سوني, camira mosta3mal…).
+
 ## Shopping extras
 
 - **Favourites**: a heart on every product (saved on the visitor's phone, no account). A heart appears in the header with the count, linking to /favoris.

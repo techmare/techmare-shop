@@ -54,12 +54,12 @@ export function infoPage(env, origin, path, rules) {
   <li><b>Recevez, testez, payez.</b> Livraison en ${delay}, partout au Maroc.</li>
 </ol>
 
-<h2>Suivez-nous</h2>
+${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
 <p>On publie nos arrivages, nos tests et nos conseils en vidéo.</p>
 <div class="social-btns">
-  <a class="btn ghost" href="${esc(env.TIKTOK_URL || "#")}" target="_blank" rel="noopener">TikTok</a>
-  <a class="btn ghost" href="${esc(env.INSTAGRAM_URL || "#")}" target="_blank" rel="noopener">Instagram</a>
-</div>`,
+  ${env.SITE?.tiktok ? `<a class="btn ghost" href="${esc(env.SITE.tiktok)}" target="_blank" rel="noopener">TikTok</a>` : ""}
+  ${env.SITE?.instagram ? `<a class="btn ghost" href="${esc(env.SITE.instagram)}" target="_blank" rel="noopener">Instagram</a>` : ""}
+</div>` : ""}`,
     });
 
   if (path === "/livraison-retours")

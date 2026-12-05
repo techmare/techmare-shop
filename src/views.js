@@ -92,6 +92,7 @@ function trustBlock(env, p) {
   return `<ul class="trust">
     <li>${ICONS.eye}<div><b>Testez avant de payer</b><span>Ouvrez et essayez le matériel devant le livreur. Vous payez seulement si tout vous convient.</span></div></li>
     <li>${ICONS.check}<div><b>Garantie ${esc(months)} mois</b><span>${p.condition === "occasion" ? "Testé et vérifié avant l'envoi." : "Matériel neuf, garanti à partir de la livraison."} <a href="/garantie">Détails</a></span></div></li>
+    ${p.condition !== "occasion" && env.SITE?.newNote ? `<li>${ICONS.check}<div><b>Matériel neuf</b><span>${esc(env.SITE.newNote)}</span></div></li>` : ""}
     <li>${ICONS.truck}<div><b>Livraison ${esc(env.DELIVERY_DELAY || "24 à 72 h")}</b><span>Partout au Maroc, paiement à la réception. <a href="/livraison-retours">Livraison &amp; retours</a></span></div></li>
   </ul>`;
 }
@@ -128,6 +129,7 @@ ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 ${env.CF_BEACON_TOKEN && lang !== "en" ? `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${esc(JSON.stringify({ token: env.CF_BEACON_TOKEN }))}'></script>` : ""}
 </head>
 <body${lang !== "en" && tabs ? ' class="has-tabs"' : ""}>
+${lang !== "en" && env.SITE?.announce ? `<p class="announce">${esc(env.SITE.announce)}</p>` : ""}
 <header class="top">
   <a href="/" class="brand" aria-label="Techmare Camera — accueil">${LOGO}<span class="sub">camera</span></a>
   ${lang === "en" ? `<a class="signout" href="/">View store</a>` : `<div class="top-actions">
@@ -153,13 +155,13 @@ ${lang === "en" ? "" : `<footer class="foot">
       <p>Boutique 100&nbsp;% en ligne de matériel photo et vidéo au Maroc. Neuf et occasion vérifiée, livré partout, payé à la réception.</p>
       <div class="socials">
         <a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICONS.whatsapp}</a>
-        <a href="${esc(env.TIKTOK_URL || "#")}" target="_blank" rel="noopener" aria-label="TikTok">${ICONS.tiktok}</a>
-        <a href="${esc(env.INSTAGRAM_URL || "#")}" target="_blank" rel="noopener" aria-label="Instagram">${ICONS.instagram}</a>
+        ${env.SITE?.tiktok ? `<a href="${esc(env.SITE.tiktok)}" target="_blank" rel="noopener" aria-label="TikTok">${ICONS.tiktok}</a>` : ""}
+        ${env.SITE?.instagram ? `<a href="${esc(env.SITE.instagram)}" target="_blank" rel="noopener" aria-label="Instagram">${ICONS.instagram}</a>` : ""}
       </div>
     </div>
-    <nav aria-label="Boutique"><b>Boutique</b>${Object.entries(FAMILIES).map(([k, f]) => `<a href="${familyUrl(k)}">${f.label}</a>`).join("")}<a href="/occasion">Occasions vérifiées</a><a href="/nouveautes">Nouveautés</a><a href="/bonnes-affaires">Bonnes affaires</a><a href="/systeme">Marques &amp; systèmes</a></nav>
+    <nav aria-label="Boutique"><b>Boutique</b>${Object.entries(FAMILIES).map(([k, f]) => `<a href="${familyUrl(k)}">${f.label}</a>`).join("")}<a href="/neuf">Neuf</a><a href="/occasion">Occasions vérifiées</a><a href="/nouveautes">Nouveautés</a><a href="/bonnes-affaires">Bonnes affaires</a><a href="/systeme">Marques &amp; systèmes</a><a href="/guides">Guides d'achat</a></nav>
     <nav aria-label="Aide"><b>Aide</b><a href="/faq">Questions fréquentes</a><a href="/suivi">Suivre ma commande</a><a href="/vendre">Vendre mon matériel</a><a href="/livraison-retours">Livraison &amp; retours</a><a href="/garantie">Garantie</a><a href="/avis">Avis clients</a><a href="/a-propos">À propos</a></nav>
-    <div><b>Contact</b><a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp : ${esc(prettyPhone(env.WHATSAPP))}</a><span>Réponse rapide, en français ou en darija.</span></div>
+    <div><b>Contact</b><a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">WhatsApp : ${esc(prettyPhone(env.WHATSAPP))}</a><span>Réponse rapide, en français ou en darija${env.SITE?.waHours ? ` · ${esc(env.SITE.waHours)}` : ""}.</span></div>
   </div>
   <p class="copy">© ${new Date().getFullYear()} ${esc(env.SHOP_NAME || "Techmare Camera")} · Boutique 100&nbsp;% en ligne · Paiement à la livraison</p>
 </footer>`}
@@ -169,7 +171,7 @@ ${lang === "en" || !tabs ? "" : `<nav class="tabbar" aria-label="Navigation">
   <a href="/panier" data-tab="/panier">${ICONS.bag}<!--CARTCOUNT2--><span>Panier</span></a>
   <a class="tab-wa" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">${ICONS.whatsapp}<span>WhatsApp</span></a>
 </nav>`}
-${lang === "en" ? "" : `<script src="/ui.js?v=6" defer></script>
+${lang === "en" ? "" : `<script src="/ui.js?v=7" defer></script>
 <script src="/search.js?v=2" defer></script>`}
 </body>
 </html>`;
@@ -178,23 +180,15 @@ ${lang === "en" ? "" : `<script src="/ui.js?v=6" defer></script>
 // ---------- Menu: desktop dropdowns + phone drawer, built from what's in stock ----------
 // snap = { fam: { boitier: { n, types: {hybride: 3}, mounts: {"sony-e": 2}, best } }, occ, occFam: {}, deals, mounts: {} }
 const cnt = (n) => `<span class="n">${n}</span>`;
-export function navHtml(snap, { path = "/", wa = "" } = {}) {
+export function navHtml(snap, { path = "/", wa = "", site = null } = {}) {
   const fams = Object.entries(FAMILIES).filter(([k]) => snap.fam[k]?.n);
   const here = (href) => path === href || path.startsWith(href + "/");
   const cur = (href) => (here(href) ? ` aria-current="page"` : "");
   const typeLinks = (k) => Object.keys(TYPES).filter((t) => snap.fam[k].types[t]).map((t) => `<a href="${typeUrl(t)}">${TYPES[t].label}${cnt(snap.fam[k].types[t])}</a>`).join("");
   const mountLinks = (k) => Object.entries(snap.fam[k].mounts).map(([m, n]) => `<a href="${k === "objectif" ? `/objectifs/${m}` : `/systeme/${m}`}">${MOUNTS[m].label}${cnt(n)}</a>`).join("");
-  const feat = (p) => p ? `<a class="mn-feat" href="/p/${esc(p.slug)}">${p.cover ? `<img src="/img/${p.cover}/t" width="480" height="480" alt="" loading="lazy" decoding="async">` : ""}<span class="mn-feat-tag">Meilleure affaire</span><b>${esc(fullTitle(p))}</b><span>${fmt(p.price)} DH</span></a>` : "";
-  const panel = (k) => {
-    const f = snap.fam[k];
-    const types = typeLinks(k), mounts = Object.keys(f.mounts).length ? mountLinks(k) : "";
-    return `<div class="mn-panel"><div class="mn-cols">
-      ${types ? `<div><b>Par type</b>${types}</div>` : ""}
-      ${mounts ? `<div><b>${k === "objectif" ? "Par monture" : "Par système"}</b>${mounts}</div>` : ""}
-      <div><b>Raccourcis</b><a href="${familyUrl(k)}">Tout voir${cnt(f.n)}</a>${f.occ ? `<a href="/occasion/${FAMILIES[k].slug}">D'occasion${cnt(f.occ)}</a>` : ""}${f.neuf ? `<a href="${familyUrl(k)}?cond=neuf">Neuf${cnt(f.neuf)}</a>` : ""}</div>
-    </div>${feat(f.best)}</div>`;
-  };
-  const brands = Object.entries(snap.brands || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
+  const order = (site?.brands || []).map((b) => b.toLowerCase());
+  const rankOf = (b) => { const i = order.indexOf(b.toLowerCase()); return i < 0 ? 999 : i; };
+  const brands = Object.entries(snap.brands || {}).sort((a, b) => rankOf(a[0]) - rankOf(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
   const brandLinks = brands.map(([b, n]) => `<a href="/marque/${esc(brandSlug(b))}">${esc(b)}${cnt(n)}</a>`).join("");
   const sysLinks = Object.entries(snap.mounts).map(([m, n]) => `<a href="/systeme/${m}">${MOUNTS[m].label}${cnt(n)}</a>`).join("");
   const helpLinks = `<a href="/suivi">Suivre ma commande</a><a href="/livraison-retours">Livraison &amp; retours</a><a href="/garantie">Garantie</a><a href="/faq">Questions fréquentes</a><a href="/vendre">Vendre mon matériel</a>`;
@@ -212,12 +206,22 @@ export function navHtml(snap, { path = "/", wa = "" } = {}) {
     <div><b>Commande</b>${helpLinks}</div>
     <div><b>Contact</b><a href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a><span class="mn-note">Réponse rapide, en français ou en darija.</span><a href="/a-propos">À propos</a></div>
   </div></div>`;
+  // "Boutique": one mega menu with every family and its subcategories (one column each).
+  const shopPanel = `<div class="mn-panel mn-shop"><div class="mn-cols">
+    ${fams.map(([k, f]) => `<div><a class="mn-fam" href="${familyUrl(k)}">${f.label}${cnt(snap.fam[k].n)}</a>${typeLinks(k)}${k === "objectif" ? mountLinks(k) : ""}</div>`).join("")}
+  </div><p class="mn-all"><a href="/boutique">Tout le matériel</a><a href="/neuf">Neuf</a>${snap.occ ? `<a href="/occasion">Occasion vérifiée</a>` : ""}<a href="/nouveautes">Nouveautés</a></p></div>`;
+  const curAny = (...h) => h.map(cur).find(Boolean) || "";
   const desktop = `<nav class="main-nav" aria-label="Catégories">
-    <div class="mn-left">${fams.map(([k, f]) => `<div class="mn-item"><a class="mn-top" href="${familyUrl(k)}"${cur(familyUrl(k))}>${f.short || f.label}</a>${panel(k)}</div>`).join("")}</div>
+    <div class="mn-left">
+      <div class="mn-item"><a class="mn-top" href="/boutique"${curAny("/boutique", ...fams.map(([k]) => familyUrl(k)))}>Boutique</a>${shopPanel}</div>
+      <div class="mn-item"><a class="mn-top" href="/neuf"${cur("/neuf")}>Neuf</a></div>
+      ${snap.occ ? `<div class="mn-item"><a class="mn-top" href="/occasion"${cur("/occasion")}>Occasions</a>${occPanel}</div>` : ""}
+      ${brandLinks || sysLinks ? `<div class="mn-item"><a class="mn-top" href="/systeme"${curAny("/systeme", "/marque")}>Marques</a>${brandPanel}</div>` : ""}
+      ${snap.deals ? `<div class="mn-item"><a class="mn-top" href="/bonnes-affaires"${cur("/bonnes-affaires")}>Bonnes affaires</a></div>` : ""}
+      <div class="mn-item"><a class="mn-top" href="/guides"${cur("/guides")}>Guides</a></div>
+    </div>
     <div class="mn-right">
-      <div class="mn-item"><a class="mn-top" href="${snap.occ ? "/occasion" : "/nouveautes"}"${cur("/occasion") || cur("/nouveautes") || cur("/bonnes-affaires")}>${snap.occ ? "Occasions" : "Nouveautés"}</a>${occPanel}</div>
-      ${brandLinks || sysLinks ? `<div class="mn-item"><a class="mn-top" href="/systeme"${cur("/systeme") || cur("/marque")}>Marques</a>${brandPanel}</div>` : ""}
-      <div class="mn-item"><a class="mn-top" href="/faq"${cur("/faq") || cur("/suivi") || cur("/livraison-retours") || cur("/garantie") || cur("/vendre")}>Aide</a>${helpPanel}</div>
+      <div class="mn-item"><a class="mn-top" href="/faq"${curAny("/faq", "/suivi", "/livraison-retours", "/garantie", "/vendre")}>Aide</a>${helpPanel}</div>
     </div>
   </nav>`;
   const drawer = `<div class="drawer" id="menu">
@@ -230,10 +234,12 @@ export function navHtml(snap, { path = "/", wa = "" } = {}) {
       ${fams.map(([k, f]) => `<details class="dl-fam"${here(familyUrl(k)) ? " open" : ""}><summary${here(familyUrl(k)) ? ' class="on"' : ""}>${f.label}${cnt(snap.fam[k].n)}</summary>
         <div class="dl-sub"><a href="${familyUrl(k)}"><b>Tout voir</b>${cnt(snap.fam[k].n)}</a>${typeLinks(k)}${k === "objectif" ? mountLinks(k) : ""}</div></details>`).join("")}
       <p class="dl-label">Collections</p>
+      <a class="dl-row${here("/neuf") ? " on" : ""}" href="/neuf">Neuf</a>
       ${snap.occ ? `<a class="dl-row${here("/occasion") ? " on" : ""}" href="/occasion">Occasions vérifiées${cnt(snap.occ)}</a>` : ""}
       <a class="dl-row${here("/nouveautes") ? " on" : ""}" href="/nouveautes">Nouveautés</a>
       ${snap.deals ? `<a class="dl-row${here("/bonnes-affaires") ? " on" : ""}" href="/bonnes-affaires">Bonnes affaires${cnt(snap.deals)}</a>` : ""}
       ${brandLinks || sysLinks ? `<details class="dl-fam"${here("/systeme") || here("/marque") ? " open" : ""}><summary>Marques &amp; systèmes</summary><div class="dl-sub">${sysLinks}${brandLinks}</div></details>` : ""}
+      <a class="dl-row${here("/guides") ? " on" : ""}" href="/guides">Guides d'achat</a>
     </div>
     <nav class="drawer-help" aria-label="Aide">
       <p class="dl-label">Aide</p>
@@ -312,7 +318,7 @@ export function productCards(products) {
     <div class="name">${esc(p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? `${p.brand} ${p.name}` : p.name)}</div>
     ${ml || (p.condition === "occasion" && p.shutter_count != null) ? `<div class="mount">${esc([ml, p.condition === "occasion" && p.shutter_count != null ? `${fmt(p.shutter_count)} déclenchements` : ""].filter(Boolean).join(", "))}</div>` : ""}
     <div class="row">${price(p)}</div>
-    ${p.stock === 1 ? `<div class="avail low">Dernière pièce</div>` : ""}
+    <div class="avail${p.stock <= 0 ? " out" : p.stock === 1 && p.condition !== "occasion" ? " low" : ""}">${p.stock <= 0 ? "Vendu" : p.condition === "occasion" ? "Exemplaire unique" : p.stock === 1 ? "Dernière pièce" : "En stock"}</div>
   </div>
 </a>${favBtn(p)}</div>`;
     })
@@ -445,18 +451,136 @@ export function systemsIndex(env, mounts, origin) {
   });
 }
 
-export function homePage(env, products, f, origin = "", { reviews = [], summary = { count: 0 }, sold = [], featured = null, covers = {}, partial = false, photos = [], facets = {}, live = [], seen = [], searchNote = "", fams = [], total = 0, usedRow = [], dealsRow = [], mounts = {}, occCount = 0, dealCount = 0, rules = null } = {}) {
+// ---------- Homepage building blocks ----------
+// Horizontal product rail: swipe on phones, arrows on desktop (public/ui.js). Same card as everywhere else.
+function rail(id, title, sub, list, href, n, cls = "") {
+  if (!list.length) return "";
+  return `<section class="rail-sec${cls ? " " + cls : ""}" aria-labelledby="${id}-t">
+  <div class="sys-group-head"><h2 id="${id}-t">${title}</h2>${href ? `<a class="link" href="${href}">Tout voir${n ? ` (${n})` : ""}</a>` : ""}</div>
+  ${sub ? `<p class="muted">${sub}</p>` : ""}
+  <div class="rail" data-rail>
+    <button type="button" class="rail-btn prev" aria-label="Produits précédents" hidden>${ICONS.chev}</button>
+    <div class="rail-track" tabindex="0" role="group" aria-label="${title}">${productCards(list).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div>
+    <button type="button" class="rail-btn next" aria-label="Produits suivants" hidden>${ICONS.chev}</button>
+  </div>
+</section>`;
+}
+
+function heroBlock(env, h, summary, showReviews) {
+  const site = env.SITE || {};
+  const img = h.product && h.product.cover;
+  return `<section class="hero3${img ? "" : " no-img"}">
+  <div class="hero3-text">
+    <p class="kicker">Boutique photo &amp; vidéo · Maroc</p>
+    <h1>${esc(site.heroTitle || "")}</h1>
+    <p class="lead">${esc(site.heroText || "")}</p>
+    ${showReviews ? `<a class="hero-score" href="/avis">${stars(summary.avg)}<b>${String(summary.avg).replace(".", ",")}/5</b><span>${summary.count} avis vérifiés</span></a>` : ""}
+    <div class="hero3-cta">
+      <a class="btn" href="/boutique">Voir le catalogue</a>
+      ${h.occ ? `<a class="btn ghost" href="/occasion">Occasions vérifiées</a>` : ""}
+    </div>
+    <form class="search hero-search" action="/" method="get" role="search">
+      ${ICONS.search}<input type="search" name="q" placeholder="Sony A7, objectif 50 mm…" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
+    </form>
+  </div>
+  ${img ? `<a class="hero3-media vf-frame" href="/p/${esc(h.product.slug)}">
+    <img src="/img/${h.product.cover}/m" srcset="/img/${h.product.cover}/t 480w, /img/${h.product.cover}/m 800w" sizes="(min-width: 720px) 45vw, 96px" width="800" height="800" alt="${esc(fullTitle(h.product))}" fetchpriority="high" decoding="async">
+    <span class="hero3-cap"><b>${esc(fullTitle(h.product))}</b><span>${esc(condText(h.product))} · ${fmt(h.product.price)} DH</span></span>
+  </a>` : ""}
+</section>`;
+}
+
+function categoryGrid(fams, covers, cards, cardsCover) {
+  const tiles = fams.map((k) => ({ href: familyUrl(k), label: FAMILIES[k].short || FAMILIES[k].label, n: covers[k]?.n || 0, cover: covers[k]?.cover, icon: ICONS["cam_" + k] || ICONS.grid }));
+  // Memory cards get their own tile when there are some (people look for them directly).
+  if (cards) tiles.splice(Math.min(tiles.length, 5), 0, { href: typeUrl("carte"), label: "Cartes mémoire", n: cards, cover: cardsCover, icon: ICONS.cam_accessoire });
+  if (!tiles.length) return "";
+  return `<section class="cat-sec" aria-labelledby="cat-t">
+  <div class="sys-group-head"><h2 id="cat-t">Rayons</h2><a class="link" href="/boutique">Tout le matériel</a></div>
+  <nav class="cat-grid" aria-label="Rayons">${tiles.map((t) => `<a class="cat-tile" href="${t.href}">${t.cover ? `<img src="/img/${t.cover}/t" width="480" height="480" alt="" loading="lazy" decoding="async">` : `<span class="cat-ic">${t.icon}</span>`}<b>${esc(t.label)}</b><small>${t.n} article${t.n > 1 ? "s" : ""}</small></a>`).join("")}</nav>
+</section>`;
+}
+
+function promoBlock(promo, img) {
+  if (!promo || !promo.on) return "";
+  const link = promo.url && promo.cta ? `<a class="btn" href="${esc(promo.url)}"${/^https:/.test(promo.url) ? ' target="_blank" rel="noopener"' : ""}>${esc(promo.cta)}</a>` : "";
+  return `<section class="promo${img ? "" : " no-img"}" aria-labelledby="promo-t">
+  ${img ? `<img src="/img/${img}/m" width="800" height="800" alt="" loading="lazy" decoding="async">` : ""}
+  <div class="promo-text"><h2 id="promo-t">${esc(promo.title)}</h2>${promo.text ? `<p>${esc(promo.text)}</p>` : ""}${link}${promo.to ? `<small>Jusqu'au ${esc(promo.to.split("-").reverse().join("/"))}</small>` : ""}</div>
+</section>`;
+}
+
+function brandGrid(brands) {
+  if (brands.length < 2) return "";
+  return `<section class="brand-sec" aria-labelledby="brand-t">
+  <div class="sys-group-head"><h2 id="brand-t">Marques</h2><a class="link" href="/systeme">Par système</a></div>
+  <nav class="brand-grid" aria-label="Marques">${brands.map(([b, n]) => `<a class="brand-tile" href="/marque/${esc(brandSlug(b))}"><b>${esc(b)}</b><small>${n} article${n > 1 ? "s" : ""}</small></a>`).join("")}</nav>
+</section>`;
+}
+
+function trustBlock2(env) {
+  const site = env.SITE || {};
+  const months = env.WARRANTY_USED_MONTHS || "12";
+  const items = [
+    [ICONS.check, "Paiement à la livraison", "En espèces, au livreur. Aucune carte demandée."],
+    [ICONS.eye, "Testez avant de payer", "Ouvrez le colis devant le livreur. Pas convaincu ? Vous ne payez rien."],
+    [ICONS.check, `Garantie ${months} mois`, `Sur le neuf et l'occasion. <a href="/garantie">Détails</a>`],
+    [ICONS.swap, "Retour sous 7 jours", `<a href="/livraison-retours">Conditions de retour</a>`],
+    [ICONS.truck, "Livraison partout au Maroc", `${esc(env.DELIVERY_DELAY || "24 à 72 h")}. Frais affichés dès que vous indiquez votre ville.`],
+    [ICONS.whatsapp, "Conseil sur WhatsApp", `En français ou en darija${site.waHours ? `, ${esc(site.waHours)}` : ""}.`],
+  ];
+  return `<section class="benefits" aria-labelledby="ben-t">
+  <h2 id="ben-t">Acheter chez nous, sans risque</h2>
+  <ul>${items.map(([ic, b, t]) => `<li>${ic}<span><b>${b}</b><small>${t}</small></span></li>`).join("")}</ul>
+</section>
+${compareBlock(env)}`;
+}
+
+export function homePage(env, products, f, origin = "", { reviews = [], summary = { count: 0 }, sold = [], partial = false, photos = [], facets = {}, live = [], seen = [], searchNote = "", total = 0, rules = null, home = null } = {}) {
   const { q } = f;
   const filtered = !!(q || f.brand || f.price || f.grade || f.cond || f.mount || f.type || f.sensor || (f.sort && f.sort !== "recent"));
   const showReviews = summary.count >= MIN_REVIEWS_SHOWN;
   const wa = `https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je cherche : ${q || ""}`)}`;
-  const row = (title, sub, list, href, n) => (!filtered && list.length ? `<section class="home-row"><div class="sys-group-head"><h2>${title}</h2><a class="link" href="${href}">Tout voir${n ? ` (${n})` : ""}</a></div><p class="muted">${sub}</p><div class="grid small">${productCards(list).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : "");
   const searchEnd = q ? `<div class="search-end"><p><b>Vous ne trouvez pas exactement ce qu'il vous faut ?</b> On peut le chercher pour vous.</p><a class="btn wa-btn" href="${wa}" target="_blank" rel="noopener">${ICONS.whatsapp}Demander « ${esc(q)} » sur WhatsApp</a></div>` : "";
+  const months = esc(env.WARRANTY_USED_MONTHS || "12");
+
+  let body;
+  if (!filtered && home) {
+    const h = home;
+    const blocks = {
+      categories: () => categoryGrid(h.fams, h.covers, h.cards, h.cardsCover),
+      best: () => (h.best ? rail("best", h.best.title, h.best.sub, h.best.list, h.best.href, h.best.n) : ""),
+      used: () => rail("used", "Occasions vérifiées", `Chaque exemplaire est unique : testé, noté honnêtement et garanti ${months} mois. Nombre de déclenchements indiqué.`, h.used, "/occasion", h.occCount, "rail-used"),
+      new: () => rail("new", "Nouveautés", "Les derniers articles mis en ligne.", h.fresh, "/nouveautes", h.total) + (seen.length ? rail("seen", "Vus récemment", "", seen, "", 0) : ""),
+      promo: () => promoBlock(env.SITE?.promo, h.promoImg),
+      brands: () => brandGrid(h.brands),
+      trust: () => trustBlock2(env),
+      guides: () => (h.guides ? `<section class="guides-sec" aria-labelledby="guides-t"><div class="sys-group-head"><h2 id="guides-t">Guides d'achat</h2><a class="link" href="/guides">Tous les guides</a></div><div class="guide-grid">${h.guides}</div></section>` : ""),
+      reviews: () => (photos.length >= MIN_PHOTOS_SHOWN ? photoWall(photos) : "") + (showReviews ? reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length }) : ""),
+      faq: () => (rules ? faqTeaser(env, rules) : ""),
+    };
+    body = heroBlock(env, h.hero, summary, showReviews)
+      + (env.SITE?.sections || []).map((k) => (blocks[k] ? blocks[k]() : "")).join("\n")
+      + (sold.length ? `<section class="sold-row"><h2>Récemment vendus</h2><p class="muted">Ils ont déjà trouvé preneur. Écrivez-nous si vous cherchez le même.</p><div class="grid small">${productCards(sold).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : "");
+  } else {
+    body = `
+${q ? `<h1 class="page-title">Résultats pour « ${esc(q)} »</h1><form class="search results-search" action="/" method="get" role="search">
+  <input type="search" name="q" value="${esc(q)}" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
+</form>` : `<h1 class="page-title">Sélection</h1>`}
+${listSection(env, products, {
+  base: "/", f, facets, live,
+  title: q ? "Résultats" : "Produits",
+  note: `${searchNote}${partial ? `<p class="notice">Pas de résultat exact pour « ${esc(q)} ». Voici les produits les plus proches.</p>` : ""}`,
+  empty: q ? `<p>Aucun résultat pour « ${esc(q)} ».</p><div class="popular center">${POPULAR.map((t) => `<a class="chip" href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>` : "",
+})}
+${searchEnd}`;
+  }
 
   return layout(env, {
     url: filtered ? "" : `${origin}/`,
     title: q ? `Recherche : ${q}` : "",
     noindex: !!q,
+    preload: !filtered && home?.hero?.product?.cover ? `<link rel="preload" as="image" href="/img/${home.hero.product.cover}/m" imagesrcset="/img/${home.hero.product.cover}/t 480w, /img/${home.hero.product.cover}/m 800w" imagesizes="(min-width: 720px) 45vw, 96px">` : "",
     jsonld: {
       "@context": "https://schema.org",
       "@type": "Store",
@@ -468,47 +592,7 @@ export function homePage(env, products, f, origin = "", { reviews = [], summary 
       currenciesAccepted: "MAD",
       ...(summary.count ? { aggregateRating: { "@type": "AggregateRating", ratingValue: summary.avg, reviewCount: summary.count, bestRating: 5 } } : {}),
     },
-    body: `
-${q ? "" : `<section class="hero2">
-  <h1>Que cherchez&#8209;vous&nbsp;?</h1>
-  ${showReviews ? `<a class="hero-score" href="/avis">${stars(summary.avg)}<b>${String(summary.avg).replace(".", ",")}/5</b><span>${summary.count} avis vérifiés</span></a>` : ""}
-  <form class="search hero-search" action="/" method="get" role="search">
-    ${ICONS.search}<input type="search" name="q" placeholder="Sony A7, objectif 50 mm…" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
-  </form>
-</section>
-<nav class="tiles" aria-label="Rayons principaux">
-  ${covers._occ ? `<a class="tile tile-dark" href="/occasion"><span><b>Occasions vérifiées</b><small>Testées, garanties ${esc(env.WARRANTY_USED_MONTHS || "12")} mois</small></span><img src="/img/${covers._occ}/t" width="480" height="480" alt="" decoding="async"></a>` : ""}
-  ${["boitier", "objectif"].filter((k) => fams.includes(k)).map((k) => `<a class="tile" href="${familyUrl(k)}">${covers[k]?.cover ? `<img src="/img/${covers[k].cover}/t" width="480" height="480" alt="" decoding="async">` : `<span class="tile-ic">${ICONS["cam_" + k]}</span>`}<b>${FAMILIES[k].label}</b></a>`).join("")}
-</nav>
-${fams.filter((k) => !["boitier", "objectif"].includes(k)).length ? `<p class="more-rayons">${fams.filter((k) => !["boitier", "objectif"].includes(k)).map((k) => `<a href="${familyUrl(k)}">${FAMILIES[k].short || FAMILIES[k].label}</a>`).join("")}</p>` : ""}
-<section class="steps" aria-labelledby="how-title">
-  <h2 id="how-title">Vous payez seulement si ça vous plaît</h2>
-  <ol>
-    <li><span class="step-n">1</span><span><b>Commandez en une minute.</b> Nom, téléphone, ville. Pas de compte.</span></li>
-    <li><span class="step-n">2</span><span><b>Testez devant le livreur,</b> partout au Maroc, en ${esc(env.DELIVERY_DELAY || "24 à 72 h")}.</span></li>
-    <li><span class="step-n ok">3</span><span><b>Payez en espèces,</b> ou refusez sans rien payer.</span></li>
-  </ol>
-</section>
-`}
-${q ? `<h1 class="page-title">Résultats pour « ${esc(q)} »</h1><form class="search results-search" action="/" method="get" role="search">
-  <input type="search" name="q" value="${esc(q)}" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
-</form>` : ""}
-${listSection(env, products, {
-  base: "/", f, facets, live,
-  title: q ? "Résultats" : filtered ? "Sélection" : "Derniers arrivages",
-  note: `${searchNote}${partial ? `<p class="notice">Pas de résultat exact pour « ${esc(q)} ». Voici les produits les plus proches.</p>` : ""}`,
-  empty: q ? `<p>Aucun résultat pour « ${esc(q)} ».</p><div class="popular center">${POPULAR.map((t) => `<a class="chip" href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>` : "",
-})}
-${!filtered && total > products.length ? `<p class="more-link"><a class="btn ghost" href="/nouveautes">Voir toutes les nouveautés (${total})</a></p>` : ""}
-${searchEnd}
-${!filtered && seen.length ? `<section class="seen-row"><h2>Vus récemment</h2><div class="grid small">${productCards(seen).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}
-${row("Occasions vérifiées", "Testées, notées honnêtement et garanties.", usedRow, "/occasion", occCount)}
-${row("Bonnes affaires", "Les plus grosses économies du moment.", dealsRow, "/bonnes-affaires", dealCount)}
-${!filtered ? compareBlock(env) : ""}
-${!filtered && photos.length >= MIN_PHOTOS_SHOWN ? photoWall(photos) : ""}
-${!filtered && showReviews ? reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length }) : ""}
-${!filtered && rules ? faqTeaser(env, rules) : ""}
-${sold.length ? `<section class="sold-row"><h2>Récemment vendus</h2><p class="muted">Ils ont déjà trouvé preneur. Écrivez-nous si vous cherchez le même.</p><div class="grid small">${productCards(sold).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`,
+    body,
   });
 }
 
@@ -935,7 +1019,7 @@ export function adminPage(env, user, csrf) {
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css?v=28">
-<link rel="stylesheet" href="/admin.css?v=15">
+<link rel="stylesheet" href="/admin.css?v=16">
 </head><body class="admin">
 <header class="top">
   <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>
@@ -944,7 +1028,7 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=19" type="module"></script>
+<script src="/admin.js?v=20" type="module"></script>
 </body></html>`;
 }
 
