@@ -467,7 +467,7 @@ main { min-width: 0; max-width: min(1100px, 100%); }
 .search-page .muted { margin: 22px 0 10px; }
 .popular { display: flex; flex-wrap: wrap; gap: 8px; }
 .empty p { margin: 0 0 6px; }
-.empty a { color: var(--ink); }
+.empty a:not(.btn) { color: var(--ink); }
 @media (max-width: 480px) { .top-actions { gap: 6px; } .top-actions .cart-link, .top-actions .wa-top { width: 40px; height: 40px; } }
 .credits { margin: 8px 2px 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
 .credits a { color: var(--muted); }

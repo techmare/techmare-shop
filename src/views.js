@@ -447,7 +447,7 @@ export function systemsIndex(env, mounts, origin) {
     jsonld: [crumbsLd(crumbs, origin)],
     body: `${crumbsHtml(crumbs)}
 <header class="list-intro"><h1>Par système</h1><p>Choisissez votre monture : boîtiers, objectifs et batteries qui vont ensemble.</p></header>
-<div class="sys-grid">${Object.entries(MOUNTS).map(([k, m]) => `<a class="sys-tile big${mounts[k] ? "" : " empty"}" href="/systeme/${k}"><b>${m.label}</b><span>${m.models}</span><small>${mounts[k] ? `${mounts[k]} article${mounts[k] > 1 ? "s" : ""}` : "Rien en stock pour l'instant"}</small></a>`).join("")}</div>`,
+<div class="sys-grid">${Object.entries(MOUNTS).filter(([k]) => mounts[k]).map(([k, m]) => `<a class="sys-tile big${mounts[k] ? "" : " empty"}" href="/systeme/${k}"><b>${m.label}</b><span>${m.models}</span><small>${mounts[k] ? `${mounts[k]} article${mounts[k] > 1 ? "s" : ""}` : "Rien en stock pour l'instant"}</small></a>`).join("")}</div>`,
   });
 }
 
@@ -541,7 +541,7 @@ export function homePage(env, products, f, origin = "", { reviews = [], summary 
   const filtered = !!(q || f.brand || f.price || f.grade || f.cond || f.mount || f.type || f.sensor || (f.sort && f.sort !== "recent"));
   const showReviews = summary.count >= MIN_REVIEWS_SHOWN;
   const wa = `https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je cherche : ${q || ""}`)}`;
-  const searchEnd = q ? `<div class="search-end"><p><b>Vous ne trouvez pas exactement ce qu'il vous faut ?</b> On peut le chercher pour vous.</p><a class="btn wa-btn" href="${wa}" target="_blank" rel="noopener">${ICONS.whatsapp}Demander « ${esc(q)} » sur WhatsApp</a></div>` : "";
+  const searchEnd = q ? `<div class="search-end"><p><b>Vous ne trouvez pas exactement ce qu'il vous faut ?</b> On peut le chercher pour vous.</p><a class="btn wa-btn" href="${wa}" target="_blank" rel="noopener">${ICONS.whatsapp}Demander « <bdi>${esc(q)}</bdi> » sur WhatsApp</a></div>` : "";
   const months = esc(env.WARRANTY_USED_MONTHS || "12");
 
   let body;
@@ -564,14 +564,14 @@ export function homePage(env, products, f, origin = "", { reviews = [], summary 
       + (sold.length ? `<section class="sold-row"><h2>Récemment vendus</h2><p class="muted">Ils ont déjà trouvé preneur. Écrivez-nous si vous cherchez le même.</p><div class="grid small">${productCards(sold).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : "");
   } else {
     body = `
-${q ? `<h1 class="page-title">Résultats pour « ${esc(q)} »</h1><form class="search results-search" action="/" method="get" role="search">
+${q ? `<h1 class="page-title">Résultats pour « <bdi>${esc(q)}</bdi> »</h1><form class="search results-search" action="/" method="get" role="search">
   <input type="search" name="q" value="${esc(q)}" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
 </form>` : `<h1 class="page-title">Sélection</h1>`}
 ${listSection(env, products, {
   base: "/", f, facets, live,
   title: q ? "Résultats" : "Produits",
   note: `${searchNote}${partial ? `<p class="notice">Pas de résultat exact pour « ${esc(q)} ». Voici les produits les plus proches.</p>` : ""}`,
-  empty: q ? `<p>Aucun résultat pour « ${esc(q)} ».</p><div class="popular center">${POPULAR.map((t) => `<a class="chip" href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>` : "",
+  empty: q ? `<p>Aucun résultat pour « <bdi>${esc(q)}</bdi> ».</p><div class="popular center">${POPULAR.map((t) => `<a class="chip" href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>` : "",
 })}
 ${searchEnd}`;
   }
@@ -1019,7 +1019,7 @@ export function adminPage(env, user, csrf) {
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css?v=28">
-<link rel="stylesheet" href="/admin.css?v=16">
+<link rel="stylesheet" href="/admin.css?v=18">
 </head><body class="admin">
 <header class="top">
   <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>
@@ -1028,7 +1028,7 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=20" type="module"></script>
+<script src="/admin.js?v=22" type="module"></script>
 </body></html>`;
 }
 

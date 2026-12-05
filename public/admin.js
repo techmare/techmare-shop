@@ -19,6 +19,14 @@ const SENSORS = { ff: "Full frame", apsc: "APS-C" };
 const grades = { "": "— choose —", "comme-neuf": "Like new", excellent: "Excellent", bon: "Good", use: "Well used" };
 const conditions = { neuf: "New", occasion: "Used" };
 const app = document.getElementById("app");
+// Tab state. Declared before the first tab is drawn: opening the backoffice straight on #orders or #reviews
+// used to fail with "Cannot access 'orderFilter' before initialization".
+let orderFilter = { status: "", q: "" };
+let productFilter = { q: "", view: "all" };
+let reviewFilter = "pending";
+let buyFilter = "";
+let showAllSessions = false;
+let auditShown = 40, auditSec = false;
 const tabsEl = document.getElementById("tabs");
 const isOwner = user.role === "owner";
 
@@ -127,7 +135,6 @@ async function showDashboard() {
 }
 
 // ---------- Orders ----------
-let orderFilter = { status: "", q: "" };
 async function showOrders() {
   const params = new URLSearchParams(Object.entries(orderFilter).filter(([, v]) => v));
   const orders = await api("/orders?" + params);
@@ -217,7 +224,6 @@ function bindOrderSelects() {
 }
 
 // ---------- Products ----------
-let productFilter = { q: "", view: "all" };
 const PVIEWS = {
   all: ["All", () => true],
   stock: ["In stock", (p) => p.active && p.stock > 0],
@@ -425,7 +431,6 @@ async function compress(file) {
 }
 
 // ---------- Reviews ----------
-let reviewFilter = "pending";
 const starStr = (n) => "★".repeat(n) + "☆".repeat(5 - n);
 async function showReviews() {
   const list = await api("/reviews?status=" + reviewFilter);
@@ -510,7 +515,6 @@ function showPhotoFinder(list) {
 
 // ---------- Buy-in requests ("Vendez votre matériel") ----------
 const BUY_EN = { new: "New", contacted: "Contacted", bought: "Bought", declined: "Declined" };
-let buyFilter = "";
 async function showBuyins() {
   const list = await api("/sell?status=" + buyFilter);
   app.innerHTML = `
@@ -639,7 +643,7 @@ async function showStorefront() {
   <div class="order">
     <h2>Promotional banner</h2>
     <p class="fine left">Only for a real offer. It shows between the dates you set (leave dates empty for no limit).</p>
-    <label class="check"><input type="checkbox" name="site_promo_on"${v.site_promo_on === "1" ? " checked" : ""}> <span>Show the banner</span></label>
+    <label class="tick"><input type="checkbox" name="site_promo_on"${v.site_promo_on === "1" ? " checked" : ""}> <span>Show the banner</span></label>
     <label><span>Heading</span><input name="site_promo_title" maxlength="120" value="${esc(v.site_promo_title)}"></label>
     <label><span>Text</span><textarea name="site_promo_text" rows="2" maxlength="240">${esc(v.site_promo_text)}</textarea></label>
     <div class="two">
@@ -675,7 +679,7 @@ async function showStorefront() {
   </form>`;
   const secEl = app.querySelector("#secs");
   const drawSecs = () => {
-    secEl.innerHTML = sec.map((s, i) => `<li><label class="check"><input type="checkbox" data-i="${i}"${s.on ? " checked" : ""}> <span>${esc(sections[s.k])}</span></label>
+    secEl.innerHTML = sec.map((s, i) => `<li><label class="tick"><input type="checkbox" data-i="${i}"${s.on ? " checked" : ""}> <span>${esc(sections[s.k])}</span></label>
       <span class="sec-move"><button type="button" class="mini" data-up="${i}" aria-label="Move up"${i ? "" : " disabled"}>↑</button><button type="button" class="mini" data-down="${i}" aria-label="Move down"${i < sec.length - 1 ? "" : " disabled"}>↓</button></span></li>`).join("");
   };
   secEl.onclick = (e) => {
@@ -695,7 +699,7 @@ async function showStorefront() {
     const list = online.filter((p) => !filter || label(p).toLowerCase().includes(filter));
     featEl.innerHTML = list.length ? list.map((p) => {
       const n = featured.indexOf(p.id);
-      return `<label class="check pick"><input type="checkbox" value="${p.id}"${n >= 0 ? " checked" : ""}> <span>${n >= 0 ? `<b class="pick-n">${n + 1}</b> ` : ""}${esc(label(p))}</span></label>`;
+      return `<label class="tick pick"><input type="checkbox" value="${p.id}"${n >= 0 ? " checked" : ""}> <span>${n >= 0 ? `<b class="pick-n">${n + 1}</b> ` : ""}${esc(label(p))}</span></label>`;
     }).join("") : `<p class="fine left">No product matches.</p>`;
   };
   featEl.onchange = (e) => {
@@ -788,7 +792,6 @@ function showForcedPassword() {
   bindPasswordForm(() => location.reload());
 }
 
-let showAllSessions = false;
 async function showSecurity() {
   const [sessions, apps] = await Promise.all([api("/me/sessions"), api("/apps")]);
   app.innerHTML = `
@@ -882,7 +885,6 @@ const niceDetail = (d) => {
   const parts = [...d.matchAll(/"(\w+)":\s*("((?:[^"\\]|\\.)*)"?|[\d.]+|true|false|null)/g)].map(([, k, raw, str]) => (str !== undefined ? (str.length > 30 ? k : `${k}: ${str}`) : `${k}: ${raw}`));
   return parts.length ? "changed " + parts.join(", ") : d.slice(0, 80);
 };
-let auditShown = 40, auditSec = false;
 async function showAudit() {
   const all = await api("/audit");
   const isSec = (a) => /^(login|logout|password|2fa|session|setup|user|app)/.test(a);
