@@ -91,7 +91,7 @@ function trustBlock(env, p) {
   const months = env.WARRANTY_USED_MONTHS || "12";
   return `<ul class="trust">
     <li>${ICONS.eye}<div><b>Testez avant de payer</b><span>Ouvrez et essayez le matériel devant le livreur. Vous payez seulement si tout vous convient.</span></div></li>
-    <li>${ICONS.check}<div><b>${p.condition === "occasion" ? `Garantie ${esc(months)} mois` : "Garantie incluse"}</b><span>${p.condition === "occasion" ? "Testé et vérifié avant l'envoi." : "Matériel neuf, garantie du fabricant."} <a href="/garantie">Détails</a></span></div></li>
+    <li>${ICONS.check}<div><b>Garantie ${esc(months)} mois</b><span>${p.condition === "occasion" ? "Testé et vérifié avant l'envoi." : "Matériel neuf, garanti à partir de la livraison."} <a href="/garantie">Détails</a></span></div></li>
     <li>${ICONS.truck}<div><b>Livraison ${esc(env.DELIVERY_DELAY || "24 à 72 h")}</b><span>Partout au Maroc, paiement à la réception. <a href="/livraison-retours">Livraison &amp; retours</a></span></div></li>
   </ul>`;
 }
@@ -576,12 +576,12 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
     p.mount && ["Monture", MOUNTS[p.mount].label, p.sensor ? SENSORS[p.sensor] : ""],
     lens.focal && ["Focale", lens.focal],
     lens.aperture && ["Ouverture", lens.aperture],
-    ["Garantie", p.condition === "occasion" ? `${months} mois` : "Fabricant"],
+    ["Garantie", `${months} mois`],
   ].filter(Boolean).slice(0, 4) : [
     p.condition === "occasion" ? ["État", GRADES[p.grade]?.label || "Occasion vérifiée"] : ["État", "Neuf"],
     p.condition === "occasion" && p.shutter_count != null ? ["Déclenchements", `${fmt(p.shutter_count)}`, shutterWear(p.shutter_count)?.[0]] : p.mount ? ["Monture", MOUNTS[p.mount].label, p.sensor ? SENSORS[p.sensor] : ""] : p.type ? ["Type", TYPES[p.type].one] : null,
     p.condition === "occasion" && p.shutter_count != null && p.mount ? ["Monture", MOUNTS[p.mount].label, p.sensor ? SENSORS[p.sensor] : ""] : null,
-    ["Garantie", p.condition === "occasion" ? `${months} mois` : "Fabricant"],
+    ["Garantie", `${months} mois`],
   ].filter(Boolean).slice(0, 4);
   const deliveryHtml = !delivery ? "" : delivery.fee === 0 ? `<p class="deliv">${ICONS.truck}<span><b>Livraison offerte</b>${delivery.city ? ` à ${esc(delivery.city)}` : ""}</span></p>`
     : delivery.fee != null ? `<p class="deliv">${ICONS.truck}<span>+ livraison <b>${fmt(delivery.fee)} DH</b>${delivery.city ? ` à ${esc(delivery.city)} · <a href="/panier#commande">changer</a>` : delivery.varies ? " (selon la ville)" : ""}${delivery.freeOver ? `, offerte dès ${fmt(delivery.freeOver)} DH` : ""}</span></p>`
