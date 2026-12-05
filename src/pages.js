@@ -22,7 +22,7 @@ function page(env, origin, path, { title, description, body }) {
 }
 
 export function infoPage(env, origin, path, rules) {
-  const months = esc(env.WARRANTY_USED_MONTHS || "3");
+  const months = esc(env.WARRANTY_USED_MONTHS || "12");
   const delay = esc(env.DELIVERY_DELAY || "24 à 72 h");
 
   if (path === "/a-propos")
@@ -100,7 +100,7 @@ export function infoPage(env, origin, path, rules) {
   if (path === "/garantie")
     return page(env, origin, path, {
       title: "Garantie",
-      description: `Garantie ${env.WARRANTY_USED_MONTHS || "3"} mois sur le matériel photo d'occasion, garantie fabricant sur le neuf.`,
+      description: `Garantie ${env.WARRANTY_USED_MONTHS || "12"} mois sur le matériel photo d'occasion, garantie fabricant sur le neuf.`,
       body: `
 <p class="kicker">Aide</p>
 <h1>Garantie</h1>

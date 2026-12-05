@@ -13,7 +13,6 @@ export const PHOTO_HINTS = {
   "A7 IV (boîtier nu)": { titles: ["File:Sony A7 IV (ILCE-7M4) - by Henry Söderlund (51739988735).jpg", "File:Sony.alpha.7IV.G-Master.24-105mm.DSC00141.jpg"], q: "Sony ILCE-7M4", must: /7m4|a7 ?iv|7iv/i },
   "EOS R6": { titles: ["File:Canon EOS R6 15.jpg", "File:Canon EOS R6 16.jpg"], q: "Canon EOS R6 camera", must: /eos r6(?! ?mark)/i },
   "Z6 II": { titles: ["File:Nikon Z 6 II with Nikkor Z 24-70mm F4 S - by Henry Söderlund (50573312713).jpg"], q: "Nikon Z 6II", must: /z ?6 ?ii|z6ii/i },
-  "X-T4": { titles: ["File:Fujifilm X-T4 29 apr 2020a.jpg"], q: "Fujifilm X-T4", must: /x-?t4/i },
   "EOS 2000D + 18-55mm": { q: "Canon EOS 2000D", must: /2000d|rebel t7|kiss x90/i },
   "ZV-E10 + 16-50mm": { titles: ["File:Sony ZV-E10 with Sony E 16-50mm F3.5-5.6 OSS PZ - by Henry Söderlund (51375243603).jpg"], q: "Sony ZV-E10", must: /zv-?e10/i },
   "FE 24-70mm f/2.8 GM": { q: "Sony FE 24-70mm F2.8 GM", must: /24-?70.*gm|gm.*24-?70/i },

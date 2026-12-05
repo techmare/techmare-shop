@@ -12,7 +12,7 @@ export function deliveryFeesText(rules) {
 }
 
 export function faqItems(env, rules) {
-  const months = env.WARRANTY_USED_MONTHS || "3";
+  const months = env.WARRANTY_USED_MONTHS || "12";
   const delay = env.DELIVERY_DELAY || "24 à 72 h";
   return [
     ["Commande & paiement", [

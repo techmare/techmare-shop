@@ -88,7 +88,7 @@ export function reviewsSection(reviews, summary, { title = "Avis clients", more 
 
 // Short reassurance block shown on every product page.
 function trustBlock(env, p) {
-  const months = env.WARRANTY_USED_MONTHS || "3";
+  const months = env.WARRANTY_USED_MONTHS || "12";
   return `<ul class="trust">
     <li>${ICONS.eye}<div><b>Testez avant de payer</b><span>Ouvrez et essayez le matériel devant le livreur. Vous payez seulement si tout vous convient.</span></div></li>
     <li>${ICONS.check}<div><b>${p.condition === "occasion" ? `Garantie ${esc(months)} mois` : "Garantie incluse"}</b><span>${p.condition === "occasion" ? "Testé et vérifié avant l'envoi." : "Matériel neuf, garantie du fabricant."} <a href="/garantie">Détails</a></span></div></li>
@@ -326,7 +326,7 @@ function compareBlock(env) {
   const rows = [
     ["Matériel testé, état noté honnêtement", "Selon le vendeur", "Oui, avant la mise en vente"],
     ["Vous testez avant de payer", "Rarement", "Toujours, devant le livreur"],
-    [`Garantie sur l'occasion`, "Aucune", `${env.WARRANTY_USED_MONTHS || "3"} mois`],
+    [`Garantie sur l'occasion`, "Aucune", `${env.WARRANTY_USED_MONTHS || "12"} mois`],
     ["Retour si ça ne vous va pas", "Non", "7 jours"],
     ["Livraison partout au Maroc", "Rendez-vous à organiser", `${env.DELIVERY_DELAY || "24 à 72 h"}, paiement à la livraison`],
     ["Suivi de commande", "Non", "Numéro de commande et suivi en ligne"],
@@ -436,7 +436,7 @@ export function systemsIndex(env, mounts, origin) {
   const crumbs = [["Accueil", "/"], ["Par système", "/systeme"]];
   return layout(env, {
     title: "Matériel par système (monture)",
-    description: "Tout le matériel compatible avec votre appareil : Sony E, Canon RF, Canon EF, Nikon Z, Fujifilm X.",
+    description: "Tout le matériel compatible avec votre appareil : Sony E, Canon RF, Canon EF, Nikon Z.",
     url: `${origin}/systeme`,
     jsonld: [crumbsLd(crumbs, origin)],
     body: `${crumbsHtml(crumbs)}
@@ -477,7 +477,7 @@ ${q ? "" : `<section class="hero2">
   </form>
 </section>
 <nav class="tiles" aria-label="Rayons principaux">
-  ${covers._occ ? `<a class="tile tile-dark" href="/occasion"><span><b>Occasions vérifiées</b><small>Testées, garanties ${esc(env.WARRANTY_USED_MONTHS || "3")} mois</small></span><img src="/img/${covers._occ}/t" width="480" height="480" alt="" decoding="async"></a>` : ""}
+  ${covers._occ ? `<a class="tile tile-dark" href="/occasion"><span><b>Occasions vérifiées</b><small>Testées, garanties ${esc(env.WARRANTY_USED_MONTHS || "12")} mois</small></span><img src="/img/${covers._occ}/t" width="480" height="480" alt="" decoding="async"></a>` : ""}
   ${["boitier", "objectif"].filter((k) => fams.includes(k)).map((k) => `<a class="tile" href="${familyUrl(k)}">${covers[k]?.cover ? `<img src="/img/${covers[k].cover}/t" width="480" height="480" alt="" decoding="async">` : `<span class="tile-ic">${ICONS["cam_" + k]}</span>`}<b>${FAMILIES[k].label}</b></a>`).join("")}
 </nav>
 ${fams.filter((k) => !["boitier", "objectif"].includes(k)).length ? `<p class="more-rayons">${fams.filter((k) => !["boitier", "objectif"].includes(k)).map((k) => `<a href="${familyUrl(k)}">${FAMILIES[k].short || FAMILIES[k].label}</a>`).join("")}</p>` : ""}
@@ -489,7 +489,7 @@ ${fams.filter((k) => !["boitier", "objectif"].includes(k)).length ? `<p class="m
     <li><span class="step-n ok">3</span><span><b>Payez en espèces,</b> ou refusez sans rien payer.</span></li>
   </ol>
 </section>
-${Object.keys(mounts).length ? `<nav class="sys-strip" aria-label="Par système"><span>Par système</span>${Object.entries(mounts).map(([m, n]) => `<a class="chip" href="/systeme/${m}">${MOUNTS[m].label} <span class="n">${n}</span></a>`).join("")}</nav>` : ""}`}
+`}
 ${q ? `<h1 class="page-title">Résultats pour « ${esc(q)} »</h1><form class="search results-search" action="/" method="get" role="search">
   <input type="search" name="q" value="${esc(q)}" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
 </form>` : ""}
@@ -550,7 +550,7 @@ function conditionReport(env, p, { lens, included, realPhotos, specSheet }) {
     p.notes && ["À savoir", `<span class="cr-defect">${esc(p.notes)}</span>`],
     included && ["Inclus", esc(included)],
     ["Photos", realPhotos ? "Photos réelles de cet exemplaire" : "Photos d'illustration : demandez les photos réelles sur WhatsApp"],
-    ["Contrôle", `Testé avant l'envoi · garantie ${esc(env.WARRANTY_USED_MONTHS || "3")} mois · vous testez à la livraison`],
+    ["Contrôle", `Testé avant l'envoi · garantie ${esc(env.WARRANTY_USED_MONTHS || "12")} mois · vous testez à la livraison`],
   ].filter(Boolean);
   return `<section class="cond-report" aria-labelledby="cr-title"><h2 id="cr-title">Rapport d'état</h2><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
 }
@@ -568,7 +568,7 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
     p.category === "objectif" && p.mount ? `<p class="compat">Pour appareils ${esc(MOUNTS[p.mount].label)}${relLinks ? ` · en boutique : ${relLinks}` : ""}${p.sensor === "apsc" && hasFF ? `<small>Sur un plein format, l'image est recadrée (mode APS-C).</small>` : ""}</p>`
     : p.category === "boitier" && p.mount ? (related.length ? `<p class="compat">Objectifs compatibles : ${relLinks} · <a href="/objectifs/${p.mount}">voir tout</a></p>` : `<p class="compat">Monture ${esc(MOUNTS[p.mount].label)} · <a href="/objectifs/${p.mount}">objectifs compatibles</a></p>`)
     : p.compat ? `<p class="compat">Compatible avec : ${esc(p.compat)}</p>` : "";
-  const months = env.WARRANTY_USED_MONTHS || "3";
+  const months = env.WARRANTY_USED_MONTHS || "12";
   const lens = p.category === "objectif" ? lensInfo(p) : {};
   const included = includedOf(p.description);
   const facts = p.category === "objectif" ? [
