@@ -12,7 +12,7 @@ export function deliveryFeesText(rules) {
 }
 
 export function faqItems(env, rules) {
-  const months = env.WARRANTY_USED_MONTHS || "3";
+  const months = env.WARRANTY_USED_MONTHS || "12";
   const delay = env.DELIVERY_DELAY || "24 à 72 h";
   return [
     ["Commande & paiement", [
@@ -30,7 +30,7 @@ export function faqItems(env, rules) {
     ["Matériel d'occasion", [
       ["Comment savoir si un appareil d'occasion est en bon état ?", "Chaque appareil est contrôlé avant la mise en vente : capteur, autofocus, écran, boutons, batterie et nombre de déclenchements. Les éventuels défauts sont écrits dans le rapport d'état de l'annonce, et on vous envoie des photos réelles sur WhatsApp si vous le souhaitez."],
       ["Qu'est-ce que le nombre de déclenchements ?", "C'est le nombre de photos prises par l'appareil, comme le kilométrage d'une voiture. Plus il est bas, moins l'obturateur est usé. Nous l'indiquons pour chaque boîtier d'occasion."],
-      ["L'occasion est-elle garantie ?", `Oui, ${months} mois de garantie à partir de la livraison. Le matériel neuf bénéficie de la garantie du fabricant.`],
+      ["L'occasion est-elle garantie ?", `Oui, ${months} mois de garantie à partir de la livraison. Le matériel neuf est garanti ${months} mois lui aussi.`],
     ]],
     ["Retours & garantie", [
       ["Puis-je retourner un article ?", "Oui, vous avez 7 jours après la réception pour nous le retourner, complet et dans l'état où vous l'avez reçu. Remboursement sous 15 jours maximum."],
