@@ -118,7 +118,9 @@ How the pieces fit together (request flow, data, checkout, caching, tests): see 
 - **Warranty** is set in one place (Storefront tab: months for new and for used). Every page, the FAQ, product pages and the homepage read it; don't write warranty text in product descriptions.
 - **Search** understands Arabic and Darija words (كاميرا مستعملة, عدسة سوني, camira mosta3mal…).
 - Guides and FAQ show as one short block of links, "Avant d'acheter". It sits where the first of the two sections is in the Storefront order, and each column shows only when its section is on. A question link opens its answer on `/faq` (`#q-…` anchors, opened by `ui.js`).
-- On phones the footer shows the Boutique and Aide lists side by side. The homepage on a 390 px phone went from 5,550 to 5,028 px.
+- On phones the footer shows the Boutique and Aide lists side by side.
+- "Why buy here" (the `trust` section) is one compact block, "Acheter chez nous, sans risque": the 3 steps on one line and 6 guarantees in a grid. It replaced the benefits list, the comparison table and the steps band, which repeated the same promises.
+- Homepage on a 390 px phone: 5,550 px → 4,329 px (Dec 2026).
 
 ## Shopping extras
 
