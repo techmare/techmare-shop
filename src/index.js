@@ -158,7 +158,9 @@ async function route(request, env, ctx) {
         const brandCounts = Object.entries(snap.brands);
         const rankOf = (b) => { const i = site.brands.findIndex((x) => x.toLowerCase() === b.toLowerCase()); return i < 0 ? 999 : i; };
         home = {
-          hero: { product: heroPick?.cover ? heroPick : featured || list.find((p) => p.cover) || null, occ: snap.occ },
+          // Automatic hero photo: only a product you added yourself (never a demo item with a drawn placeholder).
+          // A product picked in Backoffice → Storefront is always used.
+          hero: { product: heroPick?.cover ? heroPick : (featured && featured.cover && !featured.demo ? featured : list.find((p) => p.cover && !p.demo)) || null, occ: snap.occ },
           fams: Object.keys(FAMILIES).filter((k) => snap.fam[k]?.n),
           covers, cards: snap.fam.accessoire?.types?.carte || 0, cardsCover: list.find((p) => p.type === "carte" && p.cover)?.cover || null,
           best,

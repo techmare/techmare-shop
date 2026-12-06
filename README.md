@@ -66,6 +66,7 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Backoffice → Storefront** (owner): announcement text, hero title/text/photo, show/hide/reorder homepage sections, featured products, promo banner (heading, text, button, link, photo, dates), brand order, Instagram/TikTok links (icons hide when empty), WhatsApp hours, and an optional "new gear" line for product pages. Stored in the existing `settings` table: no migration.
 - **Best sellers** are only called "Meilleures ventes" when 3+ products have real orders in the last 90 days; otherwise the section shows your ticked products as "Notre sélection", or hides.
 - **Menu**: Boutique (mega menu of every family), Neuf, Occasions, Marques, Bonnes affaires, Guides, Aide. New pages `/boutique` (everything), `/neuf`, `/guides` and three buying guides.
+- **Warranty** is set in one place (Storefront tab: months for new and for used). Every page, the FAQ, product pages and the homepage read it; don't write warranty text in product descriptions.
 - **Search** understands Arabic and Darija words (كاميرا مستعملة, عدسة سوني, camira mosta3mal…).
 
 ## Shopping extras

@@ -627,7 +627,7 @@ async function showStorefront() {
     <h2>Hero (top of the homepage)</h2>
     <label><span>Title</span><input name="site_hero_title" maxlength="120" value="${esc(v.site_hero_title)}"></label>
     <label><span>Text</span><textarea name="site_hero_text" rows="2" maxlength="240">${esc(v.site_hero_text)}</textarea></label>
-    <label><span>Photo <small>(taken from one of your products)</small></span>${photoSelect("site_hero_product", v.site_hero_product, "Automatic: best camera or deal in stock")}</label>
+    <label><span>Photo <small>(taken from one of your products)</small></span>${photoSelect("site_hero_product", v.site_hero_product, "Automatic: one of your own products (demo items are skipped)")}</label>
   </div>
   <div class="order">
     <h2>Homepage sections</h2>
@@ -669,6 +669,14 @@ async function showStorefront() {
       <label><span>TikTok profile</span><input name="site_tiktok" type="url" value="${esc(v.site_tiktok)}" placeholder="https://www.tiktok.com/@…"></label>
     </div>
     <label><span>WhatsApp hours <small>(shown next to the number)</small></span><input name="site_wa_hours" maxlength="60" value="${esc(v.site_wa_hours)}" placeholder="e.g. 7j/7, 9h à 21h"></label>
+  </div>
+  <div class="order">
+    <h2>Warranty</h2>
+    <p class="fine left">The one place the warranty is set. Every page, the FAQ, product pages and the homepage use these numbers.</p>
+    <div class="two">
+      <label><span>New gear (months)</span><input name="site_warranty_new" type="number" min="1" max="60" inputmode="numeric" value="${esc(v.site_warranty_new)}"></label>
+      <label><span>Used gear (months)</span><input name="site_warranty_used" type="number" min="1" max="60" inputmode="numeric" value="${esc(v.site_warranty_used)}"></label>
+    </div>
   </div>
   <div class="order">
     <h2>New gear claim (French)</h2>

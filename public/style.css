@@ -1263,3 +1263,16 @@ body.has-buybar .foot { padding-bottom: 120px; }
   .benefits small { font-size: 13px; }
 }
 @media (min-width: 720px) and (max-width: 979px) { .hero3 h1 { font-size: 38px; font-stretch: 112%; } }
+
+/* Phone menu: collections as four quick buttons, then collapsible groups, then one WhatsApp button. */
+.dl-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dl-quick a { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 48px; padding: 0 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-weight: 700; text-decoration: none; color: var(--ink); }
+.dl-quick a.on { border-color: var(--ink); }
+.dl-quick .n { font-weight: 600; }
+.drawer-panel > .dl-wa { display: flex !important; justify-content: center; min-height: 52px; border-radius: 999px; background: var(--wa-bg, #e6f6ec); font-weight: 750; text-decoration: none; }
+/* Product page: stock status right under the price. */
+.stock-line { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+.stock-line.ok b { color: var(--green); }
+.stock-line.ok::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 8px; vertical-align: 1px; }
+.details .badges.inline { display: flex; flex-wrap: wrap; gap: 6px; }
+.dl-fam summary:not(:has(.n))::after { margin-left: auto; }

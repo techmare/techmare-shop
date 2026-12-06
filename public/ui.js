@@ -87,6 +87,11 @@
   document.querySelectorAll("form[data-live]").forEach((form) => {
     const rows = JSON.parse(form.dataset.live || "[]"), ranges = JSON.parse(form.dataset.ranges || "{}");
     const btn = form.querySelector("[data-live-btn]");
+    // Keep result links short and shareable: leave out the filters left on "all" (?brand=Canon, not ?cond=&grade=…).
+    form.addEventListener("submit", () => {
+      form.querySelectorAll("select, input[type=hidden]").forEach((el) => { if (!el.value || (el.name === "sort" && el.value === "recent")) el.disabled = true; });
+      setTimeout(() => form.querySelectorAll(":disabled").forEach((el) => (el.disabled = false)), 0);
+    });
     const val = (n) => form.elements[n]?.value || "";
     const count = () => rows.filter(([brand, cond, grade, price, mount, type, sensor]) => {
       const r = ranges[val("price")];

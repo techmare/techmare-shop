@@ -24,7 +24,8 @@
     feeEl.textContent = fee === null ? "Selon la ville" : fee === 0 ? "Gratuite" : `${fmt(fee)} DH`;
     const total = r.s + (fee || 0);
     grandEl.textContent = `${fmt(total)} DH`;
-    pay.textContent = "Confirmer la commande";
+    // The final amount to pay at the door, on the button itself, as soon as it is known.
+    pay.textContent = fee === null ? "Confirmer la commande" : `Confirmer la commande · ${fmt(total)} DH`;
     note.hidden = fee !== null;
   };
   sel.addEventListener("change", () => { update(); if (sel.value === "__autre") other.focus(); });

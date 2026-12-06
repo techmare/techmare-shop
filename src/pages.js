@@ -1,6 +1,7 @@
 // Info pages: À propos, Livraison & retours, Garantie.
-// Settings like warranty length and delivery delay come from wrangler.jsonc "vars".
+// Warranty comes from Backoffice → Storefront (site.js); delivery delay from wrangler.jsonc "vars".
 import { layout, esc } from "./views.js";
+import { warrantyUsed, warrantyNew, warrantySummary } from "./site.js";
 import { GRADES } from "./db.js";
 import { deliveryFeesText } from "./policy.js";
 
@@ -22,7 +23,7 @@ function page(env, origin, path, { title, description, body }) {
 }
 
 export function infoPage(env, origin, path, rules) {
-  const months = esc(env.WARRANTY_USED_MONTHS || "12");
+  const wUsed = warrantyUsed(env), wNew = warrantyNew(env);
   const delay = esc(env.DELIVERY_DELAY || "24 à 72 h");
 
   if (path === "/a-propos")
@@ -39,7 +40,7 @@ export function infoPage(env, origin, path, rules) {
   <li><b>Vous testez avant de payer.</b> À la livraison, vous ouvrez le colis et vous essayez le matériel. S'il ne vous convient pas, vous ne payez rien.</li>
   <li><b>Chaque occasion est vérifiée.</b> Nombre de déclenchements, capteur, autofocus, écran, boutons et batterie : on contrôle tout avant de mettre en vente.</li>
   <li><b>Des défauts montrés, pas cachés.</b> Chaque particularité d'un exemplaire est écrite dans sa fiche. Quand la fiche n'a que des photos d'illustration, c'est indiqué, et on vous envoie des photos réelles sur WhatsApp.</li>
-  <li><b>Une garantie sur l'occasion.</b> ${months} mois de garantie sur le matériel d'occasion. <a href="/garantie">Voir la garantie</a></li>
+  <li><b>Une vraie garantie.</b> ${warrantySummary(env)}, à partir de la livraison. <a href="/garantie">Voir la garantie</a></li>
   <li><b>Des prix clairs.</b> Le prix affiché est le prix payé pour l'article, sans frais cachés.</li>
 </ul>
 
@@ -100,7 +101,7 @@ ${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
   if (path === "/garantie")
     return page(env, origin, path, {
       title: "Garantie",
-      description: `Garantie ${env.WARRANTY_USED_MONTHS || "12"} mois sur tout le matériel photo, neuf et d'occasion.`,
+      description: `Garantie ${warrantySummary(env)}. Matériel photo testé, retour sous 7 jours.`,
       body: `
 <p class="kicker">Aide</p>
 <h1>Garantie</h1>
@@ -108,12 +109,12 @@ ${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
 <div class="cards2">
   <div class="infocard">
     <span class="badge occasion">Occasion</span>
-    <b>${months} mois de garantie</b>
+    <b>${wUsed} mois de garantie</b>
     <p>À partir de la date de livraison. Chaque article est testé et vérifié avant l'envoi.</p>
   </div>
   <div class="infocard">
     <span class="badge neuf">Neuf</span>
-    <b>${months} mois de garantie</b>
+    <b>${wNew} mois de garantie</b>
     <p>À partir de la date de livraison. Matériel neuf, vérifié avant l'envoi.</p>
   </div>
 </div>

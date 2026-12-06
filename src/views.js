@@ -1,4 +1,5 @@
 import { POPULAR } from "./search.js";
+import { warrantyOf, warrantyUsed, warrantyNew, warrantySummary } from "./site.js";
 import { CATEGORIES, CONDITIONS, SORTS, PRICE_RANGES, GRADES } from "./db.js";
 import { FAMILIES, TYPES, MOUNTS, SENSORS, enrich, familyUrl, typeUrl, mountLine, fullTitle, brandSlug } from "./catalog.js";
 import { fmt } from "./notify.js";
@@ -88,7 +89,7 @@ export function reviewsSection(reviews, summary, { title = "Avis clients", more 
 
 // Short reassurance block shown on every product page.
 function trustBlock(env, p) {
-  const months = env.WARRANTY_USED_MONTHS || "12";
+  const months = warrantyOf(env, p);
   return `<ul class="trust">
     <li>${ICONS.eye}<div><b>Testez avant de payer</b><span>Ouvrez et essayez le matériel devant le livreur. Vous payez seulement si tout vous convient.</span></div></li>
     <li>${ICONS.check}<div><b>Garantie ${esc(months)} mois</b><span>${p.condition === "occasion" ? "Testé et vérifié avant l'envoi." : "Matériel neuf, garanti à partir de la livraison."} <a href="/garantie">Détails</a></span></div></li>
@@ -167,11 +168,11 @@ ${lang === "en" ? "" : `<footer class="foot">
 </footer>`}
 ${lang === "en" || !tabs ? "" : `<nav class="tabbar" aria-label="Navigation">
   <a href="/" data-tab="/">${ICONS.home}<span>Accueil</span></a>
-  <a href="#menu" aria-controls="menu">${ICONS.menu}<span>Rayons</span></a>
+  <a href="#menu" aria-controls="menu">${ICONS.menu}<span>Menu</span></a>
   <a href="/panier" data-tab="/panier">${ICONS.bag}<!--CARTCOUNT2--><span>Panier</span></a>
   <a class="tab-wa" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">${ICONS.whatsapp}<span>WhatsApp</span></a>
 </nav>`}
-${lang === "en" ? "" : `<script src="/ui.js?v=7" defer></script>
+${lang === "en" ? "" : `<script src="/ui.js?v=8" defer></script>
 <script src="/search.js?v=2" defer></script>`}
 </body>
 </html>`;
@@ -227,25 +228,25 @@ export function navHtml(snap, { path = "/", wa = "", site = null } = {}) {
   const drawer = `<div class="drawer" id="menu">
   <a class="drawer-bg" href="#" tabindex="-1" aria-hidden="true" data-close></a>
   <div class="drawer-panel" role="dialog" aria-modal="true" aria-label="Menu">
-    <div class="drawer-head"><b>Rayons</b><a class="drawer-x" href="#" data-close aria-label="Fermer le menu">${ICONS.close}</a></div>
+    <div class="drawer-head"><b>Menu</b><a class="drawer-x" href="#" data-close aria-label="Fermer le menu">${ICONS.close}</a></div>
     <form class="search" action="/" method="get" role="search"><input type="search" name="q" placeholder="Rechercher…" aria-label="Rechercher un produit" enterkeyhint="search" autocomplete="off"></form>
+    <nav class="dl-quick" aria-label="Collections">
+      <a href="/neuf"${here("/neuf") ? ' class="on"' : ""}>Neuf</a>
+      ${snap.occ ? `<a href="/occasion"${here("/occasion") ? ' class="on"' : ""}>Occasions${cnt(snap.occ)}</a>` : ""}
+      ${snap.deals ? `<a href="/bonnes-affaires"${here("/bonnes-affaires") ? ' class="on"' : ""}>Bonnes affaires${cnt(snap.deals)}</a>` : ""}
+      <a href="/nouveautes"${here("/nouveautes") ? ' class="on"' : ""}>Nouveautés</a>
+    </nav>
     <div class="drawer-list">
-      <p class="dl-label">Boutique</p>
+      <p class="dl-label">Rayons</p>
       ${fams.map(([k, f]) => `<details class="dl-fam"${here(familyUrl(k)) ? " open" : ""}><summary${here(familyUrl(k)) ? ' class="on"' : ""}>${f.label}${cnt(snap.fam[k].n)}</summary>
         <div class="dl-sub"><a href="${familyUrl(k)}"><b>Tout voir</b>${cnt(snap.fam[k].n)}</a>${typeLinks(k)}${k === "objectif" ? mountLinks(k) : ""}</div></details>`).join("")}
-      <p class="dl-label">Collections</p>
-      <a class="dl-row${here("/neuf") ? " on" : ""}" href="/neuf">Neuf</a>
-      ${snap.occ ? `<a class="dl-row${here("/occasion") ? " on" : ""}" href="/occasion">Occasions vérifiées${cnt(snap.occ)}</a>` : ""}
-      <a class="dl-row${here("/nouveautes") ? " on" : ""}" href="/nouveautes">Nouveautés</a>
-      ${snap.deals ? `<a class="dl-row${here("/bonnes-affaires") ? " on" : ""}" href="/bonnes-affaires">Bonnes affaires${cnt(snap.deals)}</a>` : ""}
-      ${brandLinks || sysLinks ? `<details class="dl-fam"${here("/systeme") || here("/marque") ? " open" : ""}><summary>Marques &amp; systèmes</summary><div class="dl-sub">${sysLinks}${brandLinks}</div></details>` : ""}
+      <p class="dl-label">Explorer</p>
+      ${brandLinks ? `<details class="dl-fam"${here("/marque") ? " open" : ""}><summary>Marques</summary><div class="dl-sub">${brandLinks}</div></details>` : ""}
+      ${sysLinks ? `<details class="dl-fam"${here("/systeme") ? " open" : ""}><summary>Par système (monture)</summary><div class="dl-sub"><a href="/systeme"><b>Tous les systèmes</b></a>${sysLinks}</div></details>` : ""}
       <a class="dl-row${here("/guides") ? " on" : ""}" href="/guides">Guides d'achat</a>
+      <details class="dl-fam"${["/suivi", "/livraison-retours", "/garantie", "/faq", "/vendre"].some(here) ? " open" : ""}><summary>Aide</summary><div class="dl-sub">${helpLinks}</div></details>
     </div>
-    <nav class="drawer-help" aria-label="Aide">
-      <p class="dl-label">Aide</p>
-      ${helpLinks}
-      <a class="dl-wa" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${ICONS.whatsapp}WhatsApp</a>
-    </nav>
+    <a class="dl-wa" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${ICONS.whatsapp}Une question ? WhatsApp</a>
   </div>
 </div>`;
   return { desktop, drawer };
@@ -332,7 +333,7 @@ function compareBlock(env) {
   const rows = [
     ["Matériel testé, état noté honnêtement", "Selon le vendeur", "Oui, avant la mise en vente"],
     ["Vous testez avant de payer", "Rarement", "Toujours, devant le livreur"],
-    [`Garantie sur l'occasion`, "Aucune", `${env.WARRANTY_USED_MONTHS || "12"} mois`],
+    [`Garantie sur l'occasion`, "Aucune", `${warrantyUsed(env)} mois`],
     ["Retour si ça ne vous va pas", "Non", "7 jours"],
     ["Livraison partout au Maroc", "Rendez-vous à organiser", `${env.DELIVERY_DELAY || "24 à 72 h"}, paiement à la livraison`],
     ["Suivi de commande", "Non", "Numéro de commande et suivi en ligne"],
@@ -520,11 +521,10 @@ function brandGrid(brands) {
 
 function trustBlock2(env) {
   const site = env.SITE || {};
-  const months = env.WARRANTY_USED_MONTHS || "12";
   const items = [
     [ICONS.check, "Paiement à la livraison", "En espèces, au livreur. Aucune carte demandée."],
     [ICONS.eye, "Testez avant de payer", "Ouvrez le colis devant le livreur. Pas convaincu ? Vous ne payez rien."],
-    [ICONS.check, `Garantie ${months} mois`, `Sur le neuf et l'occasion. <a href="/garantie">Détails</a>`],
+    [ICONS.check, warrantyNew(env) === warrantyUsed(env) ? `Garantie ${warrantyNew(env)} mois` : "Garantie", `${warrantyNew(env) === warrantyUsed(env) ? "Sur le neuf et l'occasion." : esc(warrantySummary(env)) + "."} <a href="/garantie">Détails</a>`],
     [ICONS.swap, "Retour sous 7 jours", `<a href="/livraison-retours">Conditions de retour</a>`],
     [ICONS.truck, "Livraison partout au Maroc", `${esc(env.DELIVERY_DELAY || "24 à 72 h")}. Frais affichés dès que vous indiquez votre ville.`],
     [ICONS.whatsapp, "Conseil sur WhatsApp", `En français ou en darija${site.waHours ? `, ${esc(site.waHours)}` : ""}.`],
@@ -542,7 +542,7 @@ export function homePage(env, products, f, origin = "", { reviews = [], summary 
   const showReviews = summary.count >= MIN_REVIEWS_SHOWN;
   const wa = `https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je cherche : ${q || ""}`)}`;
   const searchEnd = q ? `<div class="search-end"><p><b>Vous ne trouvez pas exactement ce qu'il vous faut ?</b> On peut le chercher pour vous.</p><a class="btn wa-btn" href="${wa}" target="_blank" rel="noopener">${ICONS.whatsapp}Demander « <bdi>${esc(q)}</bdi> » sur WhatsApp</a></div>` : "";
-  const months = esc(env.WARRANTY_USED_MONTHS || "12");
+  const months = warrantyUsed(env);
 
   let body;
   if (!filtered && home) {
@@ -634,7 +634,7 @@ function conditionReport(env, p, { lens, included, realPhotos, specSheet }) {
     p.notes && ["À savoir", `<span class="cr-defect">${esc(p.notes)}</span>`],
     included && ["Inclus", esc(included)],
     ["Photos", realPhotos ? "Photos réelles de cet exemplaire" : "Photos d'illustration : demandez les photos réelles sur WhatsApp"],
-    ["Contrôle", `Testé avant l'envoi · garantie ${esc(env.WARRANTY_USED_MONTHS || "12")} mois · vous testez à la livraison`],
+    ["Contrôle", `Testé avant l'envoi · garantie ${warrantyUsed(env)} mois · vous testez à la livraison`],
   ].filter(Boolean);
   return `<section class="cond-report" aria-labelledby="cr-title"><h2 id="cr-title">Rapport d'état</h2><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
 }
@@ -652,7 +652,7 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
     p.category === "objectif" && p.mount ? `<p class="compat">Pour appareils ${esc(MOUNTS[p.mount].label)}${relLinks ? ` · en boutique : ${relLinks}` : ""}${p.sensor === "apsc" && hasFF ? `<small>Sur un plein format, l'image est recadrée (mode APS-C).</small>` : ""}</p>`
     : p.category === "boitier" && p.mount ? (related.length ? `<p class="compat">Objectifs compatibles : ${relLinks} · <a href="/objectifs/${p.mount}">voir tout</a></p>` : `<p class="compat">Monture ${esc(MOUNTS[p.mount].label)} · <a href="/objectifs/${p.mount}">objectifs compatibles</a></p>`)
     : p.compat ? `<p class="compat">Compatible avec : ${esc(p.compat)}</p>` : "";
-  const months = env.WARRANTY_USED_MONTHS || "12";
+  const months = warrantyOf(env, p);
   const lens = p.category === "objectif" ? lensInfo(p) : {};
   const included = includedOf(p.description);
   const facts = p.category === "objectif" ? [
@@ -687,7 +687,7 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
     ["Catégorie", `<a href="${familyUrl(p.category)}">${esc(CATEGORIES[p.category] || p.category)}</a>${p.type && TYPES[p.type] ? ` › <a href="${typeUrl(p.type)}">${esc(TYPES[p.type].label)}</a>` : ""}`],
     p.mount && ["Monture", `<a href="/systeme/${p.mount}">${esc(MOUNTS[p.mount].label)}</a>${p.sensor ? ` · ${SENSORS[p.sensor]}` : ""}`],
     ["État", p.condition === "occasion" && GRADES[p.grade] ? `${esc(GRADES[p.grade].label)} <a class="what" href="/garantie#etats">Nos états</a>` : esc(CONDITIONS[p.condition] || p.condition)],
-    ["Disponibilité", p.stock > 0 ? (p.stock === 1 ? "Dernière pièce" : "En stock") : "Vendu"],
+    ["Disponibilité", p.stock <= 0 ? "Vendu" : p.condition === "occasion" ? "Exemplaire unique" : p.stock === 1 ? "Dernière pièce" : "En stock"],
   ].filter(Boolean);
   const buy =
     p.stock > 0
@@ -770,21 +770,22 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
     ${p.images.length > 1 ? `<nav class="thumbs" aria-label="Choisir une photo">${p.images.map((id, i) => `<a href="#photo-${i + 1}" aria-label="Photo ${i + 1}"><img src="/img/${id}/t" width="480" height="480" alt="" loading="lazy" decoding="async"></a>`).join("")}</nav>` : ""}
   </div>
   <div class="details">
-    <div class="badges inline">${badges(p)}</div>
+    <div class="badges inline"><span class="badge ${p.condition === "occasion" ? "occasion" : "neuf"}">${p.condition === "occasion" ? "Occasion vérifiée" : "Neuf"}</span>${badges(p)}</div>
     ${p.brand ? `<div class="brand-name">${esc(p.brand)}</div>` : ""}
     <h1>${esc(p.name)}${p.category === "objectif" && p.mount ? ` <span class="h1-mount">— Monture ${esc(MOUNTS[p.mount].label)}</span>` : ""}</h1>
     ${summary.count ? `<a class="mini-score" href="#avis-title">${stars(summary.avg)} <span>${summary.count} avis</span></a>` : ""}
     <div class="row big">${price(p)}</div>
     ${save ? `<p class="saving">Prix neuf : <s>${fmt(p.new_price)} DH</s> · <b>Vous économisez ${fmt(save)} DH</b> (−${Math.round((save / p.new_price) * 100)} %)</p>` : ""}
+    <p class="stock-line${p.stock > 0 ? " ok" : ""}">${p.stock <= 0 ? "Vendu" : p.condition === "occasion" ? "<b>En stock</b> · exemplaire unique : c'est cet appareil, dans cet état, que vous recevez" : p.stock <= 3 ? `<b>En stock</b> · plus que ${p.stock}` : "<b>En stock</b> · prêt à partir"}</p>
     ${p.stock > 0 ? deliveryHtml : ""}
     <ul class="facts" aria-label="L'essentiel">${facts.map(([k, v, sub], i) => `<li${k === "Déclenchements" || (k === "État" && !facts.some(([x]) => x === "Déclenchements")) ? ' class="acc"' : ""}><b>${esc(v)}</b><span>${esc(k)}</span></li>`).join("")}</ul>
-    ${p.condition === "occasion" ? conditionReport(env, p, { lens, included, realPhotos, specSheet }) : ""}
-    ${compatHtml}
     ${buy}
     <div class="ask-row">
       <a class="wa-ask" href="https://wa.me/${esc(env.WHATSAPP)}?text=${waText}" target="_blank" rel="noopener">${ICONS.whatsapp}<span>Une question ? <b>Écrire sur WhatsApp</b></span></a>
       ${favBtn(p, "fav fav-lg")}
     </div>
+    ${p.condition === "occasion" ? conditionReport(env, p, { lens, included, realPhotos, specSheet }) : ""}
+    ${compatHtml}
     ${p.stock > 0 && ["boitier", "objectif"].includes(p.category) ? `<a class="trade-in" href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, je voudrais échanger mon matériel contre : ${[p.brand, p.name].filter(Boolean).join(" ")} (${fmt(p.price)} DH)
 ${origin}/p/${p.slug}
 
@@ -883,7 +884,7 @@ ICE :
 Ville :`)}" target="_blank" rel="noopener">Pour une entreprise ? Demandez un devis ou une facture</a>
   </form>
 </div>
-<script src="/shop.js?v=4" defer></script>`
+<script src="/shop.js?v=5" defer></script>`
   : `<div class="empty-cart"><p>Votre panier est vide.</p><a class="btn" href="/">Voir les produits</a></div>`}`,
   });
 }
@@ -1028,7 +1029,7 @@ export function adminPage(env, user, csrf) {
 <nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=22" type="module"></script>
+<script src="/admin.js?v=23" type="module"></script>
 </body></html>`;
 }
 
