@@ -21,6 +21,9 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
   - Team accounts: owner and staff roles
   - Security settings and an activity log
 
+
+How the pieces fit together (request flow, data, checkout, caching, tests): see [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Selling features
 
 - **One-tap WhatsApp messages:** each order in the backoffice has a pre-written French message for its status (confirm, confirmed, shipped with tracking link, cancelled).
