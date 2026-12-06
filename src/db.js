@@ -183,6 +183,9 @@ export async function ensureSchema(db) {
   await addColumn(db, "products", "mount", "TEXT");
   await addColumn(db, "products", "sensor", "TEXT");
   await addColumn(db, "products", "compat", "TEXT");
+  // One-time checkout token: a second post of the same form finds the first order instead of making another.
+  await addColumn(db, "orders", "submit_token", "TEXT");
+  await db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_token ON orders(submit_token)`).run();
   // New menu (once): "Vidéo" is split between action cameras and stabilisers, tripods move to Supports.
   const mig = await db.prepare(`SELECT value FROM settings WHERE key = 'mig_families'`).first();
   if (!mig) {
@@ -458,7 +461,12 @@ function makeRef() {
 
 // Cart order: items = [{ product, qty }]. Stock for every item is reserved in one transaction;
 // if any item ran out meanwhile, the whole order is rolled back and null is returned.
-export async function createOrder(db, items, form, deliveryFee = null) {
+export async function orderByToken(db, token) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(String(token || ""))) return null;
+  return db.prepare(`SELECT * FROM orders WHERE submit_token = ?`).bind(token).first();
+}
+
+export async function createOrder(db, items, form, deliveryFee = null, token = null) {
   const ref = makeRef();
   const total = items.reduce((sum, i) => sum + i.product.price * i.qty, 0) + (deliveryFee || 0);
   const summary = items.length === 1
@@ -471,9 +479,9 @@ export async function createOrder(db, items, form, deliveryFee = null) {
   }
   stmts.push(
     db.prepare(
-      `INSERT INTO orders (ref, product_id, product_name, price, total, delivery_fee, customer_name, phone, city, address, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(ref, items[0].product.id, summary, total, total, deliveryFee, form.name, form.phone, form.city, form.address, form.note)
+      `INSERT INTO orders (ref, product_id, product_name, price, total, delivery_fee, customer_name, phone, city, address, note, submit_token)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(ref, items[0].product.id, summary, total, total, deliveryFee, form.name, form.phone, form.city, form.address, form.note, token)
   );
   for (const { product, qty } of items) {
     stmts.push(

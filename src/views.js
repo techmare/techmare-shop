@@ -837,6 +837,9 @@ ${similar.length ? `<section class="similar"><h2>Vous aimerez aussi</h2><div cla
   });
 }
 
+// A fresh random token for each drawing of the checkout form (see placeOrder).
+const checkoutToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
 export function cartPage(env, { items, total, notes }, { error = "", form = {}, rules = { default: null, freeOver: null, cities: [] }, fee = null, savedCity = "" } = {}) {
   if (!form.city && savedCity) form = { ...form, city: savedCity };
   const subtotal = total;
@@ -873,6 +876,8 @@ ${items.length
   ? `<div class="cart">
   <ul class="lines">${items.map(line).join("")}</ul>
   <form class="order checkout" method="post" action="/commande" id="commande" data-rules="${rulesJson}">
+    <input type="hidden" name="ot" value="${checkoutToken()}">
+    <input type="hidden" name="seen" value="${esc(items.map((i) => `${i.product.id}:${i.product.price}:${i.qty}`).join(","))}">
     <div class="sum-lines">
       <div><span>Sous-total</span><b>${fmt(subtotal)} DH</b></div>
       <div><span>Livraison${rules.freeOver !== null && subtotal < rules.freeOver ? ` <small>(offerte dès ${fmt(rules.freeOver)} DH)</small>` : ""}</span><b id="fee">${feeText(shownFee)}</b></div>

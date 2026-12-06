@@ -53,3 +53,7 @@ export function applyAction(lines, action, id, qty) {
   if (lines.size > MAX_LINES) lines.delete(lines.keys().next().value);
   return lines;
 }
+
+// What the customer saw when the checkout form was drawn: "id:price:qty" per line.
+// Checkout compares it with the cart as it is now, so a price change is never charged silently.
+export const cartSignature = (items) => items.map((i) => `${i.product.id}:${i.product.price}:${i.qty}`).join(",");

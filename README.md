@@ -43,12 +43,17 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 ## Tests
 - `npm test` runs the customer journeys in Chromium (Playwright) against a **local** copy of the store: `wrangler dev` with a fresh database in `.wrangler/e2e`, an owner account, a 40 DH delivery fee and the demo catalogue. The live site is never touched.
 - First time on a computer: `npx playwright install chromium`.
-- Covered (23 tests): home page, rayon counts against every category page and the database, phone menu, search (typos, empty result, suggestions), used-only listing and brand filter, breadcrumbs, old URL redirects, 404s, product price and structured data, condition report, gallery, sticky buy bar, checkout validation, a full order (fee, total, stock, empty cart, tracking), a unique used item that cannot be sold twice, refusing to reopen a cancelled order whose unit was resold, backoffice price / hide / stock changes showing on the store at once, and the caching rules.
+- Covered (27 tests): home page, rayon counts against every category page and the database, phone menu, search (typos, empty result, suggestions), used-only listing and brand filter, breadcrumbs, old URL redirects, 404s, product price and structured data, condition report, gallery, sticky buy bar, checkout validation, a full order (fee, total, stock, empty cart, tracking), a unique used item that cannot be sold twice, refusing to reopen a cancelled order whose unit was resold, one order per checkout form (double tap and resend), the price-change notice, older checkout forms, backoffice price / hide / stock changes showing on the store at once, and the caching rules.
 - GitHub Actions runs them on every pull request and every push to `main` (`.github/workflows/e2e.yml`).
 
 ## Caching
 - Workers Caching is on (`"cache"` in `wrangler.jsonc`). Only product and review photos are cacheable (one year; a photo never changes, a new upload gets a new id). Every other response is sent `private`, so pages, the cart and the backoffice are never stored at the edge.
 - On the live site, a photo's second request answers `cf-cache-status: HIT`. Each deploy starts a fresh cache.
+
+## Checkout guards
+- **One order per form.** Each drawing of the checkout form carries a random one-time token (`ot`), saved on the order (`orders.submit_token`, unique). Sending the same form again (double tap, slow network, back and resend) shows the order it already made instead of creating a second one, even when both copies arrive at the same moment.
+- **No silent price change.** The form also carries the prices and quantities the customer saw (`seen`). If one changed before "Confirmer", the cart comes back with the new total and a message naming the product, old and new price; confirming again orders at the new price.
+- A form opened before this update (no `ot` or `seen`) still orders as before.
 
 ## Orders: reopening a cancelled order
 - Cancelling gives the items back to stock. Reopening takes them again, and is refused (HTTP 409, shown as a red message in the backoffice) if an item was sold since: a unique used unit can never sit in two live orders.
