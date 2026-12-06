@@ -124,3 +124,10 @@ button.kpi:hover { border-color: var(--ink); }
 .pick-list { max-height: 320px; overflow: auto; display: grid; gap: 2px; border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; }
 .pick-list .pick { padding: 8px 0; font-weight: 500; }
 .pick-n { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 999px; background: var(--ink); color: var(--on-ink); font-size: 12px; }
+/* Used-item photo warning and inspection checklist */
+.warnbox { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); font-size: 14px; line-height: 1.4; }
+.insp { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.insp-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.insp .chk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: end; }
+.insp .chk input[hidden] { display: none; }
+@media (max-width: 560px) { .insp .chk { grid-template-columns: 1fr; } }
