@@ -1,6 +1,6 @@
 // Demo catalogue to make the store look alive while real products are being photographed.
 // Every demo product is flagged (products.demo = 1) so it can be removed in one go.
-import { createProduct } from "./db.js";
+import { createProduct, bump } from "./db.js";
 
 const D = (name, brand, category, condition, price, imgs, extra = {}) => ({ name, brand, category, condition, price, imgs, ...extra });
 
@@ -85,6 +85,7 @@ export async function loadDemo(env, origin, batch = 2) {
     await env.DB.prepare(`UPDATE products SET demo = 1 WHERE id = ?`).bind(p.id).run();
     added++;
   }
+  await bump(env.DB);
   return { added, total: DEMO_PRODUCTS.length, loaded: have.size + added, remaining: pending.length - added + (midsLeft ? 1 : 0), photos_to_optimise: midsLeft };
 }
 
@@ -97,5 +98,6 @@ export async function removeDemo(env) {
     env.DB.prepare(`DELETE FROM images WHERE product_id IN (${marks})`).bind(...ids),
     env.DB.prepare(`DELETE FROM products WHERE id IN (${marks})`).bind(...ids),
   ]);
+  await bump(env.DB);
   return { removed: ids.length };
 }

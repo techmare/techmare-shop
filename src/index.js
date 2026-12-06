@@ -23,10 +23,23 @@ async function getCssHash() {
   return cssHash;
 }
 
+// In-memory copies below are dropped as soon as any instance writes (shared stamp, see db.bump). The stamp is read
+// at most every STAMP_EVERY ms per instance; the long TTLs are only a safety net.
+const STAMP_EVERY = 3000, SAFETY_TTL = 10 * 60000;
+async function syncCaches(env) {
+  if (Date.now() - db.stamp.checked < STAMP_EVERY) return;
+  try {
+    await db.ensureSchema(env.DB);
+    const v = await db.cacheVersion(env.DB);
+    if (v !== db.stamp.v) { db.stamp.v = v; indexCache.at = 0; siteCache.at = 0; NAV.at = 0; }
+    db.stamp.checked = Date.now();
+  } catch {}
+}
+
 // While the store is a concept, search engines are told not to index it (Settings → "Show in Google").
 let indexCache = { at: 0, on: false };
 async function indexingOn(env) {
-  if (Date.now() - indexCache.at > 60000) {
+  if (Date.now() - indexCache.at > SAFETY_TTL) {
     try {
       await db.ensureSchema(env.DB);
       const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'indexing'`).first();
@@ -36,10 +49,10 @@ async function indexingOn(env) {
   return indexCache.on;
 }
 
-// Storefront settings (Backoffice → Storefront), read once a minute and handed to every page as env.SITE.
+// Storefront settings (Backoffice → Storefront), kept in memory and handed to every page as env.SITE.
 let siteCache = { at: 0, st: null };
 async function withSite(env) {
-  if (!siteCache.st || Date.now() - siteCache.at > 60000) {
+  if (!siteCache.st || Date.now() - siteCache.at > SAFETY_TTL) {
     try { await db.ensureSchema(env.DB); siteCache = { at: Date.now(), st: await db.getSettings(env.DB) }; }
     catch { siteCache = { at: Date.now(), st: siteCache.st || {} }; }
   }
@@ -72,6 +85,7 @@ class HttpError extends Error {
 
 export default {
   async fetch(request, env, ctx) {
+    await syncCaches(env);
     env = await withSite(env);
     let res = await route(request, env, ctx);
     // Fill in the cart badge in the header (pages are rendered without knowing the cookie).
@@ -473,7 +487,7 @@ async function activeProducts(env) {
   return (await db.listProducts(env.DB, {})).map(enrich);
 }
 async function navSnapshot(env) {
-  if (NAV.snap && Date.now() - NAV.at < 60000) return NAV.snap;
+  if (NAV.snap && Date.now() - NAV.at < SAFETY_TTL) return NAV.snap;
   const list = (await activeProducts(env)).filter((p) => p.stock > 0);
   const snap = { fam: {}, occ: 0, occFam: {}, deals: 0, mounts: {}, brands: {}, list };
   for (const p of list) {
