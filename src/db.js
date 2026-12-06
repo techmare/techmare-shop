@@ -158,8 +158,21 @@ import { cleanInspection } from "./inspection.js";
 export const IMAGE_MIMES = ["image/webp", "image/jpeg", "image/png"];
 
 let ready = false;
-export async function ensureSchema(db) {
-  if (ready) return;
+// Bump SCHEMA_VERSION whenever the setup below changes (new table, column, index or one-time migration).
+// A database already at this version skips the whole setup: one query on a fresh instance instead of ~25.
+export const SCHEMA_VERSION = 1;
+let setup = null;
+export function ensureSchema(db) {
+  if (ready) return Promise.resolve();
+  // Requests arriving together on a fresh instance share one setup run.
+  setup ||= runSetup(db).catch((e) => { setup = null; throw e; });
+  return setup;
+}
+async function runSetup(db) {
+  try {
+    const v = await db.prepare(`SELECT value FROM settings WHERE key = 'schema_v'`).first();
+    if (+v?.value >= SCHEMA_VERSION) { ready = true; return; }
+  } catch {} // no settings table yet: brand-new database
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
   // Upgrade older databases: small thumbnail per photo for fast product grids.
   await addColumn(db, "images", "thumb", "TEXT");
@@ -200,12 +213,16 @@ export async function ensureSchema(db) {
       db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('mig_families', '1')`),
     ]);
   }
+  await db.prepare(`INSERT INTO settings (key, value) VALUES ('schema_v', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(String(SCHEMA_VERSION)).run();
   ready = true;
 }
 
 async function addColumn(db, table, col, type) {
   const r = await db.prepare(`SELECT COUNT(*) AS n FROM pragma_table_info('${table}') WHERE name = ?`).bind(col).first();
-  if (!r.n) await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run();
+  if (r.n) return;
+  // Two fresh instances can upgrade at the same moment: the second one finds the column already added.
+  try { await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run(); }
+  catch (e) { if (!/duplicate column/i.test(String(e.message || e))) throw e; }
 }
 
 // Product families (menu). Labels and URLs live in catalog.js.

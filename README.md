@@ -53,6 +53,13 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - Covered (27 tests): home page, rayon counts against every category page and the database, phone menu, search (typos, empty result, suggestions), used-only listing and brand filter, breadcrumbs, old URL redirects, 404s, product price and structured data, condition report, gallery, sticky buy bar, checkout validation, a full order (fee, total, stock, empty cart, tracking), a unique used item that cannot be sold twice, refusing to reopen a cancelled order whose unit was resold, one order per checkout form (double tap and resend), the price-change notice, older checkout forms, backoffice price / hide / stock changes showing on the store at once, and the caching rules.
 - GitHub Actions runs them on every pull request and every push to `main` (`.github/workflows/e2e.yml`).
 
+- `npm run test:unit` runs fast checks of the database setup on a real in-memory SQLite (Node's built-in `node:sqlite`, no extra package). `npm test` runs these first, then the browser tests.
+
+## Database setup and schema version
+- On a fresh server instance, `ensureSchema` reads one value, `schema_v` in `settings`. If it matches `SCHEMA_VERSION` in `src/db.js`, the setup is skipped: one query instead of about 25.
+- Otherwise it creates the missing tables, columns and indexes, runs the one-time migrations, and then writes the version. Two instances upgrading at once are safe.
+- **When you change the schema** (new table, column, index or migration), add it to the setup and raise `SCHEMA_VERSION` by one. The unit tests check both paths.
+
 ## Caching
 - Workers Caching is on (`"cache"` in `wrangler.jsonc`). Only product and review photos are cacheable (one year; a photo never changes, a new upload gets a new id). Every other response is sent `private`, so pages, the cart and the backoffice are never stored at the edge.
 - On the live site, a photo's second request answers `cf-cache-status: HIT`. Each deploy starts a fresh cache.
