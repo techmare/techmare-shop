@@ -7,8 +7,13 @@ import { fmt } from "./notify.js";
 import { faqItems } from "./policy.js";
 import CSS from "../public/style.css";
 
-// Storefront CSS is inlined in each page (allowed by a CSP hash), so the first paint needs no extra request.
+// Storefront CSS is one file whose name carries a fingerprint of its content (/s/<hash>.css): phones and the edge
+// keep it for a year, and any change to the CSS gives it a new name, so nobody ever gets a stale copy.
 export { CSS };
+let h = 0x811c9dc5; // FNV-1a, 32 bits: enough to tell versions apart
+for (let k = 0; k < CSS.length; k++) { h ^= CSS.charCodeAt(k); h = Math.imul(h, 0x01000193) >>> 0; }
+export const CSS_HASH = h.toString(36);
+export const CSS_URL = `/s/${CSS_HASH}.css`;
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -122,13 +127,13 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(
 <meta name="theme-color" content="#f4f4f1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e0e0d" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="${CSS_URL}">
 <link rel="preload" href="/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<style>${CSS}</style>
 ${env.CF_BEACON_TOKEN && lang !== "en" ? `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${esc(JSON.stringify({ token: env.CF_BEACON_TOKEN }))}'></script>` : ""}
 </head>
 <body${lang !== "en" && tabs ? ' class="has-tabs"' : ""}>
@@ -1054,7 +1059,7 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=29">
+<link rel="stylesheet" href="${CSS_URL}">
 <link rel="stylesheet" href="/admin.css?v=18">
 </head><body class="admin">
 <header class="top">

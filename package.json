@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "npm run test:unit && playwright test",
+    "test:visual": "playwright test --config playwright.visual.config.js",
     "test:unit": "node --test --no-warnings tests/unit/*.test.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

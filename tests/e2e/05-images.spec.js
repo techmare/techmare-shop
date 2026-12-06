@@ -31,3 +31,19 @@ test("a page showing the cart is private to its visitor", async ({ page }) => {
   expect(r.headers()["cache-control"]).toMatch(/private|no-store/);
   await expect(page.locator(".cart-count:not(.fav-count)", { hasText: /\d/ }).first()).toBeVisible();
 });
+
+test("the stylesheet is one fingerprinted file, cached for a year; pages carry no inline copy", async ({ request }) => {
+  const html = await (await request.get("/")).text();
+  expect(html).not.toContain("<style");
+  const href = html.match(/<link rel="stylesheet" href="(\/s\/[0-9a-z]+\.css)">/)[1];
+  const r = await request.get(href);
+  expect(r.status()).toBe(200);
+  expect(r.headers()["content-type"]).toMatch(/^text\/css/);
+  expect(r.headers()["cache-control"]).toMatch(/public, max-age=31536000, immutable/);
+  expect(r.headers()["set-cookie"]).toBeUndefined();
+  expect((await r.text()).length).toBeGreaterThan(50000);
+  // An old fingerprint (a page opened before a deploy) still gets styled, but that copy is never cached.
+  const old = await request.get("/s/0ld.css");
+  expect(old.status()).toBe(200);
+  expect(old.headers()["cache-control"]).toMatch(/private, no-cache/);
+});
