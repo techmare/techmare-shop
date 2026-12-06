@@ -79,14 +79,16 @@ document.querySelectorAll("[data-stepper]").forEach((st) => {
   sync();
 });
 
-// Sticky buy bar: appears once the main buttons have scrolled out of view (and never over the footer).
+// Sticky buy bar: shown while the main buttons are out of view (and never over the last line of the page).
 (() => {
   const bar = document.getElementById("buybar"), buy = document.querySelector(".product .buy");
   if (!bar || !buy || !("IntersectionObserver" in window)) return;
   let buyGone = false, footSeen = false;
   const sync = () => { bar.hidden = !(buyGone && !footSeen); document.body.classList.toggle("has-buybar", !bar.hidden); };
-  new IntersectionObserver(([e]) => { buyGone = !e.isIntersecting && e.boundingClientRect.top < 0; sync(); }).observe(buy);
-  const foot = document.querySelector(".foot");
+  // Shown whenever the main buttons are off screen, above or below (on phones they can start below the first screen).
+  new IntersectionObserver(([e]) => { buyGone = !e.isIntersecting; sync(); }).observe(buy);
+  // Hide only at the very end of the page (the footer gets extra bottom padding while the bar shows).
+  const foot = document.querySelector(".foot .copy") || document.querySelector(".foot");
   if (foot) new IntersectionObserver(([e]) => { footSeen = e.isIntersecting; sync(); }).observe(foot);
   // Hide while typing (phone keyboard open).
   document.addEventListener("focusin", (e) => { if (e.target.matches("input, textarea, select")) bar.classList.add("kb"); });

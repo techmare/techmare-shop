@@ -51,6 +51,65 @@
   });
   syncFav();
 
+  // Compare: up to 3 cameras or lenses, saved in a cookie (like favourites). A small tray links to /comparer.
+  const readCmp = () => (document.cookie.match(/(?:^|;\s*)tm_cmp=([0-9,]*)/)?.[1] || "").split(",").filter(Boolean);
+  const writeCmp = (ids) => { document.cookie = `tm_cmp=${ids.slice(-3).join(",")}; Path=/; Max-Age=2592000; SameSite=Lax; Secure`; };
+  let tray = null;
+  const syncCmp = () => {
+    const ids = readCmp();
+    document.querySelectorAll("[data-cmp]").forEach((b) => {
+      b.hidden = false;
+      const on = ids.includes(b.dataset.cmp);
+      b.setAttribute("aria-pressed", String(on));
+      b.title = on ? "Retirer de la comparaison" : "Comparer";
+    });
+    if (location.pathname === "/comparer") return;
+    if (ids.length && !tray) {
+      tray = document.createElement("div");
+      tray.className = "cmp-tray"; tray.setAttribute("role", "region"); tray.setAttribute("aria-label", "Comparaison");
+      document.body.append(tray);
+    }
+    if (!tray) return;
+    tray.hidden = !ids.length;
+    tray.innerHTML = `<span>${ids.length} à comparer</span>${ids.length > 1 ? `<a href="/comparer?ids=${ids.join(",")}">Comparer →</a>` : `<span class="muted">choisissez-en un 2e</span>`}<button type="button" data-cmp-clear>Vider</button>`;
+  };
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-cmp-clear]")) { writeCmp([]); syncCmp(); return; }
+    const b = e.target.closest("[data-cmp]");
+    if (!b) return;
+    e.preventDefault();
+    const id = b.dataset.cmp, had = readCmp(), ids = had.filter((x) => x !== id);
+    if (ids.length === had.length) ids.push(id);
+    writeCmp(ids);
+    if (location.pathname === "/comparer") {
+      // The page shows the ids in its address (shareable): remove this one and reload.
+      const shown = (new URLSearchParams(location.search).get("ids") || "").split(",").filter((x) => x && x !== id);
+      location.href = `/comparer?ids=${shown.join(",")}`;
+      return;
+    }
+    syncCmp();
+  });
+  syncCmp();
+  document.querySelector("[data-diff-only]")?.addEventListener("change", (e) => document.body.classList.toggle("diff-only", e.target.checked));
+  // "Je connais le modèle": straight into the search field.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest('a[href="#q"]');
+    const q = document.getElementById("q");
+    if (!a || !q) return;
+    e.preventDefault();
+    q.focus();
+    q.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  });
+
+  // The header stays on screen on big screens: sticky bars below it (filters, product photo) sit under it.
+  const top = document.querySelector("header.top");
+  if (top && "ResizeObserver" in window) {
+    new ResizeObserver(() => {
+      const sticky = getComputedStyle(top).position === "sticky";
+      document.documentElement.style.setProperty("--top-h", sticky ? `${top.offsetHeight}px` : "0px");
+    }).observe(top);
+  }
+
   // Phone menu: opens with #menu (works without JS); here Esc, the × and the dimmed page close it via Back,
   // so the phone's Back button also closes it.
   const drawer = document.getElementById("menu");
@@ -102,6 +161,16 @@
     const panel = form.closest("details");
     form.querySelector(".sheet-close")?.addEventListener("click", () => (panel.open = false));
     document.addEventListener("click", (e) => { if (panel.open && matchMedia("(max-width: 719px)").matches && !form.contains(e.target) && !e.target.closest("summary")) panel.open = false; });
+    // Big screens: filters and sort stay visible as one bar above the grid, and apply as soon as one changes
+    // (no "open, pick, confirm" round trip). Phones keep the bottom sheet. Without JS the button still works.
+    const wide = matchMedia("(min-width: 980px)");
+    // Phones: the server opens the panel when a filter is active (for browsers without JS); here the results come first.
+    if (panel && !wide.matches && panel.open) panel.open = false;
+    if (panel && wide.matches) {
+      panel.open = true;
+      panel.classList.add("as-bar");
+      form.addEventListener("change", () => { if (wide.matches && !btn.disabled) form.requestSubmit(); });
+    }
   });
 
   // Order tracking: check the fields before sending, with a clear message under each one.

@@ -39,7 +39,7 @@ test("hiding a product removes it from the store; showing it brings it back", as
 
 test("menu counts follow a stock change", async ({ page }) => {
   const p = await productBySlug("gopro-hero12-black");
-  const count = async () => +(await page.locator(".cat-index a", { hasText: "Appareils photo" }).locator("small").textContent()).replace(/\D/g, "");
+  const count = async () => +(await page.locator(".rayons .ray-top", { hasText: "Appareils photo" }).locator("small").textContent()).replace(/\D/g, "");
   await page.goto("/");
   const before = await count();
   await save(p, { stock: 0 });
