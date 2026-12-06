@@ -114,6 +114,8 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Menu**: Boutique (mega menu of every family), Neuf, Occasions, Marques, Bonnes affaires, Guides, Aide. New pages `/boutique` (everything), `/neuf`, `/guides` and three buying guides.
 - **Warranty** is set in one place (Storefront tab: months for new and for used). Every page, the FAQ, product pages and the homepage read it; don't write warranty text in product descriptions.
 - **Search** understands Arabic and Darija words (كاميرا مستعملة, عدسة سوني, camira mosta3mal…).
+- Guides and FAQ show as one short block of links, "Avant d'acheter". It sits where the first of the two sections is in the Storefront order, and each column shows only when its section is on. A question link opens its answer on `/faq` (`#q-…` anchors, opened by `ui.js`).
+- On phones the footer shows the Boutique and Aide lists side by side. The homepage on a 390 px phone went from 5,550 to 5,028 px.
 
 ## Shopping extras
 

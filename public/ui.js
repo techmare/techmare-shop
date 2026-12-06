@@ -149,3 +149,13 @@
     try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copié ✓"; setTimeout(() => (b.textContent = "Copier"), 2000); } catch {}
   });
 })();
+
+// A link to one question on /faq (#q-…) opens that answer.
+(() => {
+  const open = () => {
+    const d = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (d && d.tagName === "DETAILS") { d.open = true; d.scrollIntoView({ block: "start" }); }
+  };
+  open();
+  addEventListener("hashchange", open);
+})();

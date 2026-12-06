@@ -85,3 +85,15 @@ test("old addresses redirect and unknown products return 404", async ({ request 
   const missing = await request.get("/p/nothing-here");
   expect(missing.status()).toBe(404);
 });
+
+test("homepage: guides and FAQ are one block of links; a question link opens its answer", async ({ page }) => {
+  await page.goto("/");
+  const block = page.locator(".help-links");
+  await expect(block.locator('a[href^="/guides/"]')).not.toHaveCount(0);
+  await expect(page.locator(".guide-card")).toHaveCount(0);
+  const q = block.locator('a[href^="/faq#q-"]').first();
+  const id = (await q.getAttribute("href")).split("#")[1];
+  await q.click();
+  await expect(page).toHaveURL(new RegExp(`/faq#${id}$`));
+  await expect(page.locator(`details#${id}`)).toHaveAttribute("open", "");
+});

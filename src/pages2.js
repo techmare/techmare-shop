@@ -3,7 +3,7 @@ import { layout, esc } from "./views.js";
 import { CATEGORIES } from "./db.js";
 import { fmt } from "./notify.js";
 import { POPULAR } from "./search.js";
-import { faqItems } from "./policy.js";
+import { faqItems, faqId } from "./policy.js";
 
 const waLink = (env, text) => `https://wa.me/${esc(env.WHATSAPP)}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 
@@ -27,7 +27,7 @@ export function faqPage(env, origin, rules) {
     .map(
       ([title, qs]) => `<h2>${esc(title)}</h2>
   <div class="faq">${qs
-    .map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)
+    .map(([q, a]) => `<details id="${faqId(q)}"><summary>${esc(q)}</summary><p>${esc(a)
       .replace("« Suivre ma commande »", `<a href="/suivi">« Suivre ma commande »</a>`)
       .replace("« Vendez votre matériel »", `<a href="/vendre">« Vendez votre matériel »</a>`)}</p></details>`)
     .join("")}</div>`

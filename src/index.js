@@ -9,7 +9,7 @@ import { faqPage, trackPage, sellPage, searchPage } from "./pages2.js";
 import { rank } from "./search.js";
 import { enrich, FAMILIES, TYPES, MOUNTS, SENSORS, familyBySlug, typeBySlug, familyUrl, typeUrl, brandSlug } from "./catalog.js";
 import { findCandidates, fetchForImport } from "./commons.js";
-import { guidesIndex, guidePage, guideCards, GUIDES } from "./guides.js";
+import { guidesIndex, guidePage, GUIDES } from "./guides.js";
 import { readSite, cleanSite, siteForm, SECTIONS } from "./site.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 
@@ -185,7 +185,7 @@ async function route(request, env, ctx) {
           fresh: list.slice(0, 12), total: list.length,
           promoImg: site.promo.on && site.promo.product ? byId(site.promo.product)?.cover || null : null,
           brands: brandCounts.sort((a, b) => rankOf(a[0]) - rankOf(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 12),
-          guides: guideCards(),
+          guideList: GUIDES.map((g) => ({ slug: g.slug, title: g.title })),
         };
       }
       return html(views.homePage(env, products, f, url.origin, {
