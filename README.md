@@ -55,6 +55,10 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 
 - `npm run test:unit` runs fast checks of the database setup on a real in-memory SQLite (Node's built-in `node:sqlite`, no extra package). `npm test` runs these first, then the browser tests.
 
+## Changing the CSS safely
+- `node tests/visual/css-overrides.mjs public/style.css` lists declarations that can never apply, because a later rule with the same selector always overrides them. `--write` removes them.
+- `VISUAL_OUT=before npm run test:visual` takes 271 full-page screenshots: 64 pages, phone and desktop, light and dark, the menus, a full cart and the backoffice. Change the CSS, run it again with `VISUAL_OUT=after`, then `python3 tests/visual/compare.py before after` lists every changed screenshot. Two runs of unchanged code differ on at most 3 known spots (two photos in dark mode, the backoffice tab bar).
+
 ## Database setup and schema version
 - On a fresh server instance, `ensureSchema` reads one value, `schema_v` in `settings`. If it matches `SCHEMA_VERSION` in `src/db.js`, the setup is skipped: one query instead of about 25.
 - Otherwise it creates the missing tables, columns and indexes, runs the one-time migrations, and then writes the version. Two instances upgrading at once are safe.
@@ -80,7 +84,7 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Deal tag**: used items 20%+ below the new price show "−X % vs neuf" instead of "Bonne affaire".
 - **Product page**: giant title and price, key facts as a 2×2 (phone) or 4-column (desktop) grid of big numbers, condition report under a black label bar.
 - **Dark mode** follows the phone: near-black ground, light rules, same red.
-- The styles are the last block of `public/style.css` (search "HYBRIDE"); everything above is the previous look, kept so nothing else breaks.
+- The Hybride styles are the last block of `public/style.css` (search "HYBRIDE"). The earlier blocks still hold what the current look builds on. Everything they set that a later rule always overrode, and every rule for markup that no longer exists, was removed in Dec 2026 with no visible change.
 
 ## Look: viewfinder (before Dec 2026)
 - **Design**: a camera's viewfinder. Cool grey background, products on white plates, one font (Archivo, self-hosted in `public/fonts/`, wide for titles and narrow for the camera-screen strip). Red is only for the order button and the logo dot; green means "checked".
@@ -135,7 +139,7 @@ While the store is a concept, every page carries `X-Robots-Tag: noindex` and `ro
 
 Lighthouse scores, mobile and desktop, on the home and product pages: **100 / 100 / 100 / 100** (Performance, Accessibility, Best Practices, SEO).
 
-- The CSS is inlined and allowed by a CSP hash, so nothing blocks the first paint. There are no web fonts and no frameworks.
+- The CSS is one file at `/s/<fingerprint>.css`, cached for a year by phones and the edge. Pages are 4–8 KB compressed instead of 27–31 KB, because they no longer carry a copy of it. Any change to `public/style.css` gives the file a new name, so nothing stale is ever served. There are no frameworks.
 - Each photo is stored twice: a 480px thumbnail for the grids and a 1400px version for product pages. `srcset` picks the right one, and the first row of products loads first.
 - Product pages include structured data (schema.org `Product` / `Offer`: price in MAD, stock, new/used), so Google can show price and availability. There's also a `sitemap.xml`, canonical URLs, and Open Graph tags so links shared on Facebook and WhatsApp show a preview.
 - Static files are cached for a long time, and there's a web app manifest so the shop can be installed on a phone's home screen.

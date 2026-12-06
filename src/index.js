@@ -13,16 +13,6 @@ import { guidesIndex, guidePage, guideCards, GUIDES } from "./guides.js";
 import { readSite, cleanSite, siteForm, SECTIONS } from "./site.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 
-// Hash of the inlined CSS, so the CSP allows exactly that <style> block and nothing else.
-let cssHash;
-async function getCssHash() {
-  if (!cssHash) {
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(views.CSS));
-    cssHash = `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`;
-  }
-  return cssHash;
-}
-
 // In-memory copies below are dropped as soon as any instance writes (shared stamp, see db.bump). The stamp is read
 // at most every STAMP_EVERY ms per instance; the long TTLs are only a safety net.
 const STAMP_EVERY = 3000, SAFETY_TTL = 10 * 60000;
@@ -108,7 +98,7 @@ export default {
     if (!(await indexingOn(env))) out.headers.set("X-Robots-Tag", "noindex, nofollow");
     out.headers.set(
       "Content-Security-Policy",
-      `default-src 'self'; img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org; style-src 'self' ${await getCssHash()}; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; ` +
+      `default-src 'self'; img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; ` +
         `form-action 'self'${extraFormAction ? " " + extraFormAction : ""}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`
     );
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
@@ -116,7 +106,7 @@ export default {
     // Only product and review photos may be shared: every other response (pages carry the cart count,
     // "in your cart" marks, recently viewed items) is marked private so the edge never stores it.
     const path = new URL(request.url).pathname;
-    const sharable = out.status === 200 && /^\/r?img\/\d+(\/[tm])?$/.test(path);
+    const sharable = out.status === 200 && (/^\/r?img\/\d+(\/[tm])?$/.test(path) || path === views.CSS_URL);
     if (!sharable && !/\b(private|no-store)\b/.test(out.headers.get("cache-control") || ""))
       out.headers.set("cache-control", "private, no-cache");
     return out;
@@ -127,6 +117,12 @@ async function route(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
+  // The stylesheet. The current fingerprint is cached for a year; any other one (a page opened before a deploy)
+  // still gets today's CSS, but not cached, so it never sticks.
+  if (/^\/s\/[0-9a-z]+\.css$/.test(path)) {
+    const current = path === views.CSS_URL;
+    return new Response(views.CSS, { headers: { "content-type": "text/css; charset=utf-8", "cache-control": current ? "public, max-age=31536000, immutable" : "no-cache" } });
+  }
   await db.ensureSchema(env.DB);
 
   try {
