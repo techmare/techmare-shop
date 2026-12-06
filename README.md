@@ -56,6 +56,7 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 ## Caching
 - Workers Caching is on (`"cache"` in `wrangler.jsonc`). Only product and review photos are cacheable (one year; a photo never changes, a new upload gets a new id). Every other response is sent `private`, so pages, the cart and the backoffice are never stored at the edge.
 - On the live site, a photo's second request answers `cf-cache-status: HIT`. Each deploy starts a fresh cache.
+- In memory, each server instance keeps the header menu (counts per category, brand and system), the storefront settings and the Google switch. Every write that changes them bumps one shared stamp (`cache_v` in `settings`): product save or delete, sale, order status change, settings, demo data. The writes can come from the backoffice, checkout or Claude (MCP). The instance that wrote rebuilds at once; every other instance checks the stamp at most every 3 s. A 10-minute expiry remains only as a safety net.
 
 ## Checkout guards
 - **One order per form.** Each drawing of the checkout form carries a random one-time token (`ot`), saved on the order (`orders.submit_token`, unique). Sending the same form again (double tap, slow network, back and resend) shows the order it already made instead of creating a second one, even when both copies arrive at the same moment.

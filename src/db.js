@@ -418,6 +418,23 @@ async function saveImages(db, productId, images) {
   if (stmts.length) await db.batch(stmts);
 }
 
+// ---------- Cache version ----------
+// The Worker keeps short-lived copies in memory (menu counts, storefront settings). Every write that changes what
+// shoppers see bumps one shared stamp in D1, and every instance drops its copies when it sees a new stamp
+// (index.js checks at most every few seconds). This covers the backoffice, checkout, Claude (MCP) and demo data.
+export const stamp = { v: null, checked: 0 };
+export async function bump(db) {
+  stamp.checked = 0; // this instance: re-read on the next request
+  try {
+    await db.prepare(`INSERT INTO settings (key, value) VALUES ('cache_v', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+      .bind(`${Date.now()}-${Math.random().toString(36).slice(2, 8)}`).run();
+  } catch {}
+}
+export async function cacheVersion(db) {
+  const r = await db.prepare(`SELECT value FROM settings WHERE key = 'cache_v'`).first();
+  return r?.value || "0";
+}
+
 export async function createProduct(db, input) {
   const p = cleanProduct(input);
   validateImages(input.images);
@@ -430,6 +447,7 @@ export async function createProduct(db, input) {
     .bind(slug, p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.stock, p.active, p.grade, p.notes, p.new_price, p.specs, p.type, p.mount, p.sensor, p.compat, p.inspection)
     .first();
   await saveImages(db, row.id, input.images);
+  await bump(db);
   return getProduct(db, { id: row.id });
 }
 
@@ -446,6 +464,7 @@ export async function updateProduct(db, id, input) {
     .bind(p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.active, p.grade, p.notes, p.new_price, p.specs, p.type, p.mount, p.sensor, p.compat, p.inspection, p.stock, p.stock, id)
     .run();
   await saveImages(db, id, input.images);
+  await bump(db);
   return getProduct(db, { id });
 }
 
@@ -454,6 +473,7 @@ export async function deleteProduct(db, id) {
     db.prepare(`DELETE FROM images WHERE product_id = ?`).bind(id),
     db.prepare(`DELETE FROM products WHERE id = ?`).bind(id),
   ]);
+  await bump(db);
 }
 
 function makeRef() {
@@ -499,6 +519,7 @@ export async function createOrder(db, items, form, deliveryFee = null, token = n
     if (/NOT NULL|constraint/i.test(String(e.message || e))) return null;
     throw e;
   }
+  await bump(db);
   return ref;
 }
 
@@ -596,6 +617,7 @@ export async function setOrderStatus(db, id, status) {
     if (reopening) throw Object.assign(new Error("Can't reopen this order: an item went out of stock while saving. Nothing was changed."), { status: 409 });
     throw e;
   }
+  await bump(db);
 }
 
 function reviewToken() {
@@ -679,6 +701,7 @@ export async function saveSettings(db, values) {
     v === null || v === "" ? db.prepare(`DELETE FROM settings WHERE key = ?`).bind(k) : db.prepare(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(k, String(v))
   );
   if (stmts.length) await db.batch(stmts);
+  await bump(db);
 }
 
 const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
@@ -754,6 +777,7 @@ export async function addCreditedImage(db, productId, img) {
       .bind(productId, keep.length, img.mime, img.data, img.thumb, img.mid || null, img.credit, img.credit_url)
   );
   await db.batch(stmts);
+  await bump(db);
 }
 
 // ---------- "Prévenez-moi" back-in-stock alerts ----------
