@@ -1,7 +1,7 @@
 import * as db from "./db.js";
 import * as views from "./views.js";
 import * as auth from "./auth.js";
-import { notifyNewOrder } from "./notify.js";
+import { notifyNewOrder, fmt } from "./notify.js";
 import { infoPage, INFO_PAGES } from "./pages.js";
 import * as cart from "./cart.js";
 import { loadDemo, removeDemo } from "./demo.js";
@@ -710,6 +710,11 @@ async function placeOrder(request, env, ctx, url) {
   const get = (k, max) => String(f.get(k) || "").trim().slice(0, max);
   if (get("website", 100)) return redirect("/"); // spam bot filled the hidden field
 
+  // Same form sent twice (double tap, slow network, back + resend): show the order it already made.
+  const token = get("ot", 64);
+  const prior = token ? await db.orderByToken(env.DB, token) : null;
+  if (prior) return orderPlaced(prior.ref, prior.city);
+
   const c = await cart.loadCart(env.DB, cart.readCart(request));
   if (!c.items.length) return redirect("/panier");
   const titleCase = (t) => t.replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
@@ -723,6 +728,16 @@ async function placeOrder(request, env, ctx, url) {
     const missing = !validPhone ? "Vérifiez votre téléphone : 10 chiffres, par exemple 06 12 34 56 78." : !form.address ? "Indiquez votre adresse : quartier, rue, ou un repère pour le livreur." : "Indiquez votre nom et votre ville.";
     return html(views.cartPage(env, c, { form, rules, fee, error: missing }), 400, NO_STORE);
   }
+  // A price (or the cart) changed since this form was drawn: show the new total and ask again, never charge it silently.
+  const seen = get("seen", 2000);
+  if (seen && seen !== cart.cartSignature(c.items)) {
+    const was = new Map(seen.split(",").map((l) => l.split(":").map(Number)).map(([id, price, qty]) => [id, { price, qty }]));
+    const moved = c.items.filter((i) => was.has(i.product.id) && was.get(i.product.id).price !== i.product.price);
+    const error = moved.length
+      ? `${moved.length > 1 ? "Des prix ont changé" : "Un prix a changé"} depuis l'ouverture de votre panier : ${moved.map((i) => `« ${i.product.name} » coûte maintenant ${fmt(i.product.price)} DH (au lieu de ${fmt(was.get(i.product.id).price)} DH)`).join(" ; ")}. Vérifiez le total, puis confirmez à nouveau.`
+      : "Votre panier a changé depuis l'ouverture de cette page. Vérifiez le total, puis confirmez à nouveau.";
+    return html(views.cartPage(env, c, { form, rules, fee, error }), 409, NO_STORE);
+  }
   // Fake orders could reserve all the stock: cap units per order and open orders per phone number.
   const units = c.items.reduce((n, i) => n + i.qty, 0);
   if (units > MAX_UNITS_PER_ORDER)
@@ -735,14 +750,24 @@ async function placeOrder(request, env, ctx, url) {
   if (await auth.rateLimited(env.DB, `order:${auth.clientIp(request)}`, 5, 3600)) {
     return views.messagePage(env, "Trop de commandes", "Merci de nous contacter directement sur WhatsApp.", 429);
   }
-  const ref = await db.createOrder(env.DB, c.items, form, fee);
+  const ref = await db.createOrder(env.DB, c.items, form, fee, token || null);
+  if (!ref && token) {
+    // Two copies of the same form raced: the other one made the order.
+    const twin = await db.orderByToken(env.DB, token);
+    if (twin) return orderPlaced(twin.ref, twin.city);
+  }
   if (!ref) return html(views.cartPage(env, await cart.loadCart(env.DB, cart.readCart(request)), { form, rules, fee, error: "Un article vient d'être vendu. Vérifiez votre panier puis réessayez." }), 409, NO_STORE);
   const order = await db.getOrder(env.DB, ref);
   ctx.waitUntil(notifyNewOrder(env, order, await db.orderItems(env.DB, order), url.origin));
+  return orderPlaced(ref, form.city);
+}
+
+// After an order: empty the cart, remember the order (thank-you page) and the city, go to /merci.
+function orderPlaced(ref, city) {
   const h = new Headers({ location: `/merci/${ref}`, "cache-control": "no-store" });
   h.append("set-cookie", cart.cartCookie(new Map()));
   h.append("set-cookie", `tm_order=${ref}; Path=/merci; HttpOnly; Secure; SameSite=Lax; Max-Age=86400`);
-  h.append("set-cookie", `tm_city=${encodeURIComponent(form.city)}; Path=/; Secure; SameSite=Lax; Max-Age=31536000`);
+  if (city) h.append("set-cookie", `tm_city=${encodeURIComponent(city)}; Path=/; Secure; SameSite=Lax; Max-Age=31536000`);
   return new Response(null, { status: 303, headers: h });
 }
 
