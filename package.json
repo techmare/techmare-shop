@@ -4,7 +4,8 @@
   "description": "Techmare Camera online store on Cloudflare Workers",
   "main": "index.js",
   "scripts": {
-    "test": "playwright test",
+    "test": "npm run test:unit && playwright test",
+    "test:unit": "node --test --no-warnings tests/unit/*.test.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test:e2e": "playwright test"
