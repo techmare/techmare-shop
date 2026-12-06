@@ -964,7 +964,7 @@ h1 { font-stretch: 118%; }
 .btn { border-radius: 999px; font-weight: 750; }
 .btn.ghost { border: 1.5px solid var(--ink); }
 .btn.wa, .wa-btn { background: var(--wa) !important; border-color: var(--wa) !important; color: #fff !important; }
-.btn small { display: block; font-size: 12px; font-weight: 500; opacity: .92; }
+.btn small { display: block; font-size: 12px; font-weight: 500; }
 
 /* Header: logo, search and cart. On phones the rest lives in the bottom bar. */
 .top { background: rgba(230, 232, 235, .92); border-bottom: 1px solid var(--line); }
@@ -1378,7 +1378,7 @@ body:not(.admin) :is(h1, h2, h3, .price, .page-title) { font-family: var(--displ
 .hero3 .kicker { margin: 0 0 14px; font-size: 12px; text-transform: uppercase; letter-spacing: .02em; color: #fff; opacity: 1; display: flex; justify-content: space-between; gap: 10px; }
 .hero3 h1 { margin: 0; color: #fff; font-weight: 900; font-size: clamp(30px, 9vw, 44px); line-height: .95; letter-spacing: -0.045em; }
 .hero3 h1 .big { display: block; margin-top: 6px; font-size: clamp(60px, 19vw, 118px); line-height: .84; letter-spacing: -0.065em; }
-.hero3 .lead { color: #fff; opacity: .95; margin: 14px 0 0; max-width: 560px; }
+.hero3 .lead { color: #fff; margin: 14px 0 0; max-width: 560px; }
 .hero-checks { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; font-family: var(--mono); font-size: 12px; text-transform: uppercase; }
 .hero3-cta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .hero3-cta .btn { background: var(--ink) !important; border: 2px solid var(--ink) !important; color: #fff !important; }
