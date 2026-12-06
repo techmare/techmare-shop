@@ -552,19 +552,38 @@ export async function setOrderStatus(db, id, status) {
   const order = await db.prepare(`SELECT * FROM orders WHERE id = ?`).bind(id).first();
   if (!order) throw new Error("Order not found");
   const items = await orderItems(db, order);
+  const reopening = status !== "annulée" && order.status === "annulée";
+  // Re-opening a cancelled order takes its items out of stock again. If one was sold since,
+  // re-opening would put two live orders on one unit (a unique used item sold twice): refuse.
+  if (reopening) {
+    for (const it of items) {
+      if (!it.product_id) continue;
+      const p = await db.prepare(`SELECT stock FROM products WHERE id = ?`).bind(it.product_id).first();
+      if (!p || p.stock < it.qty)
+        throw Object.assign(new Error(`Can't reopen this order: "${it.name}" is no longer in stock (it was sold again after the cancellation).`), { status: 409 });
+    }
+  }
   const stmts = [db.prepare(`UPDATE orders SET status = ? WHERE id = ?`).bind(status, id)];
   // Give items back to stock when cancelling (and take them again if un-cancelled).
   for (const it of items) {
     if (!it.product_id) continue;
     if (status === "annulée" && order.status !== "annulée")
       stmts.push(db.prepare(`UPDATE products SET stock = stock + ? WHERE id = ?`).bind(it.qty, it.product_id));
-    if (status !== "annulée" && order.status === "annulée")
-      stmts.push(db.prepare(`UPDATE products SET stock = MAX(stock - ?, 0) WHERE id = ?`).bind(it.qty, it.product_id));
+    if (reopening) {
+      // Same guard as checkout: if the stock ran out in between, the whole batch fails and nothing changes.
+      stmts.push(db.prepare(`UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?`).bind(it.qty, it.product_id, it.qty));
+      stmts.push(db.prepare(`INSERT INTO guard (x) SELECT NULL WHERE changes() = 0`));
+    }
   }
   // A delivered order gets a private link the customer can use to leave a review.
   if (status === "livrée" && !order.review_token)
     stmts.push(db.prepare(`UPDATE orders SET review_token = ? WHERE id = ?`).bind(reviewToken(), id));
-  await db.batch(stmts);
+  try {
+    await db.batch(stmts);
+  } catch (e) {
+    if (reopening) throw Object.assign(new Error("Can't reopen this order: an item went out of stock while saving. Nothing was changed."), { status: 409 });
+    throw e;
+  }
 }
 
 function reviewToken() {

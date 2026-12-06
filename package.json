@@ -1,17 +1,19 @@
 {
   "name": "techmare-shop",
   "version": "1.0.0",
-  "description": "",
+  "description": "Techmare Camera online store on Cloudflare Workers",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "playwright test",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "test:e2e": "playwright test"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "wrangler": "^4.170.0"
   }
 }

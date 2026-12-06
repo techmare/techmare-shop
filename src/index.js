@@ -98,6 +98,13 @@ export default {
         `form-action 'self'${extraFormAction ? " " + extraFormAction : ""}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`
     );
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
+    // Workers Caching (wrangler.jsonc → "cache") keeps cacheable responses at Cloudflare's edge.
+    // Only product and review photos may be shared: every other response (pages carry the cart count,
+    // "in your cart" marks, recently viewed items) is marked private so the edge never stores it.
+    const path = new URL(request.url).pathname;
+    const sharable = out.status === 200 && /^\/r?img\/\d+(\/[tm])?$/.test(path);
+    if (!sharable && !/\b(private|no-store)\b/.test(out.headers.get("cache-control") || ""))
+      out.headers.set("cache-control", "private, no-cache");
     return out;
   },
 };
