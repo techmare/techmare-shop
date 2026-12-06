@@ -12,6 +12,7 @@ import { layout, esc } from "./views.js";
 import { loadDemo, removeDemo } from "./demo.js";
 import { rank } from "./search.js";
 import { FAMILIES, TYPES, MOUNTS } from "./catalog.js";
+import { CHECKLISTS, invRef } from "./inspection.js";
 
 const ACCESS_TTL = 3600 * 1000; // 1 hour
 const REFRESH_TTL = 30 * 86400 * 1000; // 30 days
@@ -320,6 +321,9 @@ const productOut = (p, origin) => ({
   sensor: p.sensor || null,
   compat: p.compat || "",
   photos: p.images ? p.images.length : p.cover ? 1 : 0,
+  own_photos: p.own_photos ?? null,
+  inventory_ref: p.condition === "occasion" ? invRef(p) : null,
+  inspection: (() => { try { return JSON.parse(p.inspection || "null"); } catch { return null; } })(),
   url: `${origin}/p/${p.slug}`,
   demo: !!p.demo,
   created_at: p.created_at,
@@ -360,6 +364,11 @@ const PRODUCT_FIELDS = {
   mount: { type: ["string", "null"], enum: [...Object.keys(MOUNTS), null], description: "Lens mount of a camera or lens. Leave empty to work it out." },
   sensor: { type: ["string", "null"], enum: ["ff", "apsc", null], description: "ff = full frame, apsc = APS-C (cameras and lenses)" },
   compat: { type: "string", description: "Batteries and similar: models it fits, e.g. 'A7 III, A7 IV, FX3'" },
+  inspection: {
+    type: ["object", "null"],
+    description: "Used items only: what was checked on this unit. {date:'YYYY-MM-DD', checks:{<key>:[result, note]}} with result ok | defect | na; a defect needs a short French note. Keys by category: " +
+      Object.entries(CHECKLISTS).map(([c, l]) => `${c}: ${l.map(([k]) => k).join(", ")}`).join("; ") + ". Replaces the whole record; omit to keep it.",
+  },
   condition: { type: "string", enum: ["new", "used"] },
   price_dh: { type: "integer", minimum: 0 },
   old_price_dh: { type: ["integer", "null"], minimum: 0, description: "Optional struck-out price" },

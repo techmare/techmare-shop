@@ -250,7 +250,7 @@ async function showProducts() {
         <div class="pthumb">${p.cover ? `<img src="/img/${p.cover}/t" alt="" loading="lazy">` : ""}</div>
         <div>
           <div class="item-title">${esc(p.name)}</div>
-          <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · ${p.stock > 0 ? `stock ${p.stock}` : `<span class="tag off">Sold out</span>`}${p.active ? "" : ` <span class="tag">Hidden</span>`}${p.demo ? ` <span class="tag">demo</span>` : ""}${p.waiting ? ` <span class="tag warn">🔔 ${p.waiting} waiting</span>` : ""}</div>
+          <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · ${p.stock > 0 ? `stock ${p.stock}` : `<span class="tag off">Sold out</span>`}${p.active ? "" : ` <span class="tag">Hidden</span>`}${p.demo ? ` <span class="tag">demo</span>` : ""}${p.condition === "occasion" && !p.own_photos ? ` <span class="tag warn">No own photos</span>` : ""}${p.condition === "occasion" && !p.inspection ? ` <span class="tag">Not inspected</span>` : ""}${p.waiting ? ` <span class="tag warn">🔔 ${p.waiting} waiting</span>` : ""}</div>
         </div>
       </button>`
       )
@@ -291,6 +291,7 @@ function editProduct(p) {
   app.innerHTML = `
   <div class="bar"><button class="linkbtn" id="back">← Products</button><h2>${isNew ? "New product" : "Edit product"}</h2></div>
   <form class="order" id="pf">
+    <p class="warnbox" id="photo-warn" hidden>No photos of this unit yet: customers see “Photo d'illustration”. Add your own photos of this exact item so buyers can trust it.</p>
     <div class="photos" id="photos"></div>
     <label class="addphoto">+ Add photos<input type="file" accept="image/*" multiple hidden id="files"></label>
     <label>Name<input name="name" required maxlength="120" value="${esc(p.name)}" placeholder="A7 III + 28-70mm"></label>
@@ -318,6 +319,7 @@ function editProduct(p) {
         <label><span>New price <small>(DH, for “you save”)</small></span><input name="new_price" type="number" min="0" inputmode="numeric" value="${p.new_price ?? ""}" placeholder="e.g. 24900"></label>
       </div>
       <label><span>Notes on this unit <small>(in French: small scratch, missing cap…)</small></span><textarea name="notes" rows="2" maxlength="600" placeholder="Petite rayure sur le capot, invisible sur les photos. Bouchon arrière manquant.">${esc(p.notes || "")}</textarea></label>
+      <div class="insp" id="insp"></div>
     </fieldset>
     <div class="two">
       <label>Price (DH)<input name="price" type="number" min="0" inputmode="numeric" required value="${p.price ?? ""}"></label>
@@ -334,6 +336,12 @@ function editProduct(p) {
   </form>`;
 
   const photos = app.querySelector("#photos");
+  // Used items: warn (never block) while every photo is an imported illustration.
+  const credited = new Set((p.credits || []).map((c) => c.id));
+  const syncPhotoWarn = () => {
+    const own = images.filter((i) => !i.id || !credited.has(i.id)).length;
+    app.querySelector("#photo-warn").hidden = !(app.querySelector("#cond")?.value === "occasion" && own === 0);
+  };
   const drawPhotos = () => {
     photos.innerHTML = images
       .map(
@@ -344,6 +352,7 @@ function editProduct(p) {
       </div>`
       )
       .join("");
+    syncPhotoWarn();
     photos.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { images.splice(+b.dataset.rm, 1); drawPhotos(); }));
     photos.querySelectorAll("[data-first]").forEach((b) => (b.onclick = () => { images.unshift(images.splice(+b.dataset.first, 1)[0]); drawPhotos(); }));
   };
@@ -365,9 +374,35 @@ function editProduct(p) {
     app.querySelectorAll(".mount-only").forEach((el) => (el.hidden = !["boitier", "objectif"].includes(c)));
     app.querySelector(".compat-only").hidden = c !== "accessoire";
   };
+  // Inspection checklist for used items: one line per check of this category (see src/inspection.js).
+  let insp = {};
+  try { insp = JSON.parse(p.inspection || "null") || {}; } catch {}
+  insp.checks = insp.checks || {};
+  const inspBox = app.querySelector("#insp");
+  const readInsp = () => {
+    inspBox.querySelectorAll("[data-ck]").forEach((sel) => {
+      const k = sel.dataset.ck, note = inspBox.querySelector(`[data-cn="${k}"]`).value.trim();
+      if (sel.value) insp.checks[k] = [sel.value, sel.value === "na" ? "" : note]; else delete insp.checks[k];
+    });
+    insp.date = inspBox.querySelector("#insp-date")?.value || "";
+  };
+  const drawInsp = () => {
+    const list = CFG.checklists[catSel.value] || [];
+    inspBox.innerHTML = `<div class="insp-head"><b>Inspection</b><span class="muted">${isNew ? "Inventory ref given when saved" : `Inventory ref <b>TM-U${String(p.id).padStart(4, "0")}</b>`}</span></div>
+      <label><span>Inspected on</span><input type="date" id="insp-date" value="${esc(insp.date || "")}"></label>
+      ${list.map(([k, en]) => {
+        const [r, note] = insp.checks[k] || ["", ""];
+        return `<div class="chk"><label><span>${esc(en)}</span><select data-ck="${k}">${opt({ "": "— not checked —", ...CFG.results }, r)}</select></label>
+          <input data-cn="${k}" maxlength="160" value="${esc(note || "")}" placeholder="${r === "defect" ? "Describe the defect, in French (required)" : "Note, in French (optional)"}"${!r || r === "na" ? " hidden" : ""}></div>`;
+      }).join("")}
+      <p class="fine left">Only what you record here is shown to customers, in French. “Defect” needs a short description.</p>`;
+    inspBox.querySelectorAll("[data-ck]").forEach((sel) => sel.addEventListener("change", () => { readInsp(); drawInsp(); }));
+  };
+  catSel.addEventListener("change", () => { readInsp(); drawInsp(); });
+  drawInsp();
   catSel.addEventListener("change", syncCat); syncCat();
   const condSel = app.querySelector("#cond"), usedBox = app.querySelector("#used-box");
-  const syncUsed = () => (usedBox.hidden = condSel.value !== "occasion");
+  const syncUsed = () => { usedBox.hidden = condSel.value !== "occasion"; syncPhotoWarn(); };
   condSel.addEventListener("change", syncUsed); syncUsed();
   let dirty = false;
   app.querySelector("#pf").addEventListener("input", () => (dirty = true));
@@ -389,6 +424,15 @@ function editProduct(p) {
     btn.disabled = true; btn.textContent = "Saving…";
     const body = Object.fromEntries(new FormData(e.target));
     body.active = body.active === "1";
+    readInsp();
+    const missing = Object.entries(insp.checks).find(([, [r, n]]) => r === "defect" && !n);
+    if (body.condition === "occasion" && missing) {
+      toast("Describe each defect before saving", true);
+      inspBox.querySelector(`[data-cn="${missing[0]}"]`)?.focus();
+      btn.disabled = false; btn.textContent = isNew ? "Publish" : "Save";
+      return;
+    }
+    body.inspection = body.condition === "occasion" ? JSON.stringify({ date: insp.date, checks: insp.checks }) : "";
     body.images = images.map((i) => (i.id ? { id: i.id } : { data: i.data, thumb: i.thumb, mid: i.mid, mime: i.mime }));
     try {
       await api(isNew ? "/products" : `/products/${p.id}`, { method: isNew ? "POST" : "PUT", body });

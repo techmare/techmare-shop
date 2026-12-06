@@ -40,6 +40,13 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Categories**: Boîtiers, Objectifs, Vidéo, Audio, Éclairage, Accessoires.
 - **Homepage**: a "buy here vs from a private seller" comparison, and a "Clients satisfaits" photo wall that appears once 3 approved reviews include a customer photo (customers can add one on the review page; you approve it in Reviews).
 
+## Used items: inspection record
+- Every used unit has an inventory reference built from its id (`TM-U0003`). It shows on the product page as "Exemplaire", so a customer can name the exact unit on WhatsApp. There is nothing to type and no new column.
+- The product editor has an **Inspection** checklist inside the used-item box. The checks depend on the category (body, lens, audio, lighting, support, accessory) and live in `src/inspection.js`. Each check is OK, Defect or N/A, with a short note in French. A defect needs a note: the form and the server both refuse it without one.
+- The product page lists only what was recorded: ✓ for OK, ! plus the note for a defect, and N/A is hidden. It shows a count such as "5 · 1 défaut signalé" and "Contrôlé le …" when a date was given. Items with no record look exactly as before.
+- Used items whose photos are all imported illustrations get a yellow warning in the editor and a "No own photos" tag in the list. Saving still works (owner's choice, Dec 2026). Items with no record get a "Not inspected" tag.
+- The MCP tools read and write the same record (`inspection`, `inventory_ref`, `own_photos`).
+
 ## Tests
 - `npm test` runs the customer journeys in Chromium (Playwright) against a **local** copy of the store: `wrangler dev` with a fresh database in `.wrangler/e2e`, an owner account, a 40 DH delivery fee and the demo catalogue. The live site is never touched.
 - First time on a computer: `npx playwright install chromium`.

@@ -2,6 +2,7 @@ import { POPULAR } from "./search.js";
 import { warrantyOf, warrantyUsed, warrantyNew, warrantySummary } from "./site.js";
 import { CATEGORIES, CONDITIONS, SORTS, PRICE_RANGES, GRADES } from "./db.js";
 import { FAMILIES, TYPES, MOUNTS, SENSORS, enrich, familyUrl, typeUrl, mountLine, fullTitle, brandSlug } from "./catalog.js";
+import { CHECKLISTS, RESULTS, inspectionFor, invRef } from "./inspection.js";
 import { fmt } from "./notify.js";
 import { faqItems } from "./policy.js";
 import CSS from "../public/style.css";
@@ -644,17 +645,25 @@ function lensInfo(p) {
 const includedOf = (text) => (String(text || "").match(/^\s*(?:Inclus|Dans la boîte)\s*:\s*(.+)$/im) || [])[1]?.trim() || "";
 
 // Used items: one clear condition report, built only from what the shop entered for this unit.
+const frDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
 function conditionReport(env, p, { lens, included, realPhotos, specSheet }) {
   const g = GRADES[p.grade];
+  const ins = inspectionFor(p);
+  const checksHtml = ins
+    ? `<ul class="cr-checks">${ins.rows.map((r) => `<li class="${r.result === "defect" ? "bad" : "ok"}"><b aria-hidden="true">${r.result === "defect" ? "!" : "✓"}</b><span>${esc(r.label)}${r.result === "defect" ? ` : <span class="cr-defect">${esc(r.note)}</span>` : r.note ? ` <span class="muted">(${esc(r.note)})</span>` : ""}</span><span class="sr-only">${r.result === "defect" ? "défaut signalé" : "conforme"}</span></li>`).join("")}</ul>`
+    : "";
   const optics = specSheet.find(([, k]) => /optique|lentille|verre|optical/i.test(k));
   const rows = [
+    ["Exemplaire", `Réf. ${invRef(p)} <span class="muted">· c'est cet appareil précis que vous recevez</span>`],
     ["Aspect", g ? `<b>${esc(g.label)}</b> <span class="muted">${esc(g.desc)}</span> <a class="what" href="/garantie#etats">Nos états</a>` : "Occasion vérifiée"],
     p.category === "boitier" && p.shutter_count != null && ["Déclenchements", `<b>${fmt(p.shutter_count)}</b> ${wearMeter(p.shutter_count)}`],
     p.category === "objectif" && optics && ["Optique", esc(optics[2])],
+    ins && [`Points contrôlés <small>${ins.rows.length}${ins.defects ? ` · ${ins.defects} défaut${ins.defects > 1 ? "s" : ""} signalé${ins.defects > 1 ? "s" : ""}` : ""}</small>`, checksHtml],
     p.notes && ["À savoir", `<span class="cr-defect">${esc(p.notes)}</span>`],
     included && ["Inclus", esc(included)],
     ["Photos", realPhotos ? "Photos réelles de cet exemplaire" : "Photos d'illustration : demandez les photos réelles sur WhatsApp"],
-    ["Contrôle", `Testé avant l'envoi · garantie ${warrantyUsed(env)} mois · vous testez à la livraison`],
+    ["Contrôle", `${ins?.date ? `Contrôlé le ${frDate(ins.date)}` : "Testé avant l'envoi"} · garantie ${warrantyUsed(env)} mois · vous testez à la livraison`],
   ].filter(Boolean);
   return `<section class="cond-report" aria-labelledby="cr-title"><h2 id="cr-title">Rapport d'état</h2><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
 }
@@ -1037,7 +1046,7 @@ export function setupPage(env, error = "") {
 }
 
 export function adminPage(env, user, csrf) {
-  const config = { user, csrf, shop: env.SHOP_NAME || "Techmare Camera", delay: env.DELIVERY_DELAY || "24 à 72 h" };
+  const config = { user, csrf, shop: env.SHOP_NAME || "Techmare Camera", delay: env.DELIVERY_DELAY || "24 à 72 h", checklists: CHECKLISTS, results: RESULTS };
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

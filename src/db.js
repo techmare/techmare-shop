@@ -153,6 +153,7 @@ const SCHEMA = [
 
 // Only real image types are accepted and served (blocks uploading HTML/SVG disguised as a photo).
 import { FAMILIES, TYPES, MOUNTS as SYSTEMS, SENSORS } from "./catalog.js";
+import { cleanInspection } from "./inspection.js";
 
 export const IMAGE_MIMES = ["image/webp", "image/jpeg", "image/png"];
 
@@ -185,6 +186,8 @@ export async function ensureSchema(db) {
   await addColumn(db, "products", "compat", "TEXT");
   // One-time checkout token: a second post of the same form finds the first order instead of making another.
   await addColumn(db, "orders", "submit_token", "TEXT");
+  // Used items: what was checked on this unit (see inspection.js).
+  await addColumn(db, "products", "inspection", "TEXT");
   await db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_token ON orders(submit_token)`).run();
   // New menu (once): "Vidéo" is split between action cameras and stabilisers, tripods move to Supports.
   const mig = await db.prepare(`SELECT value FROM settings WHERE key = 'mig_families'`).first();
@@ -374,6 +377,7 @@ function cleanProduct(input) {
   };
   p.type = TYPES[input.type] && TYPES[input.type].cat === p.category ? input.type : null;
   p.grade = p.condition === "occasion" && GRADES[input.grade] ? input.grade : null;
+  p.inspection = cleanInspection(input.inspection, p.category, p.condition);
   if (!p.name) throw new Error("Name is required");
   if (!p.price || p.price < 0) throw new Error("Price is required");
   return p;
@@ -420,10 +424,10 @@ export async function createProduct(db, input) {
   const slug = await uniqueSlug(db, slugify(`${p.brand} ${p.name}`));
   const row = await db
     .prepare(
-      `INSERT INTO products (slug, name, brand, category, condition, shutter_count, price, old_price, description, stock, active, grade, notes, new_price, specs, type, mount, sensor, compat)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+      `INSERT INTO products (slug, name, brand, category, condition, shutter_count, price, old_price, description, stock, active, grade, notes, new_price, specs, type, mount, sensor, compat, inspection)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
     )
-    .bind(slug, p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.stock, p.active, p.grade, p.notes, p.new_price, p.specs, p.type, p.mount, p.sensor, p.compat)
+    .bind(slug, p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.stock, p.active, p.grade, p.notes, p.new_price, p.specs, p.type, p.mount, p.sensor, p.compat, p.inspection)
     .first();
   await saveImages(db, row.id, input.images);
   return getProduct(db, { id: row.id });
@@ -436,10 +440,10 @@ export async function updateProduct(db, id, input) {
   await db
     .prepare(
       `UPDATE products SET name=?, brand=?, category=?, condition=?, shutter_count=?, price=?, old_price=?, description=?, active=?, grade=?, notes=?, new_price=?, specs=?,
-       type=?, mount=?, sensor=?, compat=?,
+       type=?, mount=?, sensor=?, compat=?, inspection=?,
        restocked_at = CASE WHEN stock <= 0 AND ? > 0 THEN datetime('now') ELSE restocked_at END, stock=? WHERE id=?`
     )
-    .bind(p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.active, p.grade, p.notes, p.new_price, p.specs, p.type, p.mount, p.sensor, p.compat, p.stock, p.stock, id)
+    .bind(p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.active, p.grade, p.notes, p.new_price, p.specs, p.type, p.mount, p.sensor, p.compat, p.inspection, p.stock, p.stock, id)
     .run();
   await saveImages(db, id, input.images);
   return getProduct(db, { id });
