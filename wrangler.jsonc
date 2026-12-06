@@ -22,5 +22,9 @@
   },
   // Keep variables added in the Cloudflare dashboard (e.g. Telegram) when a new version deploys.
   "keep_vars": true,
+  // Workers Caching: product photos are kept at Cloudflare's edge (they are sent with a one-year
+  // public cache header). Every other response is marked private in src/index.js, so pages,
+  // the cart and the backoffice are never stored.
+  "cache": { "enabled": true },
   "observability": { "enabled": true }
 }
