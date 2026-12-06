@@ -28,7 +28,11 @@ const contrastOf = (loc) => loc.evaluate((el) => {
 test("text on the red surfaces reaches 4.5:1", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  for (const sel of [".hero3 .lead", ".hero3 .kicker span", ".hero-checks li"]) expect(await contrastOf(page.locator(sel).first()), sel).toBeGreaterThanOrEqual(4.5);
+  for (const scheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await page.goto("/");
+    for (const sel of [".hero3 .lead", ".hero3 .kicker span", ".hero-checks li", ".bs-steps li", ".bs-steps b", ".bs-grid span"]) expect(await contrastOf(page.locator(sel).first()), `${scheme} ${sel}`).toBeGreaterThanOrEqual(4.5);
+  }
   const { data } = await adminApi("GET", "/products");
   await page.goto(`/p/${data.find((x) => x.stock > 0 && x.active).slug}`);
   const small = page.locator(".buy .primary-btn small").first();

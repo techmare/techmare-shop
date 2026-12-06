@@ -337,24 +337,6 @@ export function productCards(products) {
 const MIN_PHOTOS_SHOWN = 3; // customer photo wall appears once there are a few real ones
 
 // Why buy here rather than from a private seller (no competitor named: plain, factual comparison).
-function compareBlock(env) {
-  const rows = [
-    ["Matériel testé, état noté honnêtement", "Selon le vendeur", "Oui, avant la mise en vente"],
-    ["Vous testez avant de payer", "Rarement", "Toujours, devant le livreur"],
-    [`Garantie sur l'occasion`, "Aucune", `${warrantyUsed(env)} mois`],
-    ["Retour si ça ne vous va pas", "Non", "7 jours"],
-    ["Livraison partout au Maroc", "Rendez-vous à organiser", `${env.DELIVERY_DELAY || "24 à 72 h"}, paiement à la livraison`],
-    ["Suivi de commande", "Non", "Numéro de commande et suivi en ligne"],
-  ];
-  return `<section class="compare" aria-labelledby="compare-title">
-  <h2 id="compare-title">Pourquoi acheter chez nous plutôt qu'entre particuliers ?</h2>
-  <div class="compare-wrap"><table>
-    <thead><tr><th scope="col"><span class="sr-only">Critère</span></th><th scope="col">Entre particuliers</th><th scope="col" class="us">Techmare</th></tr></thead>
-    <tbody>${rows.map(([k, them, us]) => `<tr><th scope="row">${k}</th><td class="them"><span aria-hidden="true">✕</span> ${them}</td><td class="us"><span aria-hidden="true">✓</span> ${us}</td></tr>`).join("")}</tbody>
-  </table></div>
-</section>`;
-}
-
 function photoWall(photos) {
   return `<section class="photo-wall" aria-labelledby="pw-title">
   <h2 id="pw-title">Clients satisfaits</h2>
@@ -548,25 +530,23 @@ function brandGrid(brands) {
 </section>`;
 }
 
+// "Why buy here" in one compact block (Dec 2026): it replaces the benefits list, the comparison table and the
+// 3 steps, which repeated the same promises three times (about 1,090 px on a phone).
 function trustBlock2(env) {
-  const site = env.SITE || {};
+  const same = warrantyNew(env) === warrantyUsed(env);
   const items = [
-    [ICONS.check, "Paiement à la livraison", "En espèces, au livreur. Aucune carte demandée."],
-    [ICONS.eye, "Testez avant de payer", "Ouvrez le colis devant le livreur. Pas convaincu ? Vous ne payez rien."],
-    [ICONS.check, warrantyNew(env) === warrantyUsed(env) ? `Garantie ${warrantyNew(env)} mois` : "Garantie", `${warrantyNew(env) === warrantyUsed(env) ? "Sur le neuf et l'occasion." : esc(warrantySummary(env)) + "."} <a href="/garantie">Détails</a>`],
-    [ICONS.swap, "Retour sous 7 jours", `<a href="/livraison-retours">Conditions de retour</a>`],
-    [ICONS.truck, "Livraison partout au Maroc", `${esc(env.DELIVERY_DELAY || "24 à 72 h")}. Frais affichés dès que vous indiquez votre ville.`],
-    [ICONS.whatsapp, "Conseil sur WhatsApp", `En français ou en darija${site.waHours ? `, ${esc(site.waHours)}` : ""}.`],
+    ["Paiement à la livraison", "En espèces, au livreur. Aucune carte demandée."],
+    ["Testez avant de payer", "Devant le livreur. Pas convaincu ? Vous ne payez rien."],
+    [same ? `Garantie ${warrantyNew(env)} mois` : "Garantie", `${same ? "Neuf et occasion." : esc(warrantySummary(env)) + "."} <a href="/garantie">Détails</a>`],
+    ["Retour sous 7 jours", `Si ça ne vous va pas. <a href="/livraison-retours">Conditions</a>`],
+    ["Occasion testée et notée", "État noté honnêtement, déclenchements indiqués."],
+    ["Livré partout au Maroc", `${esc(env.DELIVERY_DELAY || "24 à 72 h")}, avec suivi de commande en ligne.`],
   ];
-  return `<section class="benefits" aria-labelledby="ben-t">
-  <h2 id="ben-t">Acheter chez nous, sans risque</h2>
-  <ul>${items.map(([ic, b, t]) => `<li>${ic}<span><b>${b}</b><small>${t}</small></span></li>`).join("")}</ul>
-</section>
-${compareBlock(env)}
-<section class="steps-band" aria-label="Comment ça marche">
-  <p><b>1</b><span>Commandez<br>nom, tél., ville</span></p>
-  <p><b>2</b><span>Testez<br>devant le livreur</span></p>
-  <p><b>3</b><span>Payez<br>si ça vous va</span></p>
+  return `<section class="buy-safe" aria-labelledby="trust-t">
+  <h2 id="trust-t">Acheter chez nous, sans risque</h2>
+  <p class="bs-sub">Ce qu'un achat entre particuliers ne vous donne pas.</p>
+  <ol class="bs-steps" aria-label="Comment ça marche"><li><b>1</b> Commandez</li><li><b>2</b> Testez devant le livreur</li><li><b>3</b> Payez si ça vous va</li></ol>
+  <ul class="bs-grid">${items.map(([b, t]) => `<li><b>${ICONS.check}${b}</b><span>${t}</span></li>`).join("")}</ul>
 </section>`;
 }
 

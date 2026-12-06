@@ -532,17 +532,7 @@ h1, h2, h3, .price, .sum b, .page-title, .track-head b, .reviews-head h2 { font-
 .spec-sheet th { width: 42%; color: var(--muted); font-weight: 500; }
 .spec-sheet td { font-weight: 600; }
 /* Buy here vs private seller */
-.compare { margin: 34px 0 10px; }
-.compare-wrap { overflow-x: auto; }
-.compare table { width: 100%; border-collapse: collapse; min-width: 520px; }
-.compare th, .compare td { padding: 12px 14px; text-align: left; vertical-align: top; }
-.compare thead th { border-top: 0; font-size: 13px; color: var(--muted); font-weight: 600; }
 
-.compare tbody th { font-weight: 600; }
-.compare td.them { color: var(--muted); }
-.compare td.them span { font-weight: 700; }
-
-.compare td.us span { color: var(--green); font-weight: 800; }
 /* Customer photo wall */
 .photo-wall { margin: 34px 0 10px; }
 .pw-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
@@ -557,13 +547,13 @@ h1, h2, h3, .price, .sum b, .page-title, .track-head b, .reviews-head h2 { font-
 .grades dd { margin: 0; color: var(--muted); }
 @media (max-width: 520px) { .grades { grid-template-columns: 1fr; } .grades dd { margin-bottom: 8px; } }
 @media (max-width: 600px) {
-  .compare table { min-width: 0; }
+  
   /* Phones: one compact line per point (our answer only), instead of a two-column card. */
-  .compare thead, .compare td.them { display: none; }
-  .compare tbody tr { display: block; padding: 10px 14px; border-top: 1px solid var(--line); }
-  .compare tbody tr:first-child { border-top: 0; }
-  .compare tbody th { display: block; padding: 0; border: 0; font-size: 14px; }
-  .compare td.us { display: block; padding: 2px 0 0; border: 0; font-size: 13px; color: var(--green); }
+  
+  
+  
+  
+  
 }
 
 /* ============ Motion & interaction layer (UI audit) ============
@@ -988,7 +978,7 @@ body.has-buybar .foot { padding-bottom: 120px; }
 .sum b { font-stretch: 112%; }
 
 /* Thank-you, tracking, info pages: same quiet panels */
-.recap, .ref-box, .faq details, .review, .infocard, .info-cta, .grades, .sold-box, .search-end, .drawer-list, .filters-panel, .compare-wrap, .pw-grid figure { border: 0; }
+.recap, .ref-box, .faq details, .review, .infocard, .info-cta, .grades, .sold-box, .search-end, .drawer-list, .filters-panel, .pw-grid figure { border: 0; }
 .check { background: var(--green-bg); }
 
 /* Footer */
@@ -1006,11 +996,11 @@ body.has-buybar .foot { padding-bottom: 120px; }
 
 /* ===================== Homepage (Dec 2026 rework) ===================== */
 /* Spacing scale used by the homepage sections: 8 / 12 / 16 / 24 / 40. Section headings: 22px (24px on desktop). */
-.cat-sec, .rail-sec, .brand-sec, .benefits, .promo { margin: 40px 0 0; }
-.cat-sec h2, .rail-sec h2, .brand-sec h2, .benefits h2 { margin: 0; font-size: 22px; }
+.cat-sec, .rail-sec, .brand-sec, .promo { margin: 40px 0 0; }
+.cat-sec h2, .rail-sec h2, .brand-sec h2 { margin: 0; font-size: 22px; }
 .rail-sec .muted { margin: 4px 0 12px; }
 .cat-sec .sys-group-head, .brand-sec .sys-group-head { margin-bottom: 12px; }
-@media (min-width: 980px) { .cat-sec h2, .rail-sec h2, .brand-sec h2, .benefits h2 { font-size: 24px; } }
+@media (min-width: 980px) { .cat-sec h2, .rail-sec h2, .brand-sec h2 { font-size: 24px; } }
 
 /* Hero: message + two actions + search, one real product photo in the viewfinder frame. */
 .hero3 { align-items: center; }
@@ -1078,13 +1068,6 @@ body.has-buybar .foot { padding-bottom: 120px; }
 /* Brands: consistent wordmarks (no logos copied), linking to each brand page. */
 
 /* Benefits: what every customer gets, each one already true for the store. */
-.benefits ul { list-style: none; }
-.benefits li { align-items: flex-start; border: 1px solid var(--line); }
-.benefits li > svg { flex: none; width: 22px; height: 22px; color: var(--green); margin-top: 2px; }
-.benefits li span { display: grid; gap: 2px; }
-.benefits b { font-size: 15px; }
-.benefits small { color: var(--muted); line-height: 1.4; }
-.benefits small a { color: inherit; }
 
 /* Buying guides */
 .guide-grid { display: grid; gap: 12px; }
@@ -1127,12 +1110,7 @@ body.has-buybar .foot { padding-bottom: 120px; }
 @media (max-width: 359px) { .hero3-cta { grid-template-columns: 1fr; } }
 
 .card-wrap .avail { padding-right: 40px; }
-@media (max-width: 719px) {
 
-  .benefits li { flex-direction: column; }
-  .benefits b { font-size: 14px; line-height: 1.25; }
-
-}
 @media (min-width: 720px) and (max-width: 979px) { .hero3 h1 { font-stretch: 112%; } }
 
 /* Phone menu: collections as four quick buttons, then collapsible groups, then one WhatsApp button. */
@@ -1182,7 +1160,7 @@ body:not(.admin) {
 }
 
 body:not(.admin) :is(h1, h2, h3, .price, .page-title) { font-family: var(--display); font-stretch: normal !important; }
-.kicker, .crumbs, .badge, .cond, .avail, .brand-name, .card .mount, .sys-group-head h2, .count, .chip, .announce, .facts span, .compare, .benefits small, .foot-grid, .foot .copy, .tabbar span, .sub, .g-count, .list-title .count, .filters-panel summary, .order label, .order .fine, .h1-mount, .line-cond { font-family: var(--mono); }
+.kicker, .crumbs, .badge, .cond, .avail, .brand-name, .card .mount, .sys-group-head h2, .count, .chip, .announce, .facts span, .foot-grid, .foot .copy, .tabbar span, .sub, .g-count, .list-title .count, .filters-panel summary, .order label, .order .fine, .h1-mount, .line-cond { font-family: var(--mono); }
 
 /* --- header --- */
 .announce { font-size: 12px; font-weight: 400; letter-spacing: .02em; text-transform: uppercase; padding: 8px 12px; }
@@ -1213,10 +1191,10 @@ body:not(.admin) :is(h1, h2, h3, .price, .page-title) { font-family: var(--displ
 .muted { color: var(--muted); }
 
 /* Section heads: a mono label bar between two rules */
-.rail-sec, .cat-sec, .brand-sec, .benefits, .compare, .sold-row, .reviews, .photo-wall, .promo { margin-top: 32px; border-top: 2px solid var(--ink); }
+.rail-sec, .cat-sec, .brand-sec, .sold-row, .reviews, .photo-wall, .promo { margin-top: 32px; border-top: 2px solid var(--ink); }
 .sys-group-head { border-bottom: 2px solid var(--ink); padding: 0; margin-bottom: 0; align-items: center; }
-.sys-group-head h2, .benefits > h2, .compare > h2, .sold-row > h2, .photo-wall > h2 { font-family: var(--mono) !important; font-size: 13px !important; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; margin: 0; padding: 10px 0; }
-.benefits > h2, .compare > h2, .sold-row > h2, .photo-wall > h2 { border-bottom: 2px solid var(--ink); }
+.sys-group-head h2, .sold-row>h2, .photo-wall>h2 { font-family: var(--mono) !important; font-size: 13px !important; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; margin: 0; padding: 10px 0; }
+.sold-row>h2, .photo-wall>h2 { border-bottom: 2px solid var(--ink); }
 .rail-sec > .muted, .sold-row > .muted { font-family: var(--mono); font-size: 13px; margin: 10px 0; }
 
 /* --- product cards: share their borders like a contact sheet --- */
@@ -1282,26 +1260,12 @@ body:not(.admin) :is(h1, h2, h3, .price, .page-title) { font-family: var(--displ
 .brand-line a small { font-weight: 400; }
 
 /* --- trust, comparison, steps, guides, faq --- */
-.benefits ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0; margin: 0; padding: 0; }
-.benefits li { display: flex; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--ink); background: none !important; border-radius: 0 !important; }
-.benefits li svg { display: none; }
-.benefits li b::before { content: "[✓] "; font-family: var(--mono); color: var(--green); }
-.benefits li b { font-weight: 800; }
-.compare-wrap { border: 0 !important; border-radius: 0 !important; background: none !important; }
-.compare table { font-size: 13px; }
-.compare th, .compare td { border-top: 1px solid var(--ink) !important; }
-.compare thead th.us { background: var(--ink); color: var(--on-ink); }
-.compare td.us { background: none !important; font-weight: 700; }
-.compare td.them span { color: var(--muted); }
+
 .guide-grid > * { border-radius: 0 !important; border: 0 !important; border-bottom: 1px solid var(--ink) !important; background: none !important; box-shadow: none !important; }
 .faq { gap: 0 !important; }
 .faq details { border: 0 !important; border-bottom: 1px solid var(--ink) !important; border-radius: 0 !important; background: none !important; }
 .faq summary { font-weight: 800; padding-left: 0; }
 .faq details p { padding-left: 0; font-family: var(--mono); font-size: 13px; line-height: 1.55; }
-.steps-band { background: var(--ink); color: var(--bg); margin: 32px -16px 0; padding: 20px 16px 22px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.steps-band b { display: block; font-size: 56px; font-weight: 900; line-height: .9; color: var(--red); }
-.steps-band span { font-family: var(--mono); font-size: 12px; text-transform: uppercase; line-height: 1.4; }
-@media (min-width: 860px) { .steps-band { margin: 32px 0 0; padding: 28px 32px; } }
 
 /* --- listing pages --- */
 .list-intro h1 { font-size: clamp(40px, 11vw, 76px); font-weight: 900; line-height: .88; letter-spacing: -0.055em; }
@@ -1386,9 +1350,7 @@ body:not(.admin) :is(h1, h2, h3, .price, .page-title) { font-family: var(--displ
 .hero3 h1 .big { letter-spacing: -0.05em; word-spacing: .06em; }
 .hero3 .hero-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; }
 .hero3 .hero-search input { border: 0 !important; padding: 13px 0; background: transparent !important; font-size: 16px; }
-.benefits li { border-left: 0 !important; border-right: 0 !important; border-top: 0 !important; }
-.benefits small { font-family: var(--display); font-size: 14px; }
-.compare tbody th { border-bottom: 0 !important; }
+
 /* The badge row on product pages stretched its badges into a tall block (the old "white blob"). */
 .details .badges.inline { align-items: flex-start; height: auto; justify-content: flex-start; }
 .details .badges.inline .badge { height: auto; line-height: 1.3; margin: 0 !important; position: static !important; }
@@ -1426,3 +1388,17 @@ html:has(body:not(.admin)) { background: #f4f4f1; }
   .foot-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 16px; }
   .foot-brand, .foot-grid > div:last-child { grid-column: 1 / -1; }
 }
+/* Homepage "Acheter chez nous, sans risque": one compact block (Dec 2026) */
+.buy-safe { margin-top: 32px; border-top: 2px solid var(--ink); }
+.buy-safe h2 { margin: 14px 0 2px; font-size: 22px; }
+.bs-sub { margin: 0 0 12px; color: var(--muted); }
+.bs-steps { list-style: none; margin: 0 0 14px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; background: var(--ink); color: var(--bg); font-family: var(--mono); font-size: 13px; text-transform: uppercase; }
+.bs-steps b { color: #ff6b6f; margin-right: 4px; }
+@media (prefers-color-scheme: dark) { .bs-steps b { color: #b3100f; } }
+.bs-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; }
+.bs-grid li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line); }
+.bs-grid b { display: flex; gap: 6px; align-items: flex-start; font-size: 15px; line-height: 1.25; }
+.bs-grid b svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--green); }
+.bs-grid span { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.bs-grid span a { color: inherit; }
+@media (min-width: 980px) { .buy-safe h2 { font-size: 24px; } .bs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
