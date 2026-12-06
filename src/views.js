@@ -254,6 +254,7 @@ export function navHtml(snap, { path = "/", wa = "", site = null } = {}) {
   return { desktop, drawer };
 }
 
+// One crossed-out price at most: the shop's own earlier price. The price of the item new is a comparison, never struck.
 function price(p) {
   return `<span class="price">${fmt(p.price)} DH</span>${p.old_price && p.old_price > p.price ? ` <s class="old">${fmt(p.old_price)} DH</s>` : ""}`;
 }
@@ -804,7 +805,7 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
     <h1>${esc(p.name)}${p.category === "objectif" && p.mount ? ` <span class="h1-mount">— Monture ${esc(MOUNTS[p.mount].label)}</span>` : ""}</h1>
     ${summary.count ? `<a class="mini-score" href="#avis-title">${stars(summary.avg)} <span>${summary.count} avis</span></a>` : ""}
     <div class="row big">${price(p)}</div>
-    ${save ? `<p class="saving">Prix neuf : <s>${fmt(p.new_price)} DH</s> · <b>Vous économisez ${fmt(save)} DH</b> (−${Math.round((save / p.new_price) * 100)} %)</p>` : ""}
+    ${save ? `<p class="saving">Prix neuf : ${fmt(p.new_price)} DH · <b>vous économisez ${fmt(save)} DH</b> (−${Math.round((save / p.new_price) * 100)} %)</p>` : ""}
     <p class="stock-line${p.stock > 0 ? " ok" : ""}">${p.stock <= 0 ? "Vendu" : p.condition === "occasion" ? "<b>En stock</b> · exemplaire unique : c'est cet appareil, dans cet état, que vous recevez" : p.stock <= 3 ? `<b>En stock</b> · plus que ${p.stock}` : "<b>En stock</b> · prêt à partir"}</p>
     ${p.stock > 0 ? deliveryHtml : ""}
     <ul class="facts" aria-label="L'essentiel">${facts.map(([k, v, sub], i) => `<li${k === "Déclenchements" || (k === "État" && !facts.some(([x]) => x === "Déclenchements")) ? ' class="acc"' : ""}><b>${esc(v)}</b><span>${esc(k)}</span></li>`).join("")}</ul>
