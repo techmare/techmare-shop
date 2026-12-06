@@ -118,10 +118,11 @@ ${url ? `<meta property="og:url" content="${esc(url)}">\n<link rel="canonical" h
 ${image ? `<meta property="og:image" content="${esc(image)}">\n<meta name="twitter:card" content="summary_large_image">` : `<meta name="twitter:card" content="summary">`}
 ${preload}
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, "\\u003c")}</script>` : ""}
-<meta name="theme-color" content="#e6e8eb" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141517" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f4f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0d" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
-<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -132,7 +133,7 @@ ${env.CF_BEACON_TOKEN && lang !== "en" ? `<script defer src="https://static.clou
 <body${lang !== "en" && tabs ? ' class="has-tabs"' : ""}>
 ${lang !== "en" && env.SITE?.announce ? `<p class="announce">${esc(env.SITE.announce)}</p>` : ""}
 <header class="top">
-  <a href="/" class="brand" aria-label="Techmare Camera — accueil">${LOGO}<span class="sub">camera</span></a>
+  <a href="/" class="brand" aria-label="Techmare Camera — accueil"><span class="wordmark">techmare<i>.</i></span></a>
   ${lang === "en" ? `<a class="signout" href="/">View store</a>` : `<div class="top-actions">
     <a class="cart-link search-link" href="/recherche" aria-label="Rechercher">${ICONS.search}</a>
     <a class="wa-top" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICONS.whatsapp}<span class="wa-label">WhatsApp</span></a>
@@ -152,7 +153,7 @@ ${lang === "en" ? "" : `<!--DRAWER-->
 ${lang === "en" ? "" : `<footer class="foot">
   <div class="foot-grid">
     <div class="foot-brand">
-      <a href="/" class="brand" aria-label="Techmare Camera — accueil">${LOGO}</a>
+      <a href="/" class="brand" aria-label="Techmare Camera — accueil"><span class="wordmark">techmare<i>.</i></span></a>
       <p>Boutique 100&nbsp;% en ligne de matériel photo et vidéo au Maroc. Neuf et occasion vérifiée, livré partout, payé à la réception.</p>
       <div class="socials">
         <a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICONS.whatsapp}</a>
@@ -262,7 +263,7 @@ const savings = (p) => (p.condition === "occasion" && p.new_price > p.price ? p.
 export function tagOf(p) {
   if (p.stock <= 0) return null;
   if (daysAgo(p.restocked_at) < 14) return ["restock", "Retour en stock"];
-  if (!(p.old_price > p.price) && savings(p) > 0 && savings(p) >= p.new_price * 0.2) return ["deal", "Bonne affaire"];
+  if (!(p.old_price > p.price) && savings(p) > 0 && savings(p) >= p.new_price * 0.2) return ["deal", `−${Math.round((savings(p) / p.new_price) * 100)} % vs neuf`];
   if (p.sold90 >= 3) return ["best", "Meilleure vente"];
   if (!p.demo && daysAgo(p.created_at) < 14) return ["new", "Nouveau"];
   return null;
@@ -469,36 +470,50 @@ function rail(id, title, sub, list, href, n, cls = "") {
 
 function heroBlock(env, h, summary, showReviews) {
   const site = env.SITE || {};
-  const img = h.product && h.product.cover;
+  const p = h.product;
+  const img = p && p.cover;
+  // Title split at its last comma: the end becomes the giant line ("… , testé avant de payer.").
+  const t = String(site.heroTitle || "");
+  const cut = t.lastIndexOf(", ");
+  const titleHtml = cut > 0 ? `${esc(t.slice(0, cut + 1))} <span class="big">${esc(t.slice(cut + 2))}</span>` : `<span class="big">${esc(t)}</span>`;
+  const checks = ["Essai devant le livreur", "Paiement en espèces", warrantyNew(env) === warrantyUsed(env) ? `Garantie ${warrantyNew(env)} mois` : `Garantie ${warrantyUsed(env)} mois (occasion)`, `Livré en ${env.DELIVERY_DELAY || "24 à 72 h"}`];
+  let cap = "";
+  if (img) {
+    enrich(p);
+    const used = p.condition === "occasion";
+    const data = [used && p.shutter_count != null ? `${fmt(p.shutter_count)} décl.` : "", used && GRADES[p.grade] ? GRADES[p.grade].label : used ? "" : "Neuf", p.mount && MOUNTS[p.mount] ? MOUNTS[p.mount].label : ""].filter(Boolean).join(" · ");
+    const save = savings(p);
+    cap = `<span class="hero3-cap"><span class="hc-label">${used ? "Occasion de la semaine" : "À la une"}</span><b>${esc(fullTitle(p))}</b>${data ? `<span class="hc-data">${esc(data)}</span>` : ""}<span class="hc-price">${fmt(p.price)} DH</span>${save ? `<span class="hc-save">−${Math.round((save / p.new_price) * 100)} % vs neuf (${fmt(p.new_price)} DH)</span>` : ""}</span>`;
+  }
   return `<section class="hero3${img ? "" : " no-img"}">
   <div class="hero3-text">
-    <p class="kicker">Boutique photo &amp; vidéo · Maroc</p>
-    <h1>${esc(site.heroTitle || "")}</h1>
-    <p class="lead">${esc(site.heroText || "")}</p>
+    <p class="kicker"><span>Boutique 100 % en ligne</span><span>Photo · vidéo · Maroc</span></p>
+    <h1>${titleHtml}</h1>
+    ${site.heroText ? `<p class="lead">${esc(site.heroText)}</p>` : ""}
+    <ul class="hero-checks">${checks.map((c) => `<li>[✓] ${esc(c)}</li>`).join("")}</ul>
     ${showReviews ? `<a class="hero-score" href="/avis">${stars(summary.avg)}<b>${String(summary.avg).replace(".", ",")}/5</b><span>${summary.count} avis vérifiés</span></a>` : ""}
     <div class="hero3-cta">
       <a class="btn" href="/boutique">Voir le catalogue</a>
-      ${h.occ ? `<a class="btn ghost" href="/occasion">Occasions vérifiées</a>` : ""}
+      ${h.occ ? `<a class="btn ghost" href="/occasion">Occasions (${h.occ})</a>` : ""}
     </div>
     <form class="search hero-search" action="/" method="get" role="search">
       ${ICONS.search}<input type="search" name="q" placeholder="Sony A7, objectif 50 mm…" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
     </form>
   </div>
-  ${img ? `<a class="hero3-media vf-frame" href="/p/${esc(h.product.slug)}">
-    <img src="/img/${h.product.cover}/m" srcset="/img/${h.product.cover}/t 480w, /img/${h.product.cover}/m 800w" sizes="(min-width: 720px) 45vw, 96px" width="800" height="800" alt="${esc(fullTitle(h.product))}" fetchpriority="high" decoding="async">
-    <span class="hero3-cap"><b>${esc(fullTitle(h.product))}</b><span>${esc(condText(h.product))} · ${fmt(h.product.price)} DH</span></span>
+  ${img ? `<a class="hero3-media" href="/p/${esc(p.slug)}">
+    <img src="/img/${p.cover}/m" srcset="/img/${p.cover}/t 480w, /img/${p.cover}/m 800w" sizes="(min-width: 860px) 40vw, 100vw" width="800" height="600" alt="${esc(fullTitle(p))}" fetchpriority="high" decoding="async">
+    ${cap}
   </a>` : ""}
 </section>`;
 }
 
 function categoryGrid(fams, covers, cards, cardsCover) {
-  const tiles = fams.map((k) => ({ href: familyUrl(k), label: FAMILIES[k].short || FAMILIES[k].label, n: covers[k]?.n || 0, cover: covers[k]?.cover, icon: ICONS["cam_" + k] || ICONS.grid }));
-  // Memory cards get their own tile when there are some (people look for them directly).
-  if (cards) tiles.splice(Math.min(tiles.length, 5), 0, { href: typeUrl("carte"), label: "Cartes mémoire", n: cards, cover: cardsCover, icon: ICONS.cam_accessoire });
+  const tiles = fams.map((k) => ({ href: familyUrl(k), label: FAMILIES[k].label, n: covers[k]?.n || 0 }));
+  if (cards) tiles.splice(Math.min(tiles.length, 5), 0, { href: typeUrl("carte"), label: "Cartes mémoire", n: cards });
   if (!tiles.length) return "";
   return `<section class="cat-sec" aria-labelledby="cat-t">
-  <div class="sys-group-head"><h2 id="cat-t">Rayons</h2><a class="link" href="/boutique">Tout le matériel</a></div>
-  <nav class="cat-grid" aria-label="Rayons">${tiles.map((t) => `<a class="cat-tile" href="${t.href}">${t.cover ? `<img src="/img/${t.cover}/t" width="480" height="480" alt="" loading="lazy" decoding="async">` : `<span class="cat-ic">${t.icon}</span>`}<b>${esc(t.label)}</b><small>${t.n} article${t.n > 1 ? "s" : ""}</small></a>`).join("")}</nav>
+  <div class="sys-group-head"><h2 id="cat-t">Index des rayons</h2><a class="link" href="/boutique">Tout le matériel</a></div>
+  <nav class="cat-index" aria-label="Rayons">${tiles.map((t, i) => `<a href="${t.href}"><span class="ci-n">${String(i + 1).padStart(2, "0")}</span><b>${esc(t.label)}</b><small>(${t.n})</small></a>`).join("")}</nav>
 </section>`;
 }
 
@@ -515,7 +530,7 @@ function brandGrid(brands) {
   if (brands.length < 2) return "";
   return `<section class="brand-sec" aria-labelledby="brand-t">
   <div class="sys-group-head"><h2 id="brand-t">Marques</h2><a class="link" href="/systeme">Par système</a></div>
-  <nav class="brand-grid" aria-label="Marques">${brands.map(([b, n]) => `<a class="brand-tile" href="/marque/${esc(brandSlug(b))}"><b>${esc(b)}</b><small>${n} article${n > 1 ? "s" : ""}</small></a>`).join("")}</nav>
+  <nav class="brand-line" aria-label="Marques">${brands.map(([b, n]) => `<a href="/marque/${esc(brandSlug(b))}">${esc(b)}<small>${n}</small></a>`).join("")}</nav>
 </section>`;
 }
 
@@ -533,7 +548,12 @@ function trustBlock2(env) {
   <h2 id="ben-t">Acheter chez nous, sans risque</h2>
   <ul>${items.map(([ic, b, t]) => `<li>${ic}<span><b>${b}</b><small>${t}</small></span></li>`).join("")}</ul>
 </section>
-${compareBlock(env)}`;
+${compareBlock(env)}
+<section class="steps-band" aria-label="Comment ça marche">
+  <p><b>1</b><span>Commandez<br>nom, tél., ville</span></p>
+  <p><b>2</b><span>Testez<br>devant le livreur</span></p>
+  <p><b>3</b><span>Payez<br>si ça vous va</span></p>
+</section>`;
 }
 
 export function homePage(env, products, f, origin = "", { reviews = [], summary = { count: 0 }, sold = [], partial = false, photos = [], facets = {}, live = [], seen = [], searchNote = "", total = 0, rules = null, home = null } = {}) {
@@ -1019,7 +1039,7 @@ export function adminPage(env, user, csrf) {
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=28">
+<link rel="stylesheet" href="/style.css?v=29">
 <link rel="stylesheet" href="/admin.css?v=18">
 </head><body class="admin">
 <header class="top">

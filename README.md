@@ -40,7 +40,16 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
 - **Categories**: Boîtiers, Objectifs, Vidéo, Audio, Éclairage, Accessoires.
 - **Homepage**: a "buy here vs from a private seller" comparison, and a "Clients satisfaits" photo wall that appears once 3 approved reviews include a customer photo (customers can add one on the review page; you approve it in Reviews).
 
-## Look (Dec 2026)
+## Look: Hybride (Dec 2026)
+- **Design**: a Swiss poster crossed with a spec sheet. Off-white ground (`#f4f4f1`), black 2px rules, square corners, red (`#e3141b`) for the hero block, deal badges and the order button. The backoffice keeps its own look.
+- **Type**: Inter Tight for big titles and prices, IBM Plex Mono for labels, data, menus and the footer. Both self-hosted in `public/fonts/` (SIL Open Font License, see the `*-OFL.txt` files).
+- **Homepage**: the hero is a red block. The backoffice hero title is split at its last comma: the end becomes the giant line ("… , testé avant de payer."). Under it: [✓] checks built from the warranty and delivery settings, and the hero product as "Occasion de la semaine" with shutter count, grade and saving. Rayons show as a numbered index, brands as one line, and a black 1-2-3 band follows the comparison table.
+- **Deal tag**: used items 20%+ below the new price show "−X % vs neuf" instead of "Bonne affaire".
+- **Product page**: giant title and price, key facts as a 2×2 (phone) or 4-column (desktop) grid of big numbers, condition report under a black label bar.
+- **Dark mode** follows the phone: near-black ground, light rules, same red.
+- The styles are the last block of `public/style.css` (search "HYBRIDE"); everything above is the previous look, kept so nothing else breaks.
+
+## Look: viewfinder (before Dec 2026)
 - **Design**: a camera's viewfinder. Cool grey background, products on white plates, one font (Archivo, self-hosted in `public/fonts/`, wide for titles and narrow for the camera-screen strip). Red is only for the order button and the logo dot; green means "checked".
 - **Phones**: a bottom bar (Accueil, Rayons, Panier, WhatsApp). The homepage opens on "Que cherchez-vous ?" with a search box, three big buttons and the "commandez, testez, payez" steps.
 - **Product page**: the key facts of the unit (shutter count, condition, mount, warranty) in a dark strip like a camera screen; "Ajouter au panier" and "Commander" side by side.
