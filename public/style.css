@@ -832,10 +832,9 @@ html.menu-open, html:has(#menu:target) { overflow: hidden; }
 
 /* Homepage: systems strip, rows, FAQ teaser */
 
-.home-row, .faq-teaser { margin: 28px 0; }
-.home-row h2, .faq-teaser h2 { margin: 0; font-size: 22px; }
+.home-row { margin: 28px 0; }
+.home-row h2 { margin: 0; font-size: 22px; }
 .home-row .muted { margin: 4px 0 12px; }
-.faq-teaser .faq { margin-top: 12px; }
 
 /* Order tracking */
 .order .field-err, .field-err { display: block; margin-top: 4px; color: var(--red-text); font-size: 13px; font-weight: 600; }
@@ -1002,16 +1001,16 @@ body.has-buybar .foot { padding-bottom: 120px; }
 .filter-btns .btn-primary, .order > button[type=submit], .savebar > button[type=submit] { background: var(--ink) !important; border-color: var(--ink) !important; color: var(--on-ink) !important; }
 .order > button#pay { color: #fff !important; }
 .s-all a { color: var(--ink); }
-.sys-group-head .link, .faq-teaser .link, .thanks .link, .reviews > .link { display: inline-block; padding: 12px 0; }
+.sys-group-head .link, .thanks .link, .reviews>.link { display: inline-block; padding: 12px 0; }
 @media (max-width: 420px) { .two { grid-template-columns: 1fr; } }
 
 /* ===================== Homepage (Dec 2026 rework) ===================== */
 /* Spacing scale used by the homepage sections: 8 / 12 / 16 / 24 / 40. Section headings: 22px (24px on desktop). */
-.cat-sec, .rail-sec, .brand-sec, .guides-sec, .benefits, .promo { margin: 40px 0 0; }
-.cat-sec h2, .rail-sec h2, .brand-sec h2, .guides-sec h2, .benefits h2 { margin: 0; font-size: 22px; }
+.cat-sec, .rail-sec, .brand-sec, .benefits, .promo { margin: 40px 0 0; }
+.cat-sec h2, .rail-sec h2, .brand-sec h2, .benefits h2 { margin: 0; font-size: 22px; }
 .rail-sec .muted { margin: 4px 0 12px; }
-.cat-sec .sys-group-head, .brand-sec .sys-group-head, .guides-sec .sys-group-head { margin-bottom: 12px; }
-@media (min-width: 980px) { .cat-sec h2, .rail-sec h2, .brand-sec h2, .guides-sec h2, .benefits h2 { font-size: 24px; } }
+.cat-sec .sys-group-head, .brand-sec .sys-group-head { margin-bottom: 12px; }
+@media (min-width: 980px) { .cat-sec h2, .rail-sec h2, .brand-sec h2, .benefits h2 { font-size: 24px; } }
 
 /* Hero: message + two actions + search, one real product photo in the viewfinder frame. */
 .hero3 { align-items: center; }
@@ -1214,7 +1213,7 @@ body:not(.admin) :is(h1, h2, h3, .price, .page-title) { font-family: var(--displ
 .muted { color: var(--muted); }
 
 /* Section heads: a mono label bar between two rules */
-.rail-sec, .cat-sec, .brand-sec, .benefits, .compare, .guides-sec, .faq-teaser, .sold-row, .reviews, .photo-wall, .promo { margin-top: 32px; border-top: 2px solid var(--ink); }
+.rail-sec, .cat-sec, .brand-sec, .benefits, .compare, .sold-row, .reviews, .photo-wall, .promo { margin-top: 32px; border-top: 2px solid var(--ink); }
 .sys-group-head { border-bottom: 2px solid var(--ink); padding: 0; margin-bottom: 0; align-items: center; }
 .sys-group-head h2, .benefits > h2, .compare > h2, .sold-row > h2, .photo-wall > h2 { font-family: var(--mono) !important; font-size: 13px !important; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; margin: 0; padding: 10px 0; }
 .benefits > h2, .compare > h2, .sold-row > h2, .photo-wall > h2 { border-bottom: 2px solid var(--ink); }
@@ -1412,3 +1411,18 @@ html:has(body:not(.admin)) { background: #f4f4f1; }
 .cr-checks li.bad b { color: var(--red-text); }
 .cond-report dt small { display: block; font-size: 11px; text-transform: none; }
 .cr-checks .cr-defect { display: inline; margin: 0; padding: 0; border: 0; }
+/* Homepage "Avant d'acheter": guides and FAQ as one short block of links (Dec 2026) */
+.help-links { margin-top: 32px; border-top: 2px solid var(--ink); }
+.help-links h2 { margin: 14px 0 4px; font-size: 22px; }
+.hl-cols { display: grid; gap: 4px 32px; }
+.hl-cols h3 { margin: 14px 0 4px; font-family: var(--mono); font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+.hl-cols ul { list-style: none; margin: 0; padding: 0; }
+.hl-cols li a { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; font-weight: 600; }
+.hl-cols li a::after { content: " →"; color: var(--red-text); }
+.hl-cols .link { display: inline-block; padding: 12px 0; }
+@media (min-width: 720px) { .hl-cols { grid-template-columns: 1fr 1fr; } }
+/* Footer on phones: the Boutique and Aide link lists side by side instead of one long column (Dec 2026) */
+@media (max-width: 759px) {
+  .foot-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 16px; }
+  .foot-brand, .foot-grid > div:last-child { grid-column: 1 / -1; }
+}

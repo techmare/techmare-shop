@@ -4,7 +4,7 @@ import { CATEGORIES, CONDITIONS, SORTS, PRICE_RANGES, GRADES } from "./db.js";
 import { FAMILIES, TYPES, MOUNTS, SENSORS, enrich, familyUrl, typeUrl, mountLine, fullTitle, brandSlug } from "./catalog.js";
 import { CHECKLISTS, RESULTS, inspectionFor, invRef } from "./inspection.js";
 import { fmt } from "./notify.js";
-import { faqItems } from "./policy.js";
+import { faqItems, faqId } from "./policy.js";
 import CSS from "../public/style.css";
 
 // Storefront CSS is one file whose name carries a fingerprint of its content (/s/<hash>.css): phones and the edge
@@ -179,7 +179,7 @@ ${lang === "en" || !tabs ? "" : `<nav class="tabbar" aria-label="Navigation">
   <a href="/panier" data-tab="/panier">${ICONS.bag}<!--CARTCOUNT2--><span>Panier</span></a>
   <a class="tab-wa" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">${ICONS.whatsapp}<span>WhatsApp</span></a>
 </nav>`}
-${lang === "en" ? "" : `<script src="/ui.js?v=8" defer></script>
+${lang === "en" ? "" : `<script src="/ui.js?v=9" defer></script>
 <script src="/search.js?v=2" defer></script>`}
 </body>
 </html>`;
@@ -365,11 +365,18 @@ function photoWall(photos) {
 
 // Four key questions on the homepage, same wording as /faq.
 const TEASER = ["Dois-je payer en ligne ?", "Puis-je tester le matériel avant de payer ?", "Combien coûte la livraison ?", "L'occasion est-elle garantie ?"];
-function faqTeaser(env, rules) {
-  const all = faqItems(env, rules).flatMap(([, qs]) => qs);
-  const items = TEASER.map((q) => all.find(([x]) => x === q)).filter(Boolean);
-  return `<section class="faq-teaser" aria-labelledby="faqt-title"><div class="sys-group-head"><h2 id="faqt-title">Questions fréquentes</h2><a class="link" href="/faq">Toutes les questions</a></div>
-  <div class="faq">${items.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</div></section>`;
+// Guides and FAQ in one short block of links (Dec 2026: replaces the guide cards and the FAQ accordion on the
+// homepage, about 750 px on a phone). Each column shows only if its section is on in Storefront.
+function helpLinks(env, rules, guides, { showGuides, showFaq }) {
+  const all = rules ? faqItems(env, rules).flatMap(([, qs]) => qs) : [];
+  const qs = showFaq ? TEASER.filter((q) => all.some(([x]) => x === q)) : [];
+  const gs = showGuides ? guides || [] : [];
+  if (!qs.length && !gs.length) return "";
+  const col = (title, items, more, moreHref) => `<div><h3>${title}</h3><ul>${items}</ul><a class="link" href="${moreHref}">${more}</a></div>`;
+  return `<section class="help-links" aria-labelledby="help-t"><h2 id="help-t">Avant d'acheter</h2><div class="hl-cols">
+  ${gs.length ? col("Guides d'achat", gs.map((g) => `<li><a href="/guides/${g.slug}">${esc(g.title)}</a></li>`).join(""), "Tous les guides", "/guides") : ""}
+  ${qs.length ? col("Questions fréquentes", qs.map((q) => `<li><a href="/faq#${faqId(q)}">${esc(q)}</a></li>`).join(""), "Toutes les questions", "/faq") : ""}
+</div></section>`;
 }
 
 const MIN_REVIEWS_SHOWN = 5; // below this, ratings look thin: keep them on /avis and product pages only
@@ -582,10 +589,18 @@ export function homePage(env, products, f, origin = "", { reviews = [], summary 
       promo: () => promoBlock(env.SITE?.promo, h.promoImg),
       brands: () => brandGrid(h.brands),
       trust: () => trustBlock2(env),
-      guides: () => (h.guides ? `<section class="guides-sec" aria-labelledby="guides-t"><div class="sys-group-head"><h2 id="guides-t">Guides d'achat</h2><a class="link" href="/guides">Tous les guides</a></div><div class="guide-grid">${h.guides}</div></section>` : ""),
+      // Guides and FAQ render as one block of links, at the place of whichever of the two comes first.
+      guides: () => helpBlock(),
       reviews: () => (photos.length >= MIN_PHOTOS_SHOWN ? photoWall(photos) : "") + (showReviews ? reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length }) : ""),
-      faq: () => (rules ? faqTeaser(env, rules) : ""),
+      faq: () => helpBlock(),
     };
+    let helpDone = false;
+    const on = env.SITE?.sections || [];
+    function helpBlock() {
+      if (helpDone) return "";
+      helpDone = true;
+      return helpLinks(env, rules, h.guideList, { showGuides: on.includes("guides"), showFaq: on.includes("faq") });
+    }
     body = heroBlock(env, h.hero, summary, showReviews)
       + (env.SITE?.sections || []).map((k) => (blocks[k] ? blocks[k]() : "")).join("\n")
       + (sold.length ? `<section class="sold-row"><h2>Récemment vendus</h2><p class="muted">Ils ont déjà trouvé preneur. Écrivez-nous si vous cherchez le même.</p><div class="grid small">${productCards(sold).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : "");

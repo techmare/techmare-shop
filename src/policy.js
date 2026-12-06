@@ -41,3 +41,6 @@ export function faqItems(env, rules) {
     ]],
   ];
 }
+
+// Stable anchor for a question on /faq, so the homepage can link to one answer (it opens on arrival, see ui.js).
+export const faqId = (q) => "q-" + q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
