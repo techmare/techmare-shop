@@ -2,21 +2,23 @@
 import { test, expect } from "@playwright/test";
 import { adminApi } from "./helpers.js";
 
-test("home page renders the hero, the rayons index and both product rows", async ({ page }) => {
+test("home page renders the counter (search + intents), the stock grid and the rayons", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const r = await page.goto("/");
   expect(r.status()).toBe(200);
-  await expect(page.locator(".hero3 h1")).toContainText("testé");
-  await expect(page.locator(".cat-index a").first()).toBeVisible();
-  await expect(page.locator(".rail-used .card-wrap").first()).toBeVisible();
+  await expect(page.locator(".comptoir h1")).toContainText("Que cherchez");
+  await expect(page.locator(".comptoir input[name=q]")).toBeVisible();
+  await expect(page.locator(".intents a").first()).toBeVisible();
+  await expect(page.locator(".grid .card-wrap").first()).toBeVisible();
+  await expect(page.locator(".rayons .ray-top").first()).toBeVisible();
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
 test("every rayon count on the home page matches its category page", async ({ page }) => {
   await page.goto("/");
-  const links = await page.locator(".cat-index a").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href"), n: +a.querySelector("small").textContent.replace(/\D/g, "") })));
+  const links = await page.locator(".rayons .ray-top").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href"), n: +a.querySelector("small").textContent.replace(/\D/g, "") })));
   expect(links.length).toBeGreaterThan(3);
   for (const { href, n } of links) {
     await page.goto(href);

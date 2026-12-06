@@ -13,7 +13,7 @@ It has no runtime dependencies. Playwright is a dev dependency, used for tests o
 2. **`withSite`** loads the storefront settings into `env.SITE`.
 3. **`route`** matches the path and renders a page (`views.js`, `pages.js`, `pages2.js`, `guides.js`) or answers the backoffice API (`/api/admin/…`) or MCP (`mcp.js`).
 4. **HTML post-processing** fills in the menu (`<!--NAV-->`, built from the in-memory snapshot) and the cart count from the `tm_cart` cookie.
-5. **Headers:** CSP, HSTS and the other security headers. Then the caching rule: only photos (`/img/<id>`, `/rimg/<id>`) and the current stylesheet (`/s/<fingerprint>.css`) are public and cached for a year. Every other response is `private, no-cache`.
+5. **Headers:** CSP, HSTS and the other security headers. Then the caching rule: only photos (`/img/<id>`, `/rimg/<id>`) and the two current stylesheets (`/s/<fingerprint>.css`) are public and cached for a year. Every other response is `private, no-cache`.
 
 ## Files
 
@@ -32,7 +32,8 @@ It has no runtime dependencies. Playwright is a dev dependency, used for tests o
 | `src/policy.js` | Delivery, warranty and FAQ texts built from settings |
 | `src/mcp.js` | Claude connector: OAuth and tools, which use the same `db.js` functions |
 | `src/auth.js`, `src/notify.js`, `src/search.js`, `src/demo.js`, `src/commons.js` | Login and 2FA; Telegram alerts and number formatting; search ranking; demo catalogue; Wikimedia photo import |
-| `public/style.css` | The one stylesheet. Imported as text, served at `/s/<FNV hash>.css` |
+| `public/store.css` | The storefront stylesheet ("Le Comptoir", Cyanotype design system, Dec 2026). Imported as text, served at `/s/<FNV hash>.css` |
+| `public/style.css` | The backoffice stylesheet (admin and login pages only), served the same way under its own fingerprint |
 | `public/*.js` | Small progressive enhancements (`ui.js`, `search.js`, `product.js`, `shop.js`, `review.js`) and the backoffice app (`admin.js`) |
 
 ## Data (D1)
@@ -83,3 +84,10 @@ Some values to know:
 ## Deploy
 
 Cloudflare Workers Builds deploys `main` a minute or two after a merge. Its builds for pull-request branches fail, which is known and harmless; GitHub Actions is the check that matters for a pull request.
+
+## Storefront structure ("Le Comptoir", Dec 2026)
+
+- **Homepage:** a question ("Que cherchez-vous ?"), a search field, and five intents with live counts: first camera, a lens for my camera, video setup, verified used, "I know the model" (focuses the search). Then the stock grid, departments, the verified-used block with one real unit record, and camera systems. Backoffice → Storefront section switches still decide what shows; stock always comes right after the intents.
+- **Intent pages:** `/pour/premier-appareil` (cameras, cheapest first, budget chips, a 3-question guide) and `/pour/video` (stock grouped by step, with one-tap "+ Ajouter" that returns to the same item through the cart's `ret` field, limited to `/pour/...`). "A lens for my camera" is `/systeme`.
+- **Compare:** cameras and lenses get a ▯▯ button (cookie `tm_cmp`, 3 max, `public/ui.js`); `/comparer?ids=1,2,3` shows price, condition, stock, mount, sensor, shutter count, warranty and every spec-sheet line, differences marked. Only data entered in the backoffice.
+- **Product page:** answers in order: what it is, price and stock, buy, the essentials, condition report (used), compatibility and kit, guarantees, details (spec sheet folded). The sticky phone buy bar shows whenever the main buttons are off screen.

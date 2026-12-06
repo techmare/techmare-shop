@@ -10,7 +10,7 @@ import { rank } from "./search.js";
 import { enrich, FAMILIES, TYPES, MOUNTS, SENSORS, familyBySlug, typeBySlug, familyUrl, typeUrl, brandSlug } from "./catalog.js";
 import { findCandidates, fetchForImport } from "./commons.js";
 import { guidesIndex, guidePage, GUIDES } from "./guides.js";
-import { readSite, cleanSite, siteForm, SECTIONS } from "./site.js";
+import { readSite, cleanSite, siteForm, SECTIONS, warrantyUsed } from "./site.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 
 // In-memory copies below are dropped as soon as any instance writes (shared stamp, see db.bump). The stamp is read
@@ -106,7 +106,7 @@ export default {
     // Only product and review photos may be shared: every other response (pages carry the cart count,
     // "in your cart" marks, recently viewed items) is marked private so the edge never stores it.
     const path = new URL(request.url).pathname;
-    const sharable = out.status === 200 && (/^\/r?img\/\d+(\/[tm])?$/.test(path) || path === views.CSS_URL);
+    const sharable = out.status === 200 && (/^\/r?img\/\d+(\/[tm])?$/.test(path) || path === views.CSS_URL || path === views.STORE_CSS_URL);
     if (!sharable && !/\b(private|no-store)\b/.test(out.headers.get("cache-control") || ""))
       out.headers.set("cache-control", "private, no-cache");
     return out;
@@ -120,8 +120,10 @@ async function route(request, env, ctx) {
   // The stylesheet. The current fingerprint is cached for a year; any other one (a page opened before a deploy)
   // still gets today's CSS, but not cached, so it never sticks.
   if (/^\/s\/[0-9a-z]+\.css$/.test(path)) {
-    const current = path === views.CSS_URL;
-    return new Response(views.CSS, { headers: { "content-type": "text/css; charset=utf-8", "cache-control": current ? "public, max-age=31536000, immutable" : "no-cache" } });
+    // Two stylesheets: the store's (store.css) and the backoffice's (style.css). An unknown fingerprint gets the store's.
+    const admin = path === views.CSS_URL;
+    const current = admin || path === views.STORE_CSS_URL;
+    return new Response(admin ? views.CSS : views.STORE_CSS, { headers: { "content-type": "text/css; charset=utf-8", "cache-control": current ? "public, max-age=31536000, immutable" : "no-cache" } });
   }
   await db.ensureSchema(env.DB);
 
@@ -183,6 +185,8 @@ async function route(request, env, ctx) {
           best,
           used: list.filter((p) => p.condition === "occasion").slice(0, 12), occCount: snap.occ,
           fresh: list.slice(0, 12), total: list.length,
+          // For the counter (intents with live counts), the rayons and the camera systems.
+          list, mounts: snap.mounts, famSnap: snap.fam, deals: snap.deals, occ: snap.occ,
           promoImg: site.promo.on && site.promo.product ? byId(site.promo.product)?.cover || null : null,
           brands: brandCounts.sort((a, b) => rankOf(a[0]) - rankOf(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 12),
           guideList: GUIDES.map((g) => ({ slug: g.slug, title: g.title })),
@@ -374,7 +378,12 @@ async function route(request, env, ctx) {
       const cityM = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)tm_city=([^;]{1,120})/);
       let savedCity = "";
       try { savedCity = cityM ? decodeURIComponent(cityM[1]).slice(0, 60) : ""; } catch {}
-      return html(views.cartPage(env, c, { rules, fee: db.deliveryFee(rules, savedCity, c.total), savedCity }), 200, headers);
+      // Empty cart: show what's in stock (verified used first) instead of a dead end. Uses the cached menu snapshot.
+      const suggest = c.items.length ? [] : await navSnapshot(env).then((snap) => {
+        const list = snap.list || [];
+        return [...list.filter((p) => p.condition === "occasion"), ...list.filter((p) => p.condition !== "occasion")].slice(0, 8);
+      }).catch(() => []);
+      return html(views.cartPage(env, c, { rules, fee: db.deliveryFee(rules, savedCity, c.total), savedCity, suggest }), 200, headers);
     }
     if (path === "/panier" && method === "POST") {
       const f = await request.formData();
@@ -383,6 +392,9 @@ async function route(request, env, ctx) {
       if (f.get("go") === "stay") {
         const back = String(f.get("back") || "");
         if (/^[a-z0-9-]{1,80}$/.test(back)) return redirect(`/p/${back}?kit=1#kit`, cookie);
+        // Quick add from an intent page (setup vidéo): back to the same page, at the same item.
+        const ret = String(f.get("ret") || "");
+        if (/^\/pour\/[a-z-]{1,40}$/.test(ret)) return redirect(`${ret}?ajoute=1#c${+f.get("id") || 0}`, cookie);
         const p = await db.getProduct(env.DB, { id: +f.get("id") });
         if (p) return redirect(`/p/${p.slug}?ajoute=1`, cookie);
       }
@@ -625,7 +637,11 @@ async function catalogueRoute(request, env, url, path) {
         for (const p of list) n[p.category] = (n[p.category] || 0) + 1;
         return [{ href: "/occasion", label: "Tout", n: null, on: !cat }].concat(Object.entries(FAMILIES).filter(([k]) => n[k] || k === cat).map(([k, f]) => ({ href: `/occasion/${f.slug}`, label: f.short || f.label, n: n[k] || 0, on: k === cat })));
       },
-      sections: `<p class="list-help"><a href="/garantie#etats">Comment on note l'état de l'occasion</a></p>`,
+      sections: `<section class="intent-note" aria-labelledby="occ-t"><h2 id="occ-t">Pourquoi c'est plus sûr qu'entre particuliers</h2><dl>
+  <div><dt>Une fiche par exemplaire</dt><dd>Référence, état noté, déclenchements, points contrôlés et défauts écrits noir sur blanc.</dd></div>
+  <div><dt>Vous testez avant de payer</dt><dd>Paiement au livreur, après l'avoir allumé et essayé. Sinon vous refusez le colis.</dd></div>
+  <div><dt>Garanti ${warrantyUsed(env)} mois</dt><dd>Et 7 jours pour changer d'avis. <a href="/garantie#etats">Comment on note l'état</a></dd></div>
+</dl></section>`,
     });
   }
   if (path === "/boutique")
@@ -676,6 +692,55 @@ async function catalogueRoute(request, env, url, path) {
         return Object.entries(n).map(([k, c]) => ({ href: `${familyUrl(k)}?brand=${encodeURIComponent(brand)}`, label: FAMILIES[k]?.short || FAMILIES[k]?.label || k, n: c }));
       },
     });
+  }
+  // ---------- Intent pages ("Le Comptoir", Dec 2026): what people come to do, built from the live stock ----------
+  if (path === "/pour/premier-appareil") {
+    const cams = (await activeProducts(env)).filter((p) => p.category === "boitier" && p.stock > 0);
+    const kinds = { hybride: "Compact, visée électronique : le choix actuel pour la photo et la vidéo.", reflex: "Visée optique et grande autonomie ; les objectifs d'occasion sont abordables.", action: "Petite et robuste, pour filmer en mouvement ou en vlog." };
+    const present = Object.keys(kinds).filter((t) => cams.some((p) => p.type === t));
+    const ranges = Object.entries(db.PRICE_RANGES).map(([k, [label, a, b]]) => [k, label, cams.filter((p) => p.price >= a && (b == null || p.price <= b)).length]).filter(([, , n]) => n);
+    const f = readFilters(url.searchParams);
+    const note = `<section class="intent-note" aria-labelledby="pa-t">
+  <h2 id="pa-t">Trois questions, et vous avez fait le tri</h2>
+  <dl>
+    <div><dt>1. Quel budget ?</dt><dd><span class="budget">${ranges.map(([k, label, n]) => `<a class="chip${f.price === k ? " on" : ""}" href="/pour/premier-appareil?price=${k}">${views.esc(label)} <span class="n">${n}</span></a>`).join("")}</span></dd></div>
+    <div><dt>2. Quel type ?</dt><dd>${present.map((t) => `<b>${views.esc(TYPES[t].one)}</b> : ${kinds[t]}`).join("<br>")}</dd></div>
+    <div><dt>3. Neuf ou occasion ?</dt><dd>L'occasion vérifiée coûte moins cher, avec la même garantie et le test à la livraison. Un boîtier vendu « + objectif » permet de commencer tout de suite.</dd></div>
+  </dl>
+  <p class="fine left"><a href="/guides/premier-appareil-photo">Lire le guide : choisir son premier appareil</a></p>
+</section>`;
+    return listing(request, env, url, {
+      scope: (p) => p.category === "boitier", crumbs: [["Accueil", "/"], ["Mon premier appareil", "/pour/premier-appareil"]],
+      fixed: url.searchParams.get("sort") ? {} : { sort: "prix-asc" },
+      h1: "Mon premier appareil", intro: "Tous les appareils en stock, du moins cher au plus cher. Neufs et d'occasion vérifiés, testés à la livraison.",
+      seoTitle: "Choisir son premier appareil photo au Maroc", description: "Les appareils photo en stock, du moins cher au plus cher, neufs et d'occasion. Livraison partout au Maroc, paiement à la livraison.",
+      sections: note, listTitle: "Appareils en stock",
+    });
+  }
+  if (path === "/pour/video") {
+    const all = (await activeProducts(env)).filter((p) => p.stock > 0);
+    const steps = [
+      ["Filmer", "Caméras d'action, de vlog et hybrides : regardez la ligne « Vidéo » de chaque fiche.", all.filter((p) => p.category === "boitier" && (p.type === "action" || p.type === "hybride")), "/appareils-photo"],
+      ["Le son", "Un micro change plus une vidéo qu'une nouvelle caméra.", all.filter((p) => p.category === "audio"), "/audio"],
+      ["La lumière", "Une LED bien placée suffit pour une interview ou un tournage en intérieur.", all.filter((p) => p.category === "eclairage"), "/eclairage"],
+      ["La stabilité", "Trépied pour les plans fixes, stabilisateur pour le mouvement.", all.filter((p) => p.category === "support"), "/supports"],
+      ["Énergie et stockage", "Batteries de rechange et cartes rapides pour ne jamais couper une prise.", all.filter((p) => p.type === "batterie" || p.type === "carte"), "/accessoires"],
+    ].filter(([, , list]) => list.length);
+    const inCart = new Set([...cart.readCart(request).keys()].map(Number));
+    const added = url.searchParams.has("ajoute") ? `<div class="added" role="status">✓ Ajouté au panier. Continuez votre setup, ou <a href="/panier">voir le panier</a>.</div>` : "";
+    const sections = added + steps.map(([t, sub, list, more], i) => `<section class="setup-step"><div class="sys-group-head"><h2><span class="step-n">${i + 1}</span>${views.esc(t)} <span class="count">${list.length}</span></h2><a class="link" href="${more}">Tout le rayon</a></div><p>${views.esc(sub)}</p><div class="grid">${views.productCards(list, { quickAdd: { ret: "/pour/video", inCart } })}</div></section>`).join("");
+    return html(views.listingPage(env, [], {
+      origin: url.origin, crumbs: [["Accueil", "/"], ["Setup vidéo", "/pour/video"]], canonical: url.pathname, f: readFilters(new URLSearchParams()), base: url.pathname,
+      h1: "Un setup vidéo", intro: "Ce qu'il faut pour filmer proprement, étape par étape, avec ce qui est en stock aujourd'hui. Ajoutez au panier au fil de la page : vous payez tout à la livraison.",
+      seoTitle: "Setup vidéo : caméra, micro, lumière et stabilisation au Maroc", description: "Caméra, micro, lumière, trépied et stabilisateur en stock. Livraison partout au Maroc, paiement à la livraison.",
+      sections: sections || `<div class="empty">Rien en stock pour la vidéo en ce moment. <a href="https://wa.me/${env.WHATSAPP}" target="_blank" rel="noopener">Demandez-nous sur WhatsApp</a>.</div>`,
+      noList: true,
+    }));
+  }
+  if (path === "/comparer") {
+    const ids = String(url.searchParams.get("ids") || "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 3);
+    const list = (await db.productsByIds(env.DB, ids)).map(enrich);
+    return html(views.comparePage(env, list, url.origin), 200, NO_STORE);
   }
   if (path === "/systeme") return html(views.systemsIndex(env, (await navSnapshot(env)).mounts, url.origin));
   if ((m = path.match(/^\/systeme\/([a-z-]+)$/)) && MOUNTS[m[1]]) {
