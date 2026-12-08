@@ -80,7 +80,15 @@ How the pieces fit together (request flow, data, checkout, caching, tests): see 
 ## Orders: reopening a cancelled order
 - Cancelling gives the items back to stock. Reopening takes them again, and is refused (HTTP 409, shown as a red message in the backoffice) if an item was sold since: a unique used unit can never sit in two live orders.
 
-## Look: Hybride (Dec 2026)
+## Look: TECHMARE, "La planche contact" (Dec 2026, branch feature/techmare-design-system)
+- **Idea**: an editorial equipment house built on the photographer's contact sheet: numbered sections (`01 — Sélection`), frame ids (`01A`, or a used unit's real reference `TM-U0003`), fine crop marks around photos, and one orange grease-pencil circle for a real editorial pick. Square corners, no shadows.
+- **Colours**: Warm Paper `#F2F0E9`, Carbon `#202326`, White, Mist, Technical Grey (rules only), Annotation Grey (secondary text), Signal Orange (the circle and the logo dot only), Orange Ink `#A84B29` (purchase buttons), Orange Light (accent on dark). All defined once in `public/store.css` §1; components use semantic names (`--bg`, `--fg`, `--action`, `--ok`…).
+- **Type** (self-hosted): Archivo variable (weight and width) for everything readable, IBM Plex Mono for labels, references and specs, Instrument Serif for guide titles and one-line accents, IBM Plex Sans Arabic loaded only when a page contains Arabic. Metric-matched fallback to avoid layout shift.
+- **Components** (`src/views.js`): `secLabel`, `pickMark`, `frameRef`, `availLine`, `keyFacts`/`specRows`, `featuredProduct` (editorial block with the real add-to-basket form), `serviceSheet` (only facts backed by settings, see `docs/commercial-claims.md`).
+- **Showcase**: `/admin/design` (log in first). Every component, fed by the live catalogue.
+- **Search**: suggestions show brand, reference or category, price, availability and condition, with loading and no-result states; a used unit's reference (`TM-U0003`) finds it directly.
+
+## Look: Hybride (Dec 2026, replaced)
 - **Design**: a Swiss poster crossed with a spec sheet. Off-white ground (`#f4f4f1`), black 2px rules, square corners, red (`#e3141b`) for the hero block, deal badges and the order button. The backoffice keeps its own look.
 - **Type**: Inter Tight for big titles and prices, IBM Plex Mono for labels, data, menus and the footer. Both self-hosted in `public/fonts/` (SIL Open Font License, see the `*-OFL.txt` files).
 - **Homepage**: the hero is a red block. The backoffice hero title is split at its last comma: the end becomes the giant line ("… , testé avant de payer."). Under it: [✓] checks built from the warranty and delivery settings, and the hero product as "Occasion de la semaine" with shutter count, grade and saving. Rayons show as a numbered index, brands as one line, and a black 1-2-3 band follows the comparison table.
