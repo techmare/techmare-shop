@@ -190,7 +190,8 @@ async function route(request, env, ctx) {
           list, mounts: snap.mounts, famSnap: snap.fam, deals: snap.deals, occ: snap.occ,
           promoImg: site.promo.on && site.promo.product ? byId(site.promo.product)?.cover || null : null,
           brands: brandCounts.sort((a, b) => rankOf(a[0]) - rankOf(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 12),
-          guideList: GUIDES.map((g) => ({ slug: g.slug, title: g.title })),
+          guideList: GUIDES.map((g) => ({ slug: g.slug, title: g.title, description: g.description })),
+          picks,
         };
       }
       return html(views.homePage(env, products, f, url.origin, {
