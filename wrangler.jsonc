@@ -12,7 +12,7 @@
   // The database is created automatically on the first deploy.
   "d1_databases": [{ "binding": "DB", "database_name": "techmare-shop-db" }],
   "vars": {
-    "SHOP_NAME": "Techmare Camera",
+    "SHOP_NAME": "TECHMARE",
     "WHATSAPP": "212780899022",
     // Shown on product pages and info pages. Change here or in Cloudflare → Settings → Variables.
     "WARRANTY_USED_MONTHS": "12",

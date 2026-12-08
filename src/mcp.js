@@ -270,9 +270,9 @@ async function rpc(m, c) {
       return ok({
         protocolVersion: v,
         capabilities: { tools: {} },
-        serverInfo: { name: "techmare-shop", title: `${c.env.SHOP_NAME || "Techmare Camera"} store`, version: "1.0.0" },
+        serverInfo: { name: "techmare-shop", title: `${c.env.SHOP_NAME || "TECHMARE"} store`, version: "1.0.0" },
         instructions:
-          "Manage the Techmare Camera online store (Morocco, cash on delivery, prices in DH). Customer-facing text such as product names and descriptions must be written in French. Order statuses: new → confirmed → shipped → delivered (or cancelled). Photos can only be added in the web backoffice.",
+          "Manage the TECHMARE online store (Morocco, cash on delivery, prices in DH). Customer-facing text such as product names and descriptions must be written in French. Order statuses: new → confirmed → shipped → delivered (or cancelled). Photos can only be added in the web backoffice.",
       });
     }
     if (isNotification) return null; // notifications/initialized etc.

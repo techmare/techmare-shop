@@ -32,7 +32,8 @@ It has no runtime dependencies. Playwright is a dev dependency, used for tests o
 | `src/policy.js` | Delivery, warranty and FAQ texts built from settings |
 | `src/mcp.js` | Claude connector: OAuth and tools, which use the same `db.js` functions |
 | `src/auth.js`, `src/notify.js`, `src/search.js`, `src/demo.js`, `src/commons.js` | Login and 2FA; Telegram alerts and number formatting; search ranking; demo catalogue; Wikimedia photo import |
-| `public/store.css` | The storefront stylesheet ("Le Comptoir", Cyanotype design system, Dec 2026). Imported as text, served at `/s/<FNV hash>.css` |
+| `public/store.css` | The storefront stylesheet: TECHMARE design system "La planche contact" (Dec 2026). §1 tokens are the only place colours, type, space and motion are set. Imported as text, served at `/s/<FNV hash>.css` |
+| `src/showcase.js` | Internal design-system showcase at `/admin/design` (staff only, noindex), built from the live catalogue and settings |
 | `public/style.css` | The backoffice stylesheet (admin and login pages only), served the same way under its own fingerprint |
 | `public/*.js` | Small progressive enhancements (`ui.js`, `search.js`, `product.js`, `shop.js`, `review.js`) and the backoffice app (`admin.js`) |
 

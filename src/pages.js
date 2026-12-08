@@ -29,11 +29,11 @@ export function infoPage(env, origin, path, rules) {
   if (path === "/a-propos")
     return page(env, origin, path, {
       title: "À propos",
-      description: "Techmare Camera, boutique 100&nbsp;% en ligne de matériel photo et vidéo au Maroc. Testez avant de payer, livraison partout au Maroc.",
+      description: "TECHMARE, boutique 100&nbsp;% en ligne de matériel photo et vidéo au Maroc. Testez avant de payer, livraison partout au Maroc.",
       body: `
 <p class="kicker">À propos</p>
 <h1>Du matériel photo &amp; vidéo, sans prise de risque.</h1>
-<p class="intro">Techmare Camera est une boutique 100&nbsp;% en ligne de matériel photo et vidéo au Maroc. Notre idée est simple : vous permettre d'acheter un appareil, neuf ou d'occasion, sans vous déplacer et sans mauvaise surprise.</p>
+<p class="intro">TECHMARE est une boutique 100&nbsp;% en ligne de matériel photo et vidéo au Maroc. Notre idée est simple : vous permettre d'acheter un appareil, neuf ou d'occasion, sans vous déplacer et sans mauvaise surprise.</p>
 
 <h2>Pourquoi nous faire confiance</h2>
 <ul class="points">

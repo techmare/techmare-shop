@@ -1,0 +1,40 @@
+# Commercial claims — verification report (Phase 3, Dec 2026)
+
+Every customer promise the TECHMARE design shows must trace to a source of truth. This report lists each claim from the Phase 2 concept, where it currently comes from, and whether it is safe to publish as a definitive promise.
+
+Sources checked: `wrangler.jsonc` (vars), `src/site.js` (Backoffice → Storefront settings), `src/db.js` (`deliveryRules`, `deliveryFee`, `placeOrder`), `src/policy.js` (FAQ texts), `src/pages.js` (Livraison & retours, Garantie), `src/views.js` (product trust block), and the owner's own statements to the assistant (Dec 2026). The live delivery and warranty values could not be read directly (no MCP tool returns them), so this report relies on the code, the defaults and the owner's statements.
+
+Status meanings: **Verified** = backed by business logic or an explicit owner statement. **Partial** = part is backed, part is not. **Unverified** = only appears in marketing or page copy.
+
+| # | Claim | Current source | Status | Evidence | Business clarification needed | Safe to publish as a promise? |
+|---|---|---|---|---|---|---|
+| 1 | Cash on delivery (no online payment) | Checkout code | **Verified** | `placeOrder` (src/db.js) stores name, phone, city, address only; there is no payment provider anywhere in the code; FAQ "Dois-je payer en ligne ?" | None | Yes |
+| 2 | Warranty 12 months | Backoffice → Storefront (`site_warranty_new`, `site_warranty_used`), default `WARRANTY_USED_MONTHS = 12` | **Partial** | Owner stated "one year on both new and used". Duration is a setting, rendered via `warrantyNew()` / `warrantyUsed()` | What the warranty covers and excludes (drops, water, misuse?), who honours it for new items (shop or brand), and how a claim works | Duration: yes, **always read from the setting, never hard-coded**. Coverage details: no |
+| 3 | Warranty covers both new and used | Same settings | **Verified** (duration) | Two separate settings, both 12 by owner statement | As #2 | Yes, from settings |
+| 4 | Delivery fee 40 DH | Backoffice → Settings → Delivery (`delivery_default`, per-city, `delivery_free_over`) | **Verified** as a rule, value lives in settings | Owner stated 40 DH for all cities and that the fee should appear only once the customer types a city. `deliveryFee()` computes it; null = announced on the confirmation call | None for the mechanism | Only as the cart computes it. **Do not print "40 DH" as fixed text**; show it from settings, after the city is known |
+| 5 | Delivery everywhere in Morocco | FAQ copy, city list with "Autre ville…" | **Partial** | Checkout accepts any city; no courier coverage data exists in code | Confirm the courier covers every city (including remote areas) | Not as "partout" until confirmed; "Livraison dans tout le Maroc" only after owner confirms |
+| 6 | Delivery in 24 to 72 h | `DELIVERY_DELAY` var in `wrangler.jsonc` | **Partial** | A config default, never confirmed as a commitment; FAQ already softens it ("En général…") | Confirm typical delay and whether it differs for distant cities | Only as an estimate ("en général 24 à 72 h"), never as a guarantee |
+| 7 | Test the equipment before paying, refuse the parcel at no cost | FAQ, product trust block, homepage copy | **Partial** | Consistent with cash on delivery, but nothing in code or courier setup proves the courier lets customers open and test parcels, or who pays the return trip on refusal | Confirm with the courier: opening allowed? waiting time for a camera test? who pays if refused? | Not until confirmed. Existing pages already say it (see "Already live" below) |
+| 8 | Returns within 7 days, refund within 15 days | Hard-coded copy in `src/pages.js` and `src/policy.js` | **Unverified** | No return logic or setting exists; text was written as page copy | Confirm the real return window, condition rules, refund method (cash? transfer?) and delay | No. Link to the Livraison & retours page instead of restating terms |
+| 9 | Defective item: repair, replace or refund | FAQ copy | **Unverified** | Copy only | Confirm the after-sales process | No |
+| 10 | Every used item is inspected, with its own record | Inspection checklist (`src/inspection.js`), "Not inspected" tag in backoffice | **Partial** | Records exist per item, but an item can be published without one | Owner decision: block publishing used items without a record, or keep the warning | Per item only: show "Fiche d'inspection" when the record exists. **No blanket "chaque exemplaire est contrôlé"** |
+| 11 | Inventory reference per used unit (TM-U0003) | `invRef()` in `src/inspection.js` | **Verified** | Derived from the product id, always present for used items | None | Yes |
+| 12 | Shutter count shown for used cameras | `products.shutter_count` | **Verified** when the field is filled | Data field | None | Yes, per item, only when filled |
+| 13 | Free delivery above a threshold | `delivery_free_over` setting | **Verified** mechanism, off unless set | `deliveryFee()` | None | Only when the setting is on, read from it |
+
+## What the design system does with this
+
+- Claims 1, 3, 11, 12: rendered as plain facts.
+- Claims 2 and 4: rendered only from the live settings, through the existing helpers. The new "service sheet" component takes its rows from settings and drops a row whose value is missing.
+- Claims 5, 6, 7, 8, 9: **not** used as headline promises in any new component. The showcase shows them under "À confirmer" with a neutral placeholder.
+- Claim 10: the inspection label appears only on items that have a record.
+
+## Already live before this branch (not changed in Phase 3, flagged)
+
+The current site already publishes claims 5–9 in the FAQ, the Livraison & retours page, the product trust block and the footer. Phase 3 does not rewrite those pages (that is Phase 5 work), but they should be confirmed or softened before launch. Exact places:
+
+- `src/policy.js` — FAQ: test before paying (7), returns 7 days / refund 15 days (8), repair/replace/refund (9), "partout au Maroc" (5)
+- `src/pages.js` — Livraison & retours page and its meta description: 5, 6, 7, 8
+- `src/views.js` `trustBlock` — product pages: 6, 7
+- `src/views.js` `layout` footer and default meta description: 1 (fine), 5
+- `src/site.js` default hero text: 5, 6, 7
