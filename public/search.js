@@ -21,14 +21,17 @@
       list.forEach((el, k) => el.setAttribute("aria-selected", k === active ? "true" : "false"));
       input.setAttribute("aria-activedescendant", list[active].id);
     };
+    const wa = document.querySelector('a[href^="https://wa.me/"]')?.getAttribute("href")?.split("?")[0] || "";
+    const state = (html) => { box.innerHTML = `<li class="s-state" role="status">${html}</li>`; box.hidden = false; input.setAttribute("aria-expanded", "true"); active = -1; };
     const show = (data) => {
       const q = input.value.trim();
       if (!q) return close();
+      if (!data.results.length) return state(`Aucun article ne correspond à « ${esc(q)} ».${wa ? ` <a href="${esc(wa)}?text=${encodeURIComponent(`Bonjour, je cherche : ${q}`)}" target="_blank" rel="noopener">Demandez-nous sur WhatsApp</a>` : ""}`);
       box.innerHTML =
         data.results.map((r, i) => `<li role="option" id="${id}-${i}"><a href="/p/${esc(r.slug)}">
-          <span class="s-img">${r.cover ? `<img src="/img/${r.cover}/t" alt="" width="44" height="44">` : ""}</span>
-          <span class="s-txt"><span class="s-name">${esc(r.brand ? r.brand + " " : "")}${esc(r.name)}</span>
-          <span class="s-meta">${r.sold ? "Vendu" : `${fmt(r.price)} DH`}${r.used ? " · Occasion" : ""}</span></span></a></li>`).join("") +
+          <span class="s-img">${r.cover ? `<img src="/img/${r.cover}/t" alt="" width="48" height="48">` : ""}</span>
+          <span class="s-txt"><span class="s-brand">${esc([r.brand, r.ref || r.cat].filter(Boolean).join(" · "))}</span><span class="s-name">${esc(r.name)}</span>
+          <span class="s-meta">${r.sold ? `<span class="avail out">Vendu</span>` : `<span class="s-price">${fmt(r.price)} DH</span><span class="avail">En stock</span>`}${r.used ? `<span>Occasion</span>` : `<span>Neuf</span>`}</span></span></a></li>`).join("") +
         `<li role="option" id="${id}-all" class="s-all"><a href="/?q=${encodeURIComponent(q)}">Voir tous les résultats pour « ${esc(q)} »</a></li>`;
       box.hidden = false; input.setAttribute("aria-expanded", "true"); active = -1;
     };
@@ -37,11 +40,12 @@
       const q = input.value.trim();
       if (q.length < 2) return close();
       timer = setTimeout(async () => {
+        const slow = setTimeout(() => state("Recherche…"), 350);
         try {
           ctrl?.abort(); ctrl = new AbortController();
           const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
           if (res.ok && input.value.trim() === q) show(await res.json());
-        } catch {}
+        } catch {} finally { clearTimeout(slow); }
       }, 160);
     });
     input.addEventListener("keydown", (e) => {

@@ -152,6 +152,12 @@ export function compact(s, brands = []) {
 }
 
 export function rank(products, q) {
+  // A used unit's reference (TM-U0003, tmu3, "u0003") goes straight to that unit.
+  const ref = String(q || "").trim().match(/^(?:tm[\s-]?)?u[\s-]?0*(\d{1,6})$/i);
+  if (ref) {
+    const hit = products.filter((p) => p.condition === "occasion" && p.id === +ref[1]);
+    if (hit.length) return { results: hit, tokens: [], partial: false };
+  }
   q = fromArabic(q);
   const tokens = tokenize(q);
   if (!tokens.length) return { results: products, tokens, partial: false };
