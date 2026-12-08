@@ -12,6 +12,7 @@ import { findCandidates, fetchForImport } from "./commons.js";
 import { guidesIndex, guidePage, GUIDES } from "./guides.js";
 import { readSite, cleanSite, siteForm, SECTIONS, warrantyUsed } from "./site.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
+import { designShowcase } from "./showcase.js";
 
 // In-memory copies below are dropped as soon as any instance writes (shared stamp, see db.bump). The stamp is read
 // at most every STAMP_EVERY ms per instance; the long TTLs are only a safety net.
@@ -300,7 +301,7 @@ async function route(request, env, ctx) {
       return new Response(
         JSON.stringify({
           q,
-          results: (q.trim() ? results : []).slice(0, 6).map((p) => ({ name: p.name, brand: p.brand, price: p.price, slug: p.slug, cover: p.cover, sold: p.stock <= 0, used: p.condition === "occasion" })),
+          results: (q.trim() ? results : []).slice(0, 6).map((p) => ({ name: p.name, brand: p.brand, price: p.price, slug: p.slug, cover: p.cover, sold: p.stock <= 0, used: p.condition === "occasion", ref: p.condition === "occasion" ? `TM-U${String(p.id).padStart(4, "0")}` : "", cat: FAMILIES[p.category]?.label || "" })),
         }),
         { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } }
       );
@@ -909,6 +910,13 @@ async function backoffice(request, env, url, path, method) {
 
   const s = await auth.getSession(DB, request);
 
+  // Design-system showcase: staff only, built from the live catalogue and settings (src/showcase.js).
+  if (path === "/admin/design" && method === "GET") {
+    if (!s) return redirect("/admin");
+    const [products, settings] = await Promise.all([db.listProducts(DB, { all: true }), db.getSettings(DB)]);
+    return html(designShowcase(env, { products, rules: db.deliveryRules(settings) }), 200, NO_STORE);
+  }
+
   if (path === "/admin/logout" && method === "POST") {
     const f = await request.formData();
     if (s && auth.safeEqual(String(f.get("csrf") || ""), s.session.csrf)) {
@@ -1053,7 +1061,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   if (path === "/telegram-test" && method === "POST") {
     ownerOnly();
     const { sendTelegram } = await import("./notify.js");
-    const r = await sendTelegram(env, "✅ Techmare Camera: test alert. Order alerts will arrive here.");
+    const r = await sendTelegram(env, "✅ TECHMARE: test alert. Order alerts will arrive here.");
     return json({ ok: r.ok, error: r.error || "", has_token: !!String(env.TELEGRAM_BOT_TOKEN || "").trim(), has_chat: !!String(env.TELEGRAM_CHAT_ID || "").trim() });
   }
 
