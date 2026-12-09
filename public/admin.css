@@ -347,3 +347,27 @@ body.ops .ops-dot { border-radius: 50% !important; }
 .ops .codes code{font-size:16px;letter-spacing:.06em}
 .ops #nf textarea[name=body]{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.55}
 .ops .t select{min-height:32px;font-size:13px}
+
+/* Phase 4: products table, bulk bar, pager, reports, filters */
+.ops .pthumb.sm{display:block;width:40px;height:40px;border-radius:6px}
+.ops .bulkbar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--ink,#1d2022);color:#fff;padding:10px 14px;border-radius:8px;margin:0 0 12px}
+.ops .bulkbar select,.ops .bulkbar input{min-height:34px;font:inherit;font-size:13px;padding:4px 8px;border-radius:6px;border:0;max-width:220px}
+.ops .bulkbar input{width:90px}
+.ops .bulkbar .linkbtn{color:#fff}
+.ops .pager{display:flex;gap:12px;align-items:center;justify-content:center;margin:12px 0}
+.ops .xrow{display:flex;flex-wrap:wrap;gap:10px;align-items:end;justify-content:space-between}
+.ops form.xrow{justify-content:flex-start;margin:0 0 14px}
+.ops form.xrow input[type=search]{flex:1 1 220px;min-height:38px}
+.ops form.xrow select{min-height:38px}
+.ops .kpis4 .kpi{border:0;border-right:1px solid var(--mist);border-radius:0;background:none}
+.ops .kpis4 .kpi details{font-size:12px;color:var(--annot)}
+.ops .kpis4 .kpi summary{cursor:pointer}
+.ops .kpis4{background:var(--card,#fff);border:1px solid var(--mist);margin-bottom:14px}
+.ops .rbars{height:124px;align-items:flex-end}
+.ops .toast .linkbtn{color:inherit;text-decoration:underline;margin-left:8px;font-weight:700}
+.ops .es-nav{position:sticky;top:0;z-index:4;display:flex;gap:6px;flex-wrap:wrap;background:var(--paper,#f2efe9);padding:8px 0;margin-bottom:6px}
+.ops .es-nav a{font-size:12px;padding:5px 10px;border:1px solid var(--mist);border-radius:999px;text-decoration:none;color:inherit;background:var(--card,#fff)}
+.ops .es{border-top:1px solid var(--mist);padding-top:14px;margin-top:14px;scroll-margin-top:56px}
+.ops .es>h2{font-size:15px;margin:0 0 8px}
+@media (max-width:760px){.ops .kpis4{grid-template-columns:1fr 1fr}}
+.ops .bulkbar[hidden]{display:none}

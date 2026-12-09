@@ -1,7 +1,8 @@
 import * as db from "./db.js";
 import * as views from "./views.js";
 import * as auth from "./auth.js";
-import { notifyNewOrder, fmt } from "./notify.js";
+import { notifyNewOrder, notifySoldOut, notifyFailed, ALERT_KINDS, fmt } from "./notify.js";
+import { BULK_ACTIONS, bulkPlan, bulkApply, bulkUndo, bulkHistory, exportCsv, report, auditSearch, LOG_KINDS } from "./ops4.js";
 import { infoPage, INFO_PAGES } from "./pages.js";
 import { can, permsOf, roleLabel, needs2fa, hidePrivate, ROLES, PERMS } from "./roles.js";
 import * as cart from "./cart.js";
@@ -340,7 +341,7 @@ async function route(request, env, ctx) {
         return html(views.productPage(env, p, url.origin, { alertError: "Trop de demandes, réessayez plus tard." }), 429, NO_STORE);
       if (await db.addStockAlert(env.DB, p.id, name, phone)) {
         const { sendTelegram } = await import("./notify.js");
-        ctx.waitUntil(sendTelegram(env, `🔔 Restock request: ${p.brand} ${p.name}\n👤 ${name || "—"} · ${phone}\nBackoffice: ${url.origin}/admin#products`));
+        ctx.waitUntil(sendTelegram(env, `🔔 Restock request: ${p.brand} ${p.name}\n👤 ${name || "—"} · ${phone}\nBackoffice: ${url.origin}/admin#products`, "restock"));
       }
       return redirect(`/p/${p.slug}?alerte=1#alerte`);
     }
@@ -382,7 +383,7 @@ async function route(request, env, ctx) {
           return html(sellPage(env, { form, error: "Trop de demandes. Écrivez-nous directement sur WhatsApp." }), 429, NO_STORE);
         const ref = await db.createSellRequest(env.DB, form);
         const { sendTelegram } = await import("./notify.js");
-        ctx.waitUntil(sendTelegram(env, `📷 New buy-in request ${ref}\n${form.model} (${form.condition})${form.asking_price ? ` — asks ${form.asking_price} DH` : ""}\n👤 ${form.name} · ${form.phone} · ${form.city}\nBackoffice: ${url.origin}/admin#buyins`));
+        ctx.waitUntil(sendTelegram(env, `📷 New buy-in request ${ref}\n${form.model} (${form.condition})${form.asking_price ? ` — asks ${form.asking_price} DH` : ""}\n👤 ${form.name} · ${form.phone} · ${form.city}\nBackoffice: ${url.origin}/admin#buyins`, "buyin"));
         return html(sellPage(env, { done: ref }), 200, NO_STORE);
       }
     }
@@ -852,7 +853,7 @@ async function placeOrder(request, env, ctx, url) {
   }
   if (!ref) return html(views.cartPage(env, await cart.loadCart(env.DB, cart.readCart(request)), { form, rules, fee, error: "Un article vient d'être vendu. Vérifiez votre panier puis réessayez." }), 409, NO_STORE);
   const order = await db.getOrder(env.DB, ref);
-  ctx.waitUntil(notifyNewOrder(env, order, await db.orderItems(env.DB, order), url.origin));
+  ctx.waitUntil(notifyNewOrder(env, order, await db.orderItems(env.DB, order), url.origin).then(() => notifySoldOut(env, env.DB, order, url.origin)));
   return orderPlaced(ref, form.city);
 }
 
@@ -884,7 +885,7 @@ async function reviewPhotoFrom(file) {
 
 async function notifyReview(env, order, rating, origin) {
   const { sendTelegram } = await import("./notify.js");
-  await sendTelegram(env, `⭐ New review (${rating}/5) for order ${order.ref}\nModerate it: ${origin}/admin#reviews`);
+  await sendTelegram(env, `⭐ New review (${rating}/5) for order ${order.ref}\nModerate it: ${origin}/admin#reviews`, "review");
 }
 
 async function backoffice(request, env, url, path, method) {
@@ -1122,7 +1123,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
         const waiting = (await db.listStockAlerts(DB, id)).filter((a) => !a.notified_at).length;
         if (waiting) {
           const { sendTelegram } = await import("./notify.js");
-          await sendTelegram(env, `📦 ${p.brand} ${p.name} is back in stock — ${waiting} customer${waiting > 1 ? "s" : ""} asked to be told.\nOpen the product in the backoffice to message them: ${url.origin}/admin#products`);
+          await sendTelegram(env, `📦 ${p.brand} ${p.name} is back in stock — ${waiting} customer${waiting > 1 ? "s" : ""} asked to be told.\nOpen the product in the backoffice to message them: ${url.origin}/admin#products`, "backinstock");
         }
       }
       await log("product.updated", `${id} ${p.name} · ${p.price} DH · stock ${p.stock}`);
@@ -1155,6 +1156,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     if (body.status === "annulée" && body.expect && !String(body.reason || "").trim()) throw new HttpError(400, "Give a reason for the cancellation");
     await db.setOrderStatus(DB, +m[1], body.status, { expect: body.expect || null, reason: body.reason, who: user.email });
     await log("order.status", `#${m[1]} → ${STATUS_EN[body.status] || body.status}${body.reason ? ` · ${String(body.reason).slice(0, 80)}` : ""}`);
+    if (body.status === "échec") await notifyFailed(env, await db.orderDetail(DB, +m[1]), body.reason, url.origin);
     return json({ ok: true });
   }
   if ((m = path.match(/^\/orders\/(\d+)\/payment$/)) && method === "PATCH") {
@@ -1460,8 +1462,52 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   // --- audit log (owner only) ---
   if (path === "/audit" && method === "GET") {
     need("audit");
-    const { results } = await DB.prepare(`SELECT * FROM audit_log ORDER BY id DESC LIMIT 200`).all();
-    return json(results);
+    const qp = Object.fromEntries(url.searchParams);
+    return json({ ...(await auditSearch(DB, qp)), kinds: Object.keys(LOG_KINDS) });
+  }
+
+  // --- bulk product changes: preview → apply → undo (src/ops4.js) ---
+  if (path === "/products-bulk" && method === "POST") {
+    need("products");
+    if (body.action === "archive") need("delete");
+    if (body.preview) return json({ rows: await bulkPlan(DB, body), actions: BULK_ACTIONS });
+    const r = await bulkApply(DB, body, user.email);
+    NAV.at = 0;
+    await log("bulk.applied", `${BULK_ACTIONS[body.action]}${body.value ? ` (${String(body.value).slice(0, 20)})` : ""}: ${r.changed} product${r.changed > 1 ? "s" : ""}`);
+    return json(r);
+  }
+  if (path === "/products-bulk" && method === "GET") { need("products"); return json({ history: await bulkHistory(DB), actions: BULK_ACTIONS }); }
+  if ((m = path.match(/^\/products-bulk\/(\d+)\/undo$/)) && method === "POST") {
+    need("products");
+    const r = await bulkUndo(DB, +m[1], user.email);
+    NAV.at = 0;
+    await log("bulk.undone", `change ${m[1]}: ${r.restored} restored${r.kept.length ? `, ${r.kept.length} kept (edited since)` : ""}`);
+    return json(r);
+  }
+
+  // --- CSV exports (orders need « orders »; products and stock need « products »; costs only with « costs ») ---
+  if ((m = path.match(/^\/export\/(orders|products|stock)\.csv$/)) && method === "GET") {
+    need(m[1] === "orders" ? "orders" : "products");
+    const { name, csv } = await exportCsv(DB, m[1], { from: url.searchParams.get("from"), to: url.searchParams.get("to"), costs: can(user, "costs") });
+    await log("export.csv", name);
+    return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" } });
+  }
+
+  // --- reports ---
+  if (path === "/reports" && method === "GET") {
+    need("orders");
+    return json(await report(DB, { from: url.searchParams.get("from"), to: url.searchParams.get("to"), costs: can(user, "costs") }));
+  }
+
+  // --- Telegram alerts: which kinds are sent ---
+  if (path === "/alert-kinds" && method === "GET") { need("commerce"); const st = await db.getSettings(DB); return json({ kinds: ALERT_KINDS, off: String(st.alerts_off || "").split(",").filter(Boolean) }); }
+  if (path === "/alert-kinds" && method === "PUT") {
+    need("commerce");
+    const off = (Array.isArray(body.off) ? body.off : []).filter((k) => ALERT_KINDS[k]);
+    await db.saveSettings(DB, { alerts_off: off.join(",") });
+    siteCache.at = 0;
+    await log("alerts.updated", off.length ? `off: ${off.join(", ")}` : "all on");
+    return json({ off });
   }
 
   throw new HttpError(404, "Not found");

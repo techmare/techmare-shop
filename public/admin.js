@@ -38,9 +38,11 @@ let productFilter = { q: "", view: "all" };
 let reviewFilter = "pending";
 let buyFilter = "";
 let showAllSessions = false;
-let auditShown = 40, auditSec = false;
 let todayDays = 30;
 let stockPick = 0;
+let productPage = 0, picked = new Set();
+let reportRange = { days: 30 };
+let auditQ = { q: "", who: "", kind: "" };
 const tabsEl = document.getElementById("tabs");
 // What this role may do (src/roles.js). The server checks every call; this only hides what can't be used.
 const PERM = new Set(user.perms || []);
@@ -82,13 +84,40 @@ function toast(msg, bad) {
   setTimeout(() => t.remove(), 3200);
 }
 
+// CSV download (the session cookie and token stay in the request; nothing goes through a third party).
+async function download(path) {
+  const res = await fetch("/api/admin" + path, { headers: { "X-CSRF-Token": csrf }, credentials: "same-origin" });
+  if (!res.ok) { const d = await res.json().catch(() => ({})); return toast(d.error || "Export failed", true); }
+  const name = (res.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || "export.csv";
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await res.blob()), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(`${name} downloaded`);
+}
+const isoDay = (d) => d.toISOString().slice(0, 10);
+// A small panel under the page title: dates (for orders and stock moves) and a Download button.
+function exportPanel(kind, label, dated) {
+  const old = app.querySelector("#xpanel");
+  if (old) return old.remove();
+  app.querySelector(".ph").insertAdjacentHTML("afterend", `<form class="k" id="xpanel"><div class="kb"><div class="xrow">
+    ${dated ? `<label class="f">From<input type="date" name="from" value="${daysAgo(29)}" required></label><label class="f">To<input type="date" name="to" value="${daysAgo(0)}" required></label>` : ""}
+    <button class="b p" type="submit">Download ${esc(label)} (CSV)</button></div>
+    <p class="m">${kind === "orders" ? "Includes customer names, phones and addresses: keep the file private and delete it when you're done." : kind === "products" && !may("costs") ? "Costs and serials are not included for your role." : "Opens in Excel, Numbers or Google Sheets."}</p></div></form>`);
+  app.querySelector("#xpanel").onsubmit = (e) => {
+    e.preventDefault();
+    const q = dated ? "?" + new URLSearchParams(Object.fromEntries(new FormData(e.target))) : "";
+    download(`/export/${kind}.csv${q}`);
+  };
+}
+const daysAgo = (n) => isoDay(new Date(Date.now() - n * 864e5));
+
 // ---------- Navigation: sidebar groups; #page or #page/id in the address ----------
 const NAV = [
   ["", [["today", "Today", showToday, may("orders") || may("products") || may("units")]]],
   ["Sell", [["orders", "Orders", showOrders, may("orders")], ["reviews", "Reviews", showReviews, may("reviews")]]],
   ["Stock", [["products", "Products", showProducts, may("products")], ["units", "Used units", showUnits, may("units")], ["inventory", "Inventory", showInventory, may("products")], ["buyins", "Buy-ins", showBuyins, may("buyins")]]],
   ["Storefront", [["storefront", "Homepage", showStorefront, may("content")], ["notes", "Notes", showNotes, may("content")], ["pages", "Pages", showPages, may("content")]]],
-  ["Insight", [["audit", "Activity log", showAudit, may("audit")]]],
+  ["Insight", [["reports", "Reports", showReports, may("orders")], ["audit", "Activity log", showAudit, may("audit")]]],
   ["Settings", [["settings", "Commerce", showSettings, may("commerce")], ["team", "Team & roles", showTeam, may("team")], ["security", "My security", showSecurity, true]]],
 ].map(([g, items]) => [g, items.filter((x) => x[3])]).filter(([, items]) => items.length);
 const TABS = NAV.flatMap(([, items]) => items);
@@ -203,7 +232,7 @@ async function showOrders() {
   const cnt = (k) => (k === "open" ? ["nouvelle", "confirmée", "expédiée", "échec"] : k ? k.split(",") : []).reduce((a, s) => a + (t.byStatus[s] || 0), 0);
   const items = (o) => (o.items || []).length > 1 ? `${esc(o.items[0].name)} + ${o.items.length - 1}` : esc(o.product_name);
   app.innerHTML = `
-  ${head("Sell / Orders", "Orders", "Confirm, hand to the courier, deliver. Each row shows its next step.")}
+  ${head("Sell / Orders", "Orders", "Confirm, hand to the courier, deliver. Each row shows its next step.", `<button class="b q" id="oexp">Export CSV…</button>`)}
   <div class="tabsb" role="tablist">${ORDER_TABS.map(([k, l]) => `<button role="tab" aria-selected="${k === orderFilter.status}" data-st="${k}">${l}${k && !/livrée|annulée/.test(k) ? ` <span class="n">${cnt(k)}</span>` : ""}</button>`).join("")}</div>
   <div class="filters one"><input type="search" id="oq" placeholder="TM-… ref, name, phone or city" value="${esc(orderFilter.q)}" aria-label="Search orders"></div>
   ${orders.length ? `<section class="k">${tbl(["Order", "Placed", "Customer", "City", "Items", "Total", "Payment", "Status", "Waiting", "Next step"],
@@ -214,6 +243,7 @@ async function showOrders() {
     : `<p class="empty">No orders here.</p>`}
   <p class="fine">Waiting turns amber after 3 h without confirmation. Cash on delivery stays « pending » until the shop has the courier's cash.</p>`;
   let timer;
+  app.querySelector("#oexp").onclick = () => exportPanel("orders", "orders", true);
   app.querySelector("#oq").oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { orderFilter.q = e.target.value.trim(); showOrders().then(() => { const i = app.querySelector("#oq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 400); };
   app.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { orderFilter.status = b.dataset.st; showOrders(); }));
   app.querySelectorAll("[data-row]").forEach((r) => (r.onclick = (e) => { if (!e.target.closest("button,a")) go("order/" + r.dataset.row); }));
@@ -340,7 +370,7 @@ async function showInventory() {
   const pick = products.find((p) => p.id === stockPick);
   const RE = { order: "Order", cancelled: "Order cancelled", returned: "Parcel returned", reopened: "Order re-opened", edit: "Changed in product form", ...reasons };
   app.innerHTML = `
-  ${head("Stock / Inventory", "Inventory", "Stock changes through orders, or an adjustment with a reason. Every change is in the ledger.")}
+  ${head("Stock / Inventory", "Inventory", "Stock changes through orders, or an adjustment with a reason. Every change is in the ledger.", `<button class="b q" id="sexp">Export moves…</button>`)}
   <div class="split">
     <section class="k"><div class="kh"><h2>Stock now</h2><span class="m">On hand = available + in open orders</span></div>
       ${tbl(["Product", "Ref", "On hand", "In orders", "Available", "Waiting", ""], products.map((p) => tr([
@@ -364,6 +394,7 @@ async function showInventory() {
   const sel = app.querySelector("#adjp"), ch = app.querySelector("#adjc"), nn = app.querySelector("#adjn");
   const calc = () => { const p = products.find((x) => x.id === +sel.value); const c = parseInt(ch.value.replace(/\s/g, ""), 10); nn.textContent = p ? (isNaN(c) ? p.stock : p.stock + c) : "—"; nn.className = "n big" + (p && p.stock + (c || 0) < 0 ? " ba" : ""); };
   sel.onchange = () => { stockPick = +sel.value || 0; showInventory(); };
+  app.querySelector("#sexp").onclick = () => exportPanel("stock", "stock moves", true);
   ch.oninput = calc;
   app.querySelectorAll("[data-adj]").forEach((b) => (b.onclick = () => { stockPick = +b.dataset.adj; showInventory().then(() => app.querySelector("#adjc").focus()); }));
   app.querySelectorAll("[data-wait]").forEach((a) => (a.onclick = async (e) => { e.preventDefault(); editProduct(await api(`/products/${a.dataset.wait}`)); }));
@@ -409,27 +440,62 @@ async function showProducts() {
   const [all, arch] = await Promise.all([api("/products"), may("delete") ? api("/products?archived=1") : []]);
   if (archived) return showArchived(arch);
   const q = pnorm(productFilter.q);
-  const products = all.filter(PVIEWS[productFilter.view][1]).filter((p) => !q || q.split(/\s+/).every((w) => pnorm(`${p.brand} ${p.name} ${categories[p.category]}`).includes(w)));
+  const products = all.filter(PVIEWS[productFilter.view][1]).filter((p) => !q || q.split(/\s+/).every((w) => pnorm(`${p.brand} ${p.name} ${categories[p.category]} ${ref(p)}`).includes(w)));
+  // 50 per page; the selection survives page changes and filters (cleared after a bulk change).
+  const PER = 50, pages = Math.max(1, Math.ceil(products.length / PER));
+  productPage = Math.min(productPage, pages - 1);
+  const pageRows = products.slice(productPage * PER, productPage * PER + PER);
+  for (const id of picked) if (!all.some((p) => p.id === id)) picked.delete(id);
   app.innerHTML = `
-    ${head("Stock / Products", "Products", `${all.length} products · ${all.filter((p) => p.active).length} on the store. Stock changes in Inventory.`, `<button class="b p" id="add">+ New product</button>`)}
+    ${head("Stock / Products", "Products", `${all.length} products · ${all.filter((p) => p.active).length} on the store. Stock changes in Inventory.`, `<button class="b q" id="pexp">Export…</button><button class="b p" id="add">+ New product</button>`)}
     ${may("commerce") ? `<div class="demo-bar">${products.some((p) => p.demo)
       ? `<span class="muted">Demo products are online (tagged “demo”). Remove them before sharing the store.</span><span class="row-btns"><button class="mini wa" id="photo-finder">Find real photos</button><button class="mini" id="demo-add">Finish loading</button><button class="mini danger" id="demo-rm">Remove demo products</button></span>`
       : `<span class="muted">Want the store to look full while you photograph real stock?</span><button class="mini" id="demo-add">Add demo products</button>`}</div>` : ""}
     <div class="filters one"><input type="search" id="pq" placeholder="Search products…" value="${esc(productFilter.q)}" aria-label="Search products"></div>
     <div class="seg">${Object.entries(PVIEWS).map(([k, [label, f]]) => { const c = k === "archived" ? arch.length : all.filter(f).length; return k !== "all" && !c && k !== productFilter.view ? "" : `<button data-view="${k}" class="${k === productFilter.view ? "on" : ""}">${label} <span class="n">${c}</span></button>`; }).join("")}</div>
     ${products.length ? "" : `<p class="empty">${all.length ? "No products match." : "No products yet. Add your first one!"}</p>`}
-    <div class="list">${products
-      .map(
-        (p) => `<button class="item prod" data-id="${p.id}">
-        <div class="pthumb">${p.cover ? `<img src="/img/${p.cover}/t" alt="" loading="lazy">` : ""}</div>
-        <div>
-          <div class="item-title">${esc(p.name)}</div>
-          <div class="muted">${fmt(p.price)} DH · ${esc(conditions[p.condition])} · ${p.stock > 0 ? `stock ${p.stock}` : `<span class="tag off">Sold out</span>`}${p.active ? "" : ` <span class="tag">Hidden</span>`}${p.demo ? ` <span class="tag">demo</span>` : ""}${p.condition === "occasion" && !p.own_photos ? ` <span class="tag warn">No own photos</span>` : ""}${p.condition === "occasion" && !p.inspection ? ` <span class="tag">Not inspected</span>` : ""}${p.waiting ? ` <span class="tag warn">🔔 ${p.waiting} waiting</span>` : ""}</div>
-        </div>
-      </button>`
-      )
-      .join("")}</div>`;
+    <div class="bulkbar" id="bulkbar" hidden></div>
+    ${products.length ? `<section class="k">${tbl([`<input type="checkbox" id="pall" aria-label="Select all on this page">`, "", "Product", "Price", "Stock", "Status"],
+      pageRows.map((p) => tr([
+        `<input type="checkbox" data-pick="${p.id}"${picked.has(p.id) ? " checked" : ""} aria-label="Select ${esc(p.name)}">`,
+        `<span class="pthumb sm">${p.cover ? `<img src="/img/${p.cover}/t" alt="" loading="lazy">` : ""}</span>`,
+        `<button class="linkbtn prod" data-id="${p.id}"><b>${esc(`${p.brand ? p.brand + " " : ""}${p.name}`)}</b></button><br><span class="m">${esc(conditions[p.condition])}${ref(p) ? ` · ${ref(p)}` : ""} · ${esc(categories[p.category] || p.category)}</span>`,
+        `${fmt(p.price)} DH${p.old_price ? `<br><s class="m">${fmt(p.old_price)}</s>` : ""}`,
+        p.stock > 0 ? String(p.stock) : chip("Sold out", "ne"),
+        [p.active ? chip("On the store", "ok") : chip("Hidden", "ne"), p.demo ? chip("demo", "wa") : "", p.condition === "occasion" && !p.own_photos ? chip("No own photos", "wa") : "", p.condition === "occasion" && !p.inspection ? chip("Not inspected", "wa") : "", p.waiting ? chip(`${p.waiting} waiting`, "ac") : ""].filter(Boolean).join(" "),
+      ], [3, 4])))}</section>` : ""}
+    ${pages > 1 ? `<div class="pager"><button class="b q sm" id="pprev"${productPage ? "" : " disabled"}>← Previous</button><span class="m">Page ${productPage + 1} of ${pages} · ${products.length} products</span><button class="b q sm" id="pnext"${productPage < pages - 1 ? "" : " disabled"}>Next →</button></div>` : ""}
+    <div id="bulkhist"></div>`;
   app.querySelector("#add").onclick = () => editProduct(null);
+  app.querySelector("#pexp").onclick = () => exportPanel("products", "products", false);
+  const pager = (d) => () => { productPage += d; showProducts(); };
+  app.querySelector("#pprev") && (app.querySelector("#pprev").onclick = pager(-1));
+  app.querySelector("#pnext") && (app.querySelector("#pnext").onclick = pager(1));
+  const drawBulk = () => {
+    const bar = app.querySelector("#bulkbar");
+    bar.hidden = !picked.size;
+    bar.innerHTML = picked.size ? `<b>${picked.size} selected</b><select id="bact" aria-label="Bulk change"><option value="">Change…</option>${Object.entries(BULK).filter(([k]) => k !== "archive" || may("delete")).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select><span id="bval"></span><button class="b p sm" id="bprev" disabled>Preview</button><button class="linkbtn" id="bclear">Clear selection</button>` : "";
+    if (!picked.size) return;
+    const act = bar.querySelector("#bact"), val = bar.querySelector("#bval"), go2 = bar.querySelector("#bprev");
+    act.onchange = () => {
+      val.innerHTML = act.value === "price_pct" ? `<input id="bv" type="number" step="1" min="-90" max="90" placeholder="-10 or 5" aria-label="Percent"> %`
+        : act.value === "price_set" ? `<input id="bv" type="number" min="1" placeholder="DH" aria-label="Price"> DH`
+        : act.value === "category" ? `<select id="bv" aria-label="Category">${Object.entries(categories).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select>` : "";
+      go2.disabled = !act.value;
+    };
+    go2.onclick = () => bulkPreview(act.value, val.querySelector("#bv")?.value ?? "");
+    bar.querySelector("#bclear").onclick = () => { picked.clear(); showProducts(); };
+  };
+  app.querySelectorAll("[data-pick]").forEach((c) => (c.onchange = () => { c.checked ? picked.add(+c.dataset.pick) : picked.delete(+c.dataset.pick); drawBulk(); }));
+  const pall = app.querySelector("#pall");
+  if (pall) { pall.checked = pageRows.length && pageRows.every((p) => picked.has(p.id)); pall.onchange = () => { pageRows.forEach((p) => (pall.checked ? picked.add(p.id) : picked.delete(p.id))); showProducts(); }; }
+  drawBulk();
+  api("/products-bulk").then(({ history }) => {
+    const el = app.querySelector("#bulkhist");
+    if (!el || !history.length) return;
+    el.innerHTML = `<section class="k"><div class="kh"><h2>Recent bulk changes</h2><span class="m">Undo works for 7 days</span></div><ul class="feed">${history.map((h) => `<li><span class="m n">${when(h.created_at)}</span><b>${esc((h.user_email || "").split("@")[0])}</b><span>${esc(BULK[h.action] || h.action)}${h.value ? ` (${esc(h.action === "category" ? categories[h.value] || h.value : h.value + (h.action === "price_pct" ? " %" : " DH"))})` : ""} · ${h.n} product${h.n > 1 ? "s" : ""} ${h.undone_at ? `· <span class="m">undone</span>` : `<button class="linkbtn" data-undo="${h.id}">Undo</button>`}</span></li>`).join("")}</ul></section>`;
+    el.querySelectorAll("[data-undo]").forEach((b) => (b.onclick = () => undoBulk(+b.dataset.undo)));
+  }).catch(() => {});
   let pt;
   const pq = app.querySelector("#pq");
   pq.oninput = () => { clearTimeout(pt); pt = setTimeout(() => { productFilter.q = pq.value; showProducts().then(() => { const i = app.querySelector("#pq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 250); };
@@ -456,6 +522,51 @@ async function showProducts() {
   app.querySelectorAll(".prod").forEach((b) => (b.onclick = async () => editProduct(await api(`/products/${b.dataset.id}`))));
 }
 
+// ---------- Bulk changes: preview (nothing saved) → apply → undo ----------
+const BULK = { show: "Put on the store", hide: "Hide from the store", price_pct: "Change price by %", price_set: "Set price", old_price_clear: "Remove struck-out price", category: "Move to category", archive: "Archive" };
+const BULK_FIELD = { active: (v) => (v ? "On the store" : "Hidden"), price: (v) => `${fmt(v)} DH`, old_price: (v) => (v ? `${fmt(v)} DH` : "—"), category: (v) => categories[v] || v, archived_at: (v) => (v ? "Archived" : "—") };
+async function bulkPreview(action, value) {
+  let rows;
+  try { ({ rows } = await api("/products-bulk", { method: "POST", body: { ids: [...picked], action, value, preview: true } })); }
+  catch (e) { return toast(e.message, true); }
+  const ok = rows.filter((r) => !r.skip), skip = rows.filter((r) => r.skip);
+  const diff = (r) => Object.keys(BULK_FIELD).filter((k) => String(r.before[k] ?? "") !== String(r.after[k] ?? "") && !(k === "archived_at" && !r.before[k] && !r.after[k])).map((k) => `${BULK_FIELD[k](r.before[k])} → <b>${BULK_FIELD[k](r.after[k])}</b>`).join("<br>");
+  app.innerHTML = `${head(`<button class="linkbtn m" id="bback">Products</button> / bulk change`, `${esc(BULK[action])}${value ? ` · ${esc(action === "category" ? categories[value] : value + (action === "price_pct" ? " %" : " DH"))}` : ""}`, `Preview: nothing is saved yet. ${ok.length} product${ok.length === 1 ? "" : "s"} will change${skip.length ? `, ${skip.length} left as they are` : ""}.`, `<button class="b q" id="bcancel">Cancel</button>${ok.length ? `<button class="b p" id="bapply">Apply to ${ok.length}</button>` : ""}`)}
+  ${ok.length ? `<section class="k"><div class="kh"><h2>Will change</h2></div>${tbl(["Product", "Change"], ok.map((r) => tr([esc(r.name), diff(r)])))}</section>` : ""}
+  ${skip.length ? `<section class="k"><div class="kh"><h2>Left as they are</h2></div>${tbl(["Product", "Why"], skip.map((r) => tr([esc(r.name), `<span class="m">${esc(r.skip)}</span>`])))}</section>` : ""}
+  <p class="m">After applying you can undo this change for 7 days from the Products page. Products edited by someone in the meantime are not touched by the undo.</p>`;
+  const back = () => go("products");
+  app.querySelector("#bback").onclick = back;
+  app.querySelector("#bcancel").onclick = back;
+  const ap = app.querySelector("#bapply");
+  if (ap) ap.onclick = async () => {
+    ap.disabled = true;
+    try {
+      const r = await api("/products-bulk", { method: "POST", body: { ids: ok.map((x) => x.id), action, value } });
+      picked.clear();
+      await go("products");
+      undoToast(`${r.changed} product${r.changed > 1 ? "s" : ""} changed${r.skipped ? ` · ${r.skipped} left as they were` : ""}`, r.op);
+    } catch (e) { toast(e.message, true); ap.disabled = false; }
+  };
+}
+function undoToast(msg, op) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.setAttribute("role", "status");
+  t.innerHTML = `${esc(msg)} <button class="linkbtn">Undo</button>`;
+  t.querySelector("button").onclick = () => { t.remove(); undoBulk(op); };
+  document.body.append(t);
+  setTimeout(() => t.remove(), 10000);
+}
+async function undoBulk(op) {
+  if (!confirm("Undo this bulk change?")) return;
+  try {
+    const r = await api(`/products-bulk/${op}/undo`, { method: "POST" });
+    toast(`Undone: ${r.restored} restored${r.kept.length ? ` · ${r.kept.length} kept because they were edited since (${r.kept.slice(0, 3).join(", ")}${r.kept.length > 3 ? "…" : ""})` : ""}`);
+    go("products");
+  } catch (e) { toast(e.message, true); }
+}
+
 function editProduct(p) {
   const isNew = !p;
   p = p || { category: "boitier", condition: "occasion", stock: 1, active: 1, images: [] };
@@ -466,9 +577,13 @@ function editProduct(p) {
   ${head(`Stock / Products${isNew ? "" : ` / ${esc(ref(p) || "#" + p.id)}`}`, isNew ? "New product" : esc(`${p.brand ? p.brand + " " : ""}${p.name}`), isNew ? "" : `${conditions[p.condition]}${ref(p) ? ` · ${ref(p)}` : ""} · ${p.active ? "on the store" : "hidden"}`, `<button class="b q" id="back">← Products</button>`)}
   <p class="banner wa" id="conflict" hidden>! Someone else saved this product while you were editing it. Saving now would overwrite their change. <button type="button" class="b q sm" id="reload">Load their version</button> (your edits on screen will be lost)</p>
   <form class="order" id="pf">
+    <nav class="es-nav" aria-label="Sections">${[["photos", "Photos"], ["what", "What it is"], ["cond", "Condition"], ["price", "Price & stock"], ["text", "Store text"]].map(([k, l]) => `<a href="#" data-es="${k}">${l}</a>`).join("")}</nav>
+    <section class="es" id="es-photos"><h2>Photos</h2>
     <p class="warnbox" id="photo-warn" hidden>No photos of this unit yet: customers see “Photo d'illustration”. Add your own photos of this exact item so buyers can trust it.</p>
     <div class="photos" id="photos"></div>
     <label class="addphoto">+ Add photos<input type="file" accept="image/*" multiple hidden id="files"></label>
+    </section>
+    <section class="es" id="es-what"><h2>What it is</h2>
     <label>Name<input name="name" required maxlength="120" value="${esc(p.name)}" placeholder="A7 III + 28-70mm"></label>
     <div class="two">
       <label>Brand<input name="brand" maxlength="40" value="${esc(p.brand)}" placeholder="Sony"></label>
@@ -483,6 +598,8 @@ function editProduct(p) {
       <span></span>
     </div>
     <label class="compat-only"><span>Fits these cameras <small>(shown as “Compatible avec”)</small></span><input name="compat" maxlength="300" value="${esc(p.compat || "")}" placeholder="A7 III, A7 IV, FX3"></label>
+    </section>
+    <section class="es" id="es-cond"><h2>Condition</h2>
     <div class="two">
       <label>Condition<select name="condition" id="cond">${opt(conditions, p.condition)}</select></label>
       <label>Shutter count<input name="shutter_count" type="number" min="0" inputmode="numeric" value="${p.shutter_count ?? ""}" placeholder="used only"></label>
@@ -496,6 +613,8 @@ function editProduct(p) {
       <label><span>Notes on this unit <small>(in French: small scratch, missing cap…)</small></span><textarea name="notes" rows="2" maxlength="600" placeholder="Petite rayure sur le capot, invisible sur les photos. Bouchon arrière manquant.">${esc(p.notes || "")}</textarea></label>
       <div class="insp" id="insp"></div>
     </fieldset>
+    </section>
+    <section class="es" id="es-price"><h2>Price & stock</h2>
     <div class="two">
       <label>Price (DH)<input name="price" type="number" min="0" inputmode="numeric" required value="${p.price ?? ""}"></label>
       <label><span>Old price <small>(struck out)</small></span><input name="old_price" type="number" min="0" inputmode="numeric" value="${p.old_price ?? ""}"></label>
@@ -504,12 +623,16 @@ function editProduct(p) {
       ${isNew ? `<label>Stock<input name="stock" type="number" min="0" inputmode="numeric" value="${p.stock ?? 1}"></label>` : `<div class="f">Stock<b class="n big">${p.stock}</b><small>${p.condition === "occasion" ? "A single unit: moves with orders." : `<a href="#" id="adjust">Adjust stock with a reason →</a>`}</small></div>`}
       <label>Visibility<select name="active"><option value="1"${p.active ? " selected" : ""}>Online</option><option value="0"${p.active ? "" : " selected"}>Hidden</option></select></label>
     </div>
+    </section>
+    <section class="es" id="es-text"><h2>Store text <small class="m">French</small></h2>
     <label>Description<textarea name="description" rows="6" maxlength="4000" placeholder="Shown to customers in French: condition, what's included, warranty…">${esc(p.description)}</textarea></label>
     <label><span>Spec sheet <small>(one per line, “Label : value”, in French)</small></span><textarea name="specs" rows="5" maxlength="2000" placeholder="Capteur : plein format 33 Mpx&#10;Vidéo : 4K 60p 10 bits&#10;Monture : Sony E&#10;Poids : 658 g">${esc(p.specs || "")}</textarea></label>
+    </section>
     <div class="savebar"><button type="submit" id="save">${isNew ? "Publish" : "Save"}</button></div>
     ${isNew ? "" : `<div class="row-btns"><button type="button" class="mini wa" id="one-photo">Find free photos</button><a class="mini" href="/p/${esc(p.slug)}" target="_blank">View page</a>${may("delete") ? `<button type="button" class="mini danger" id="del">Archive…</button>` : ""}</div><p class="fine">Last saved ${when(p.updated_at || p.created_at)}.</p>`}
   </form>`;
 
+  app.querySelectorAll("[data-es]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); app.querySelector("#es-" + a.dataset.es).scrollIntoView({ behavior: "smooth", block: "start" }); }));
   const photos = app.querySelector("#photos");
   // Used items: warn (never block) while every photo is an imported illustration.
   const credited = new Set((p.credits || []).map((c) => c.id));
@@ -784,7 +907,7 @@ async function showBuyins() {
 
 // ---------- Settings (owner): delivery fees ----------
 async function showSettings() {
-  const [st, com] = await Promise.all([api("/settings"), api("/commerce")]);
+  const [st, com, al] = await Promise.all([api("/settings"), api("/commerce"), api("/alert-kinds")]);
   app.innerHTML = `
   ${head("Settings", "Commerce", "The rules customers read. Each change shows at once on every page that uses it: homepage, product pages, FAQ, delivery and warranty pages.")}
   <form class="order" id="comf">
@@ -821,10 +944,16 @@ async function showSettings() {
   </form>
   <div class="order">
     <h2>Telegram alerts</h2>
-    <p class="fine left">New orders, reviews and buy-in requests are sent to your Telegram. Send a test to check it's working.</p>
+    <p class="fine left">Choose what is sent to your Telegram. Send a test to check it's working.</p>
+    <div class="alert-kinds">${Object.entries(al.kinds).map(([k, l]) => `<label class="tick"><input type="checkbox" data-alert="${k}"${al.off.includes(k) ? "" : " checked"}> <span>${esc(l)}</span></label>`).join("")}</div>
     <button class="primary" id="tg">Send test alert</button>
     <p class="fine left" id="tg-r" role="status"></p>
   </div>`;
+  app.querySelectorAll("[data-alert]").forEach((c) => (c.onchange = async () => {
+    const off = [...app.querySelectorAll("[data-alert]")].filter((x) => !x.checked).map((x) => x.dataset.alert);
+    try { await api("/alert-kinds", { method: "PUT", body: { off } }); toast(c.checked ? `${al.kinds[c.dataset.alert]}: on` : `${al.kinds[c.dataset.alert]}: off`); }
+    catch (e) { toast(e.message, true); c.checked = !c.checked; }
+  }));
   app.querySelector("#tg").onclick = async (e) => {
     const out = app.querySelector("#tg-r");
     e.target.disabled = true; out.textContent = "Sending…";
@@ -1278,6 +1407,10 @@ const ACTIONS = {
   "storefront.published": "Homepage published", "storefront.discarded": "Homepage draft discarded", "storefront.restored": "Older homepage put in the draft",
   "note.created": "Note created", "note.publish": "Note published", "note.hide": "Note hidden", "note.show": "Note shown", "note.discard": "Note draft discarded", "note.restore": "Older note put in the draft", "note.order": "Notes reordered",
   "commerce.updated": "Commerce rules changed",
+  "bulk.applied": "Bulk change", "bulk.undone": "Bulk change undone", "export.csv": "CSV exported", "alerts.updated": "Telegram alerts changed",
+  "order.payment": "Payment updated", "order.event": "Order note or call", "order.delivery": "Delivery details", "stock.adjusted": "Stock adjusted",
+  "product.archived": "Product archived", "product.restored": "Product restored", "unit.intake": "Unit taken in", "unit.updated": "Unit updated", "unit.published": "Unit published", "unit.unpublished": "Unit taken off the store",
+  "import.applied": "CSV import", "media.deleted": "Photo deleted", "media.moved": "Photos moved to R2",
   "product.created": "Product added", "product.updated": "Product edited", "product.deleted": "Product deleted",
   "order.status": "Order status changed", "user.created": "Team member added", "user.deleted": "Team member removed", "user.reset": "Password reset",
   "review.status": "Review moderated", "demo.loaded": "Demo products added", "settings.updated": "Settings changed", "photo.imported": "Photo imported", "buyin.status": "Buy-in request updated", "demo.removed": "Demo products removed", "app.connected": "App connected", "app.revoked": "App disconnected",
@@ -1288,26 +1421,64 @@ const niceDetail = (d) => {
   const parts = [...d.matchAll(/"(\w+)":\s*("((?:[^"\\]|\\.)*)"?|[\d.]+|true|false|null)/g)].map(([, k, raw, str]) => (str !== undefined ? (str.length > 30 ? k : `${k}: ${str}`) : `${k}: ${raw}`));
   return parts.length ? "changed " + parts.join(", ") : d.slice(0, 80);
 };
-async function showAudit() {
-  const all = await api("/audit");
-  const isSec = (a) => /^(login|logout|password|2fa|session|setup|user|app)/.test(a);
-  const filtered = auditSec ? all.filter((r) => isSec(r.action)) : all;
-  const rows = filtered.slice(0, auditShown);
-  app.innerHTML = `
-  <div class="bar"><h2>Activity log</h2></div>
-  <div class="seg"><button data-sec="0" class="${auditSec ? "" : "on"}">Everything</button><button data-sec="1" class="${auditSec ? "on" : ""}">Sign-ins & security</button></div>
-  <div class="list">${rows
-    .map(
-      (r) => `<div class="item log ${r.action.startsWith("login.") && r.action !== "login.ok" ? "warn" : ""}">
-      <div class="item-head"><b>${esc(ACTIONS[r.action] || (r.action.startsWith("mcp.") ? "Claude: " + r.action.slice(4).replace(/_/g, " ") : r.action))}</b><span class="muted">${when(r.created_at)}</span></div>
-      <div class="muted">${esc(r.user_email)}${r.detail ? " · " + esc(niceDetail(r.detail)) : ""}${r.ip ? " · " + esc(r.ip) : ""}</div>
-    </div>`
-    )
-    .join("")}</div>
-  ${filtered.length > auditShown ? `<button class="linkbtn more" id="moreaudit">Show more</button>` : ""}`;
-  app.querySelectorAll("[data-sec]").forEach((b) => (b.onclick = () => { auditSec = b.dataset.sec === "1"; auditShown = 40; showAudit(); }));
-  const m = app.querySelector("#moreaudit");
-  if (m) m.onclick = () => { auditShown += 60; showAudit(); };
+async function showAudit(append) {
+  const params = new URLSearchParams(Object.entries(auditQ).filter(([, v]) => v));
+  if (append) params.set("before", append.next);
+  const r = await api("/audit?" + params);
+  const rows = append ? append.rows.concat(r.rows) : r.rows;
+  const KIND_EN = { security: "Sign-ins & security", orders: "Orders", products: "Products & stock", units: "Used units & buy-ins", storefront: "Storefront", team: "Team", settings: "Settings", claude: "Claude" };
+  app.innerHTML = `${head("Insight", "Activity log", "Who did what, newest first. Kept as long as the store exists.")}
+  <form class="filters xrow" id="af">
+    <input type="search" name="q" placeholder="Search: order ref, product, IP…" value="${esc(auditQ.q)}" aria-label="Search the log">
+    <select name="kind" aria-label="Kind"><option value="">Everything</option>${r.kinds.map((k) => `<option value="${k}"${k === auditQ.kind ? " selected" : ""}>${esc(KIND_EN[k] || k)}</option>`).join("")}</select>
+    <select name="who" aria-label="Person"><option value="">Everyone</option>${r.people.map((p) => `<option${p === auditQ.who ? " selected" : ""}>${esc(p)}</option>`).join("")}</select>
+    <button class="b q sm" type="submit">Filter</button>
+  </form>
+  ${rows.length ? `<section class="k">${tbl(["When", "Who", "What", "Detail", "IP"], rows.map((x) => tr([
+    `<span class="m n">${when(x.created_at)}</span>`,
+    esc((x.user_email || "—").replace(/@.*/, "")),
+    `<span class="${x.action.startsWith("login.") && x.action !== "login.ok" ? "warn" : ""}">${esc(ACTIONS[x.action] || (x.action.startsWith("mcp.") ? "Claude: " + x.action.slice(4).replace(/_/g, " ") : x.action))}</span>`,
+    esc(niceDetail(x.detail || "")).slice(0, 160),
+    `<span class="m">${esc(x.ip || "")}</span>`,
+  ])))}</section>` : `<p class="empty">Nothing matches.</p>`}
+  ${r.next ? `<div class="pager"><button class="b q sm" id="amore">Older →</button></div>` : ""}`;
+  app.querySelector("#af").onsubmit = (e) => { e.preventDefault(); auditQ = Object.fromEntries(new FormData(e.target)); showAudit(); };
+  const more = app.querySelector("#amore");
+  if (more) more.onclick = () => showAudit({ rows, next: r.next });
+}
+
+// ---------- Reports ----------
+const pct = (x) => (x == null ? "—" : `${Math.round(x * 100)} %`);
+async function showReports() {
+  const to = reportRange.to || daysAgo(0), from = reportRange.from || daysAgo(reportRange.days - 1);
+  const r = await api(`/reports?from=${from}&to=${to}`);
+  const D = r.definitions;
+  const kpi = (label, val, def, sub = "") => `<div class="kpi"><p class="m">${label}</p><b class="n">${val}</b>${sub ? `<span class="m">${sub}</span>` : ""}<details><summary>How it's counted</summary><p>${esc(def)}</p></details></div>`;
+  const max = Math.max(1, ...r.days.map((d) => d.revenue));
+  app.innerHTML = `${head("Insight", "Reports", `${from} → ${to} · dates and times in UTC`, `<button class="b q" id="rexp">Export orders…</button>`)}
+  <form class="filters xrow" id="rf">
+    <div class="seg">${[7, 30, 90, 365].map((n) => `<button type="button" data-days="${n}" class="${!reportRange.from && reportRange.days === n ? "on" : ""}">${n === 365 ? "12 months" : n + " days"}</button>`).join("")}</div>
+    <label class="f">From<input type="date" name="from" value="${from}"></label><label class="f">To<input type="date" name="to" value="${to}"></label><button class="b q sm" type="submit">Show</button>
+  </form>
+  <div class="kpis4">
+    ${kpi("Delivered revenue", `${fmt(r.revenue)} DH`, D.revenue, `${r.delivered} order${r.delivered === 1 ? "" : "s"} delivered`)}
+    ${kpi("Cash received", `${fmt(r.cash.amount)} DH`, D.cash, `${r.cash.n} order${r.cash.n === 1 ? "" : "s"}`)}
+    ${kpi("Average delivered order", r.aov == null ? "—" : `${fmt(r.aov)} DH`, D.aov)}
+    ${kpi("Orders placed", fmt(r.placed), D.placed, `${r.cancelled} cancelled`)}
+    ${kpi("Confirmation rate", pct(r.confirmRate), D.confirmRate)}
+    ${kpi("Failed deliveries", pct(r.failRate), D.failRate, `${r.failed} of ${r.shipped} handed to the courier`)}
+    ${r.margin ? kpi("Margin on used units", `${fmt(r.margin.margin)} DH`, D.margin, `${r.margin.withCost} of ${r.margin.units} sold unit${r.margin.units === 1 ? "" : "s"} have a cost${r.margin.sold ? ` · ${pct(r.margin.margin / r.margin.sold)} of their price` : ""}`) : ""}
+  </div>
+  <section class="k"><div class="kh"><h2>Delivered revenue per day</h2><span class="m">Highest day ${fmt(max === 1 ? 0 : max)} DH</span></div><div class="kb"><div class="bars rbars" role="img" aria-label="Delivered revenue per day">${r.days.map((d) => `<span class="bar" data-h="${Math.max(2, Math.round((d.revenue / max) * 120))}" title="${d.d}: ${fmt(d.revenue)} DH, ${d.n} order${d.n === 1 ? "" : "s"}"></span>`).join("")}</div><div class="xrow m"><span>${from}</span><span>${to}</span></div></div></section>
+  <div class="split">
+    <section class="k"><div class="kh"><h2>Top products</h2><span class="m">Delivered orders</span></div>${r.top.length ? tbl(["Product", "Sold", "Revenue"], r.top.map((t) => tr([esc(t.name), String(t.qty), `${fmt(t.revenue)} DH`], [1, 2])), [1, 2]) : `<p class="empty">Nothing delivered in this period.</p>`}</section>
+    <section class="k"><div class="kh"><h2>Cities</h2><span class="m">Delivered orders</span></div>${r.cities.length ? tbl(["City", "Orders", "Revenue"], r.cities.map((c) => tr([esc(title(c.city)), String(c.n), `${fmt(c.revenue)} DH`], [1, 2])), [1, 2]) : `<p class="empty">Nothing delivered in this period.</p>`}</section>
+  </div>
+  <section class="k"><div class="kh"><h2>Orders placed in the period, by status today</h2></div><div class="kb">${Object.keys(r.byStatus).length ? STATUSES.filter((x) => r.byStatus[x]).map((x) => `${chip(STATUS_EN[x], STATUS_CLS[x])} <b class="n">${r.byStatus[x]}</b>`).join(" &nbsp; ") : `<p class="m">No orders in this period.</p>`}</div></section>`;
+  app.querySelectorAll(".rbars [data-h]").forEach((b) => (b.style.height = b.dataset.h + "px"));
+  app.querySelectorAll("[data-days]").forEach((b) => (b.onclick = () => { reportRange = { days: +b.dataset.days }; showReports(); }));
+  app.querySelector("#rf").onsubmit = (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); reportRange = { days: 30, from: f.from, to: f.to }; showReports(); };
+  app.querySelector("#rexp").onclick = () => exportPanel("orders", "orders", true);
 }
 
 // ---------- Used units: intake → inspection → grade → price → unit photos → publish → sold → warranty ----------

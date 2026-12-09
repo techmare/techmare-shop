@@ -442,6 +442,7 @@ const TOOLS = [
     run: async (a, { env, origin, user }) => {
       const o = await orderByRef(env.DB, a.ref);
       await db.setOrderStatus(env.DB, o.id, STATUS_TO_DB[a.status], { who: user?.email ? `${user.email} (Claude)` : "Claude" });
+      if (STATUS_TO_DB[a.status] === "échec") { const { notifyFailed } = await import("./notify.js"); await notifyFailed(env, o, "Marked by Claude", origin); }
       return orderOut(await orderByRef(env.DB, a.ref), origin);
     },
   },
