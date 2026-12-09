@@ -6,7 +6,7 @@ const NO_PHOTOS = "nikon-z6-ii"; // used, still a demo unit: no photos of its ow
 
 test("delivery reads the same on the homepage, a product page, the basket and the policy page", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".pm-facts")).toContainText("40 DH");
+  await expect(page.locator(".pm-journey")).toContainText("40 DH");
   await addToCart(page, "gopro-hero12-black");
   await expect(page.locator(".deliv").first()).toContainText(/40\s?DH partout au Maroc/);
   await page.goto("/panier");

@@ -17,7 +17,7 @@
 
   // Reveal on scroll: only for items that start below the visible area (never hides what's already on screen).
   if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const items = [...document.querySelectorAll(".grid .card-wrap, .kit li, .compare, .photo-wall, .sold-row, .reviews, .similar, .faq details, .pw-grid figure, .spec-sheet, .notes")]
+    const items = [...document.querySelectorAll(".grid .card-wrap, .kit li, .compare, .photo-wall, .sold-row, .reviews, .similar, .pw-grid figure, .spec-sheet, .notes")]
       .filter((el) => el.getBoundingClientRect().top > innerHeight);
     const io = new IntersectionObserver((entries) => {
       for (const en of entries) if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
@@ -187,10 +187,16 @@
     };
     form.addEventListener("submit", (e) => {
       const ok = ["ref", "phone"].map(check).every(Boolean);
-      if (!ok) { e.preventDefault(); e.stopImmediatePropagation(); form.querySelector("[aria-invalid=true]")?.focus(); }
+      if (!ok) { e.preventDefault(); e.stopImmediatePropagation(); form.querySelector("[aria-invalid=true]")?.focus(); return; }
+      // While the page loads, show that something is happening (and avoid double sends).
+      const btn = form.querySelector("[data-busy]");
+      if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); btn.textContent = btn.dataset.busy; }
     }, true);
     ["ref", "phone"].forEach((n) => form.elements[n].addEventListener("blur", () => form.elements[n].value && check(n)));
   });
+
+  // Back from the next page (browser cache): the busy button works again.
+  addEventListener("pageshow", () => document.querySelectorAll("[data-busy][aria-busy]").forEach((b) => { b.disabled = false; b.removeAttribute("aria-busy"); b.textContent = b.dataset.label || "Voir ma commande"; }));
 
   // Bottom bar (phones): mark the tab of the page you're on.
   document.querySelectorAll(".tabbar [data-tab]").forEach((a) => { if (location.pathname === a.dataset.tab) a.setAttribute("aria-current", "page"); });

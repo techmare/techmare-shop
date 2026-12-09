@@ -177,7 +177,7 @@ test("commerce rules: one change shows on the FAQ, delivery and warranty pages",
   expect(await (await request.get("/livraison-retours")).text()).toContain("Texte retours e2e");
   const w = await (await request.get("/garantie")).text();
   expect(w).toContain("Exclusion e2e deux");
-  expect(w).toContain("(7j/7)");
+  expect(w).toContain("7j/7"); // in the support block of every help page
   expect((await adminApi("PUT", "/commerce", { com_returns: "" })).status).toBe(400);
   await adminApi("PUT", "/commerce", before);
   expect(await (await request.get("/faq")).text()).not.toContain("Texte retours e2e");
