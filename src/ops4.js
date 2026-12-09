@@ -17,6 +17,7 @@ export const BULK_ACTIONS = {
   old_price_clear: "Remove struck-out price",
   category: "Move to category",
   archive: "Archive",
+  import: "CSV import",
 };
 const FIELDS = ["active", "price", "old_price", "category", "archived_at"];
 const CATS = ["boitier", "objectif", "audio", "eclairage", "support", "accessoire"];
@@ -34,7 +35,7 @@ async function loadProducts(db, ids) {
 
 // Works out the change for each product: { id, name, before, after, skip } (skip = why it is left alone).
 export async function bulkPlan(db, { ids, action, value }) {
-  if (!BULK_ACTIONS[action]) throw Object.assign(new Error("Unknown action"), { status: 400 });
+  if (!BULK_ACTIONS[action] || action === "import") throw Object.assign(new Error("Unknown action"), { status: 400 });
   const rows = await loadProducts(db, ids);
   const v = String(value ?? "").trim();
   if (action === "price_pct" && !(/^-?\d+(\.\d+)?$/.test(v) && Math.abs(+v) > 0 && Math.abs(+v) <= 90)) throw Object.assign(new Error("Percentage: a number between -90 and 90, not 0"), { status: 400 });
@@ -91,10 +92,15 @@ export async function bulkUndo(db, opId, who) {
   if (op.undone_at) throw Object.assign(new Error("Already undone"), { status: 409 });
   if (Date.now() - new Date(op.created_at.replace(" ", "T") + "Z") > 7 * 864e5) throw Object.assign(new Error("Changes can be undone for 7 days"), { status: 409 });
   const items = JSON.parse(op.items || "[]");
-  const res = items.length ? await db.batch(items.map((r) => db.prepare(
-    `UPDATE products SET active = ?, price = ?, old_price = ?, category = ?, archived_at = ?, updated_at = datetime('now'), version = COALESCE(version, 0) + 1
-     WHERE id = ? AND COALESCE(version, 0) = ?`
-  ).bind(r.before.active, r.before.price, r.before.old_price, r.before.category, r.before.archived_at, r.id, r.version))) : [];
+  // Bulk changes and CSV imports: each item has the fields as they were (only these columns can be
+  // written back), or created: true for a product the import made (undo archives it).
+  const OK = ["active", "price", "old_price", "new_price", "category", "archived_at", "name", "brand", "description"];
+  const res = items.length ? await db.batch(items.map((r) => {
+    if (r.created) return db.prepare(`UPDATE products SET archived_at = datetime('now'), active = 0, updated_at = datetime('now'), version = COALESCE(version, 0) + 1 WHERE id = ? AND COALESCE(version, 0) = ?`).bind(r.id, r.version);
+    const f = Object.keys(r.before).filter((k) => OK.includes(k));
+    return db.prepare(`UPDATE products SET ${f.map((k) => `${k} = ?`).join(", ")}${f.length ? ", " : ""}updated_at = datetime('now'), version = COALESCE(version, 0) + 1 WHERE id = ? AND COALESCE(version, 0) = ?`)
+      .bind(...f.map((k) => r.before[k]), r.id, r.version);
+  })) : [];
   const kept = items.filter((r, i) => !res[i].meta.changes).map((r) => r.name);
   await db.prepare(`UPDATE bulk_ops SET undone_at = datetime('now'), undone_by = ? WHERE id = ?`).bind(who || null, opId).run();
   await bump(db);

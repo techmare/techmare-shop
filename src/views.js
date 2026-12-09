@@ -1461,7 +1461,7 @@ export function adminPage(env, user, csrf) {
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${CSS_URL}">
-<link rel="stylesheet" href="/admin.css?v=21">
+<link rel="stylesheet" href="/admin.css?v=22">
 </head><body class="admin ops">
 <div class="ops-shell">
 <aside class="ops-side" aria-label="Operations">
@@ -1479,7 +1479,7 @@ export function adminPage(env, user, csrf) {
 <main id="app"><p class="empty">Loading…</p></main>
 </div></div>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=26" type="module"></script>
+<script src="/admin.js?v=27" type="module"></script>
 </body></html>`;
 }
 

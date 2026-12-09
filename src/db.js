@@ -203,7 +203,7 @@ export const IMAGE_MIMES = ["image/webp", "image/jpeg", "image/png"];
 let ready = false;
 // Bump SCHEMA_VERSION whenever the setup below changes (new table, column, index or one-time migration).
 // A database already at this version skips the whole setup: one query on a fresh instance instead of ~25.
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 let setup = null;
 export function ensureSchema(db) {
   if (ready) return Promise.resolve();
@@ -263,6 +263,8 @@ async function runSetup(db) {
   await addColumn(db, "products", "grade_reason", "TEXT");
   await addColumn(db, "products", "unit_status", "TEXT");
   await addColumn(db, "users", "recovery", "TEXT");
+  await addColumn(db, "images", "store", "TEXT"); // NULL = bytes in D1, 'r2' = in the PHOTOS bucket (src/media.js)
+  await addColumn(db, "images", "bytes", "INTEGER");
   // Once: orders delivered before payment was tracked are counted as paid (that is how the dashboard counted them).
   const migPay = await db.prepare(`SELECT value FROM settings WHERE key = 'mig_payment'`).first();
   if (!migPay) {
@@ -433,15 +435,6 @@ export async function similarProducts(db, p, limit = 4) {
     .bind(p.id, p.category, p.brand || "~", p.category, p.brand || "~", p.price, limit)
     .all();
   return results;
-}
-
-// size: "full" (1400px), "mid" (800px, falls back to full) or "thumb" (480px square for grids)
-export async function getImage(db, id, size = "full") {
-  const col = size === "thumb" ? "COALESCE(thumb, data)" : size === "mid" ? "COALESCE(mid, data)" : "data";
-  return db.prepare(`SELECT mime, ${col} AS data, (mid IS NOT NULL) AS has_mid, credit_url FROM images WHERE id = ?`).bind(id).first();
-}
-export async function setImageMid(db, id, data) {
-  await db.prepare(`UPDATE images SET mid = ? WHERE id = ? AND mid IS NULL`).bind(data, id).run();
 }
 
 export async function sitemapRows(db) {

@@ -371,3 +371,11 @@ body.ops .ops-dot { border-radius: 50% !important; }
 .ops .es>h2{font-size:15px;margin:0 0 8px}
 @media (max-width:760px){.ops .kpis4{grid-template-columns:1fr 1fr}}
 .ops .bulkbar[hidden]{display:none}
+
+/* Phase 5: media library, import */
+.ops .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.ops .mcard{margin:0;background:var(--card,#fff);border:1px solid var(--mist);display:grid}
+.ops .mcard img{width:100%;aspect-ratio:1;object-fit:cover;background:var(--soft,#eee)}
+.ops .mcard figcaption{display:grid;gap:4px;padding:8px 10px;font-size:13px}
+.ops .mcard .c{justify-self:start}
+.ops ul.tight{margin:0 0 12px;padding-left:18px;display:grid;gap:4px}

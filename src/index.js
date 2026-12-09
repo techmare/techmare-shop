@@ -2,6 +2,8 @@ import * as db from "./db.js";
 import * as views from "./views.js";
 import * as auth from "./auth.js";
 import { notifyNewOrder, notifySoldOut, notifyFailed, ALERT_KINDS, fmt } from "./notify.js";
+import * as media from "./media.js";
+import { importPlan, importApply } from "./importer.js";
 import { BULK_ACTIONS, bulkPlan, bulkApply, bulkUndo, bulkHistory, exportCsv, report, auditSearch, LOG_KINDS } from "./ops4.js";
 import { infoPage, INFO_PAGES } from "./pages.js";
 import { can, permsOf, roleLabel, needs2fa, hidePrivate, ROLES, PERMS } from "./roles.js";
@@ -283,24 +285,7 @@ async function route(request, env, ctx) {
 
     if ((m = path.match(/^\/img\/(\d+)(\/t|\/m)?$/)) && method === "GET") {
       const size = m[2] === "/t" ? "thumb" : m[2] === "/m" ? "mid" : "full";
-      const img = await db.getImage(env.DB, +m[1], size);
-      if (!img || !db.IMAGE_MIMES.includes(img.mime)) return new Response("Not found", { status: 404 });
-      const bytes = Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0));
-      // Medium size missing (older photo): serve the full one briefly cached, and create the medium one
-      // in the background for free Commons photos, so next visitors get the lighter file.
-      const fallback = size === "mid" && !img.has_mid;
-      if (fallback && img.credit_url) {
-        ctx.waitUntil((async () => {
-          try {
-            const { fetchMid } = await import("./commons.js");
-            const mid = await fetchMid(img.credit_url);
-            if (mid && mid.mime === img.mime) await db.setImageMid(env.DB, +m[1], mid.data);
-          } catch {}
-        })());
-      }
-      return new Response(bytes, {
-        headers: { "content-type": img.mime, "cache-control": fallback ? "public, max-age=600" : "public, max-age=31536000, immutable" },
-      });
+      return (await media.serveImage(env, ctx, +m[1], size)) || new Response("Not found", { status: 404 });
     }
 
     if (INFO_PAGES.includes(path) && method === "GET") return html(infoPage(env, url.origin, path, db.deliveryRules(await db.getSettings(env.DB))));
@@ -966,7 +951,16 @@ async function backoffice(request, env, url, path, method) {
   return new Response("Not found", { status: 404 });
 }
 
-async function adminApi(request, env, path, method, { user, session }, ip) {
+// New photos land in D1 with the product; with R2 connected, a few are moved to R2 after each product or unit save.
+async function adminApi(request, env, path, method, s, ip) {
+  const res = await adminRoutes(request, env, path, method, s, ip);
+  if (/^\/(products|units)(\/\d+)?$/.test(path) && method !== "GET" && method !== "DELETE" && media.r2On(env)) {
+    try { await media.moveToR2(env, 8); } catch (e) { console.error("r2 move after save", e); }
+  }
+  return res;
+}
+
+async function adminRoutes(request, env, path, method, { user, session }, ip) {
   const DB = env.DB;
   const body = method === "GET" || method === "DELETE" ? {} : await request.json().catch(() => ({}));
   // Every route names the permission it needs (src/roles.js); the server refuses anything else.
@@ -1482,6 +1476,35 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     const r = await bulkUndo(DB, +m[1], user.email);
     NAV.at = 0;
     await log("bulk.undone", `change ${m[1]}: ${r.restored} restored${r.kept.length ? `, ${r.kept.length} kept (edited since)` : ""}`);
+    return json(r);
+  }
+
+  // --- CSV import: dry run, then import (src/importer.js) ---
+  if (path === "/import/products" && method === "POST") {
+    need("products");
+    if (!body.apply) return json(await importPlan(DB, body.csv));
+    const r = await importApply(DB, body.csv, user.email);
+    NAV.at = 0;
+    await log("import.applied", `${r.created} new, ${r.updated} updated${r.conflicts.length ? `, ${r.conflicts.length} skipped (edited meanwhile)` : ""}`);
+    return json(r);
+  }
+
+  // --- Media library and photo storage (src/media.js) ---
+  if (path.startsWith("/media")) need("products");
+  if (path === "/media" && method === "GET") return json(await media.library(env, Object.fromEntries(url.searchParams)));
+  if ((m = path.match(/^\/media\/(\d+)$/)) && method === "DELETE") {
+    await media.deletePhoto(env, +m[1]);
+    await log("media.deleted", `photo ${m[1]}`);
+    return json({ ok: true });
+  }
+  if (path === "/media/move" && method === "POST") {
+    const r = await media.moveToR2(env, 15);
+    if (r.moved) await log("media.moved", `${r.moved} photo${r.moved > 1 ? "s" : ""} to R2, ${r.left} left`);
+    return json(r);
+  }
+  if (path === "/media/cleanup" && method === "POST") {
+    const r = await media.cleanup(env);
+    await log("media.cleanup", `${r.rows} unused photo${r.rows === 1 ? "" : "s"}, ${r.files} R2 file${r.files === 1 ? "" : "s"}`);
     return json(r);
   }
 
