@@ -1,10 +1,13 @@
 // TECHMARE Operations, phase 1: order moves with a timeline, cash on delivery, stock ledger, save conflicts, archive.
 import { test, expect } from "@playwright/test";
+import { execSync } from "node:child_process";
 import { adminApi, productBySlug, addToCart, checkout, freshPhone, orderByRef, adminPage } from "./helpers.js";
 
 const NEW_ITEM = "sandisk-carte-sd-extreme-pro-128-go"; // new, several in stock
 
 async function placeOrder(page) {
+  // The store allows 5 orders an hour per connection; the whole suite places more. Clear it in the test database only.
+  execSync(`npx wrangler d1 execute DB --local --persist-to .wrangler/e2e --command "DELETE FROM rate_limits WHERE key LIKE 'order:%'"`, { stdio: "ignore" });
   await addToCart(page, NEW_ITEM);
   await checkout(page, { phone: freshPhone() });
   await expect(page).toHaveURL(/\/merci\//);
