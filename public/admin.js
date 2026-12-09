@@ -43,6 +43,7 @@ let stockPick = 0;
 let productPage = 0, picked = new Set();
 let reportRange = { days: 30 };
 let auditQ = { q: "", who: "", kind: "" };
+let mediaQ = { kind: "", q: "", page: 0 };
 const tabsEl = document.getElementById("tabs");
 // What this role may do (src/roles.js). The server checks every call; this only hides what can't be used.
 const PERM = new Set(user.perms || []);
@@ -115,7 +116,7 @@ const daysAgo = (n) => isoDay(new Date(Date.now() - n * 864e5));
 const NAV = [
   ["", [["today", "Today", showToday, may("orders") || may("products") || may("units")]]],
   ["Sell", [["orders", "Orders", showOrders, may("orders")], ["reviews", "Reviews", showReviews, may("reviews")]]],
-  ["Stock", [["products", "Products", showProducts, may("products")], ["units", "Used units", showUnits, may("units")], ["inventory", "Inventory", showInventory, may("products")], ["buyins", "Buy-ins", showBuyins, may("buyins")]]],
+  ["Stock", [["products", "Products", showProducts, may("products")], ["units", "Used units", showUnits, may("units")], ["inventory", "Inventory", showInventory, may("products")], ["buyins", "Buy-ins", showBuyins, may("buyins")], ["media", "Media", showMedia, may("products")]]],
   ["Storefront", [["storefront", "Homepage", showStorefront, may("content")], ["notes", "Notes", showNotes, may("content")], ["pages", "Pages", showPages, may("content")]]],
   ["Insight", [["reports", "Reports", showReports, may("orders")], ["audit", "Activity log", showAudit, may("audit")]]],
   ["Settings", [["settings", "Commerce", showSettings, may("commerce")], ["team", "Team & roles", showTeam, may("team")], ["security", "My security", showSecurity, true]]],
@@ -447,7 +448,7 @@ async function showProducts() {
   const pageRows = products.slice(productPage * PER, productPage * PER + PER);
   for (const id of picked) if (!all.some((p) => p.id === id)) picked.delete(id);
   app.innerHTML = `
-    ${head("Stock / Products", "Products", `${all.length} products · ${all.filter((p) => p.active).length} on the store. Stock changes in Inventory.`, `<button class="b q" id="pexp">Export…</button><button class="b p" id="add">+ New product</button>`)}
+    ${head("Stock / Products", "Products", `${all.length} products · ${all.filter((p) => p.active).length} on the store. Stock changes in Inventory.`, `<button class="b q" id="pexp">Export…</button><button class="b q" id="pimp">Import CSV…</button><button class="b p" id="add">+ New product</button>`)}
     ${may("commerce") ? `<div class="demo-bar">${products.some((p) => p.demo)
       ? `<span class="muted">Demo products are online (tagged “demo”). Remove them before sharing the store.</span><span class="row-btns"><button class="mini wa" id="photo-finder">Find real photos</button><button class="mini" id="demo-add">Finish loading</button><button class="mini danger" id="demo-rm">Remove demo products</button></span>`
       : `<span class="muted">Want the store to look full while you photograph real stock?</span><button class="mini" id="demo-add">Add demo products</button>`}</div>` : ""}
@@ -468,13 +469,14 @@ async function showProducts() {
     <div id="bulkhist"></div>`;
   app.querySelector("#add").onclick = () => editProduct(null);
   app.querySelector("#pexp").onclick = () => exportPanel("products", "products", false);
+  app.querySelector("#pimp").onclick = () => showImport();
   const pager = (d) => () => { productPage += d; showProducts(); };
   app.querySelector("#pprev") && (app.querySelector("#pprev").onclick = pager(-1));
   app.querySelector("#pnext") && (app.querySelector("#pnext").onclick = pager(1));
   const drawBulk = () => {
     const bar = app.querySelector("#bulkbar");
     bar.hidden = !picked.size;
-    bar.innerHTML = picked.size ? `<b>${picked.size} selected</b><select id="bact" aria-label="Bulk change"><option value="">Change…</option>${Object.entries(BULK).filter(([k]) => k !== "archive" || may("delete")).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select><span id="bval"></span><button class="b p sm" id="bprev" disabled>Preview</button><button class="linkbtn" id="bclear">Clear selection</button>` : "";
+    bar.innerHTML = picked.size ? `<b>${picked.size} selected</b><select id="bact" aria-label="Bulk change"><option value="">Change…</option>${Object.entries(BULK).filter(([k]) => k !== "import" && (k !== "archive" || may("delete"))).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select><span id="bval"></span><button class="b p sm" id="bprev" disabled>Preview</button><button class="linkbtn" id="bclear">Clear selection</button>` : "";
     if (!picked.size) return;
     const act = bar.querySelector("#bact"), val = bar.querySelector("#bval"), go2 = bar.querySelector("#bprev");
     act.onchange = () => {
@@ -493,7 +495,7 @@ async function showProducts() {
   api("/products-bulk").then(({ history }) => {
     const el = app.querySelector("#bulkhist");
     if (!el || !history.length) return;
-    el.innerHTML = `<section class="k"><div class="kh"><h2>Recent bulk changes</h2><span class="m">Undo works for 7 days</span></div><ul class="feed">${history.map((h) => `<li><span class="m n">${when(h.created_at)}</span><b>${esc((h.user_email || "").split("@")[0])}</b><span>${esc(BULK[h.action] || h.action)}${h.value ? ` (${esc(h.action === "category" ? categories[h.value] || h.value : h.value + (h.action === "price_pct" ? " %" : " DH"))})` : ""} · ${h.n} product${h.n > 1 ? "s" : ""} ${h.undone_at ? `· <span class="m">undone</span>` : `<button class="linkbtn" data-undo="${h.id}">Undo</button>`}</span></li>`).join("")}</ul></section>`;
+    el.innerHTML = `<section class="k"><div class="kh"><h2>Recent bulk changes</h2><span class="m">Undo works for 7 days</span></div><ul class="feed">${history.map((h) => `<li><span class="m n">${when(h.created_at)}</span><b>${esc((h.user_email || "").split("@")[0])}</b><span>${esc(BULK[h.action] || h.action)}${h.value ? ` (${esc(h.action === "category" ? categories[h.value] || h.value : h.action === "import" ? h.value : h.value + (h.action === "price_pct" ? " %" : " DH"))})` : ""} · ${h.n} product${h.n > 1 ? "s" : ""} ${h.undone_at ? `· <span class="m">undone</span>` : `<button class="linkbtn" data-undo="${h.id}">Undo</button>`}</span></li>`).join("")}</ul></section>`;
     el.querySelectorAll("[data-undo]").forEach((b) => (b.onclick = () => undoBulk(+b.dataset.undo)));
   }).catch(() => {});
   let pt;
@@ -522,8 +524,120 @@ async function showProducts() {
   app.querySelectorAll(".prod").forEach((b) => (b.onclick = async () => editProduct(await api(`/products/${b.dataset.id}`))));
 }
 
+// ---------- CSV import: dry run, then import ----------
+const FIELD_EN = { name: "Name", brand: "Brand", category: "Category", price: "Price", old_price: "Struck-out price", new_price: "New price", stock: "Stock", active: "On the store", description: "Description" };
+const showVal = (f, v) => (v == null || v === "" ? "—" : f === "active" ? (v ? "yes" : "no") : f === "category" ? categories[v] || v : /price/.test(f) ? `${fmt(v)} DH` : f === "description" ? `${String(v).slice(0, 40)}${String(v).length > 40 ? "…" : ""}` : String(v));
+function showImport() {
+  history.replaceState(null, "", "#products");
+  app.innerHTML = `${head(`<button class="linkbtn m" id="iback">Products</button> / import`, "Import products from a CSV", "Start from Products → Export, change the cells you need in Excel or Google Sheets, and bring the file back here. You see every change before anything is saved.")}
+  <section class="k"><div class="kb">
+    <ul class="m tight">
+      <li>A row with an <b>ID</b> updates that product: name, brand, category, prices, stock, on the store, description. Empty cells are left as they are.</li>
+      <li>A row <b>without ID</b> creates a new product (new gear only: used units come in through Used units).</li>
+      <li>Stock changes go to the stock ledger as « Correction · CSV import ». A used unit is only put online if it's ready (inspection, grade, 3 photos).</li>
+      <li>You can undo an import for 7 days from the Products page (new products are archived; stock corrections stay in the ledger).</li>
+    </ul>
+    <label class="addphoto">Choose a CSV file<input type="file" accept=".csv,text/csv" hidden id="icsv"></label>
+    <p class="m" id="iname"></p>
+  </div></section>
+  <div id="iplan"></div>`;
+  app.querySelector("#iback").onclick = () => go("products");
+  let text = "";
+  app.querySelector("#icsv").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (f.size > 1_000_000) return toast("File too big (1 MB maximum)", true);
+    text = await f.text();
+    app.querySelector("#iname").textContent = `${f.name} · checking…`;
+    try {
+      const plan = await api("/import/products", { method: "POST", body: { csv: text } });
+      app.querySelector("#iname").textContent = f.name;
+      drawPlan(plan);
+    } catch (err) { app.querySelector("#iname").textContent = f.name; toast(err.message, true); }
+  };
+  const drawPlan = (plan) => {
+    const c = plan.counts;
+    const changed = plan.rows.filter((r) => r.action !== "same");
+    app.querySelector("#iplan").innerHTML = `<section class="k"><div class="kh"><h2>Dry run · nothing saved yet</h2>
+      <div class="ph-act">${c.error ? "" : c.create + c.update ? `<button class="b p" id="igo">Import: ${c.create} new, ${c.update} updated</button>` : ""}</div></div>
+      <div class="kb"><p>${chip(`${c.create} new`, "ac")} ${chip(`${c.update} to update`, "ink")} ${chip(`${c.same} unchanged`, "ne")} ${c.error ? chip(`${c.error} with errors`, "ba") : ""}</p>
+      ${c.error ? `<p class="banner wa">Fix the rows with errors in your file and choose it again. Nothing is imported while there are errors.</p>` : ""}
+      ${plan.unknown.length ? `<p class="m">Columns ignored: ${plan.unknown.map(esc).join(", ")}.</p>` : ""}</div>
+      ${changed.length ? tbl(["Line", "Product", "What happens"], changed.map((r) => tr([
+        `<span class="m n">${r.line}</span>`,
+        esc(r.name),
+        r.errors.length ? r.errors.map((x) => `<span class="c ba">× ${esc(x)}</span>`).join("<br>") : r.changes.map(([f, a, b]) => f === "new product" ? `<b>New</b> · ${esc(b)}` : `${esc(FIELD_EN[f] || f)}: ${esc(showVal(f, a))} → <b>${esc(showVal(f, b))}</b>`).join("<br>"),
+      ]))) : `<p class="empty">Every row matches the store.</p>`}</section>`;
+    const go2 = app.querySelector("#igo");
+    if (go2) go2.onclick = async () => {
+      if (!confirm(`Import now? ${c.create} new product${c.create === 1 ? "" : "s"} (${c.create ? "hidden unless the file says « yes »" : ""}), ${c.update} updated.`)) return;
+      go2.disabled = true;
+      try {
+        const r = await api("/import/products", { method: "POST", body: { csv: text, apply: true } });
+        await go("products");
+        undoToast(`Imported: ${r.created} new, ${r.updated} updated${r.conflicts.length ? ` · ${r.conflicts.length} skipped (edited meanwhile)` : ""}`, r.op);
+      } catch (err) { toast(err.message, true); go2.disabled = false; }
+    };
+  };
+}
+
+// ---------- Media: every product photo, its kind, where it is stored ----------
+const KIND_CLS = { unit: "ok", product: "ink", credited: "ac", demo: "wa", orphan: "ba" };
+const mb = (b) => `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0)} MB`;
+async function showMedia() {
+  const r = await api("/media?" + new URLSearchParams(Object.entries(mediaQ).filter(([, v]) => v !== "" && v != null)));
+  const tot = Object.fromEntries(r.totals.map((t) => [t.kind, t]));
+  const all = r.totals.reduce((a, t) => ({ n: a.n + t.n, r2: a.r2 + t.in_r2, bytes: a.bytes + (t.bytes || 0) }), { n: 0, r2: 0, bytes: 0 });
+  const pages = Math.max(1, Math.ceil(r.count / r.per));
+  app.innerHTML = `${head("Stock / Media", "Media", "Every product photo, what kind it is and where it's stored. Photos are added and ordered in the product or unit page.")}
+  <section class="k"><div class="kh"><h2>Storage</h2>${r.r2 ? chip("R2 connected", "ok") : chip("R2 not connected", "ne")}</div><div class="kb">
+    <p>${all.n} photos · ${mb(all.bytes)} · ${all.r2} in R2, ${all.n - all.r2} in the database.</p>
+    ${r.r2 ? (all.n - all.r2 ? `<p><button class="b p" id="mmove">Move ${all.n - all.r2} photo${all.n - all.r2 > 1 ? "s" : ""} to R2</button> <span class="m" id="mprog" role="status"></span></p>` : `<p class="m">All photos are in R2. New photos move there right after they are saved.</p>`)
+      : `<p class="m">Photos are kept in the database, which works. Connecting an R2 bucket named PHOTOS keeps the database small and serves photos faster; then use « Move photos to R2 » here.</p>`}
+    ${tot.orphan ? `<p><button class="b q" id="mclean">Delete ${tot.orphan.n} unused photo${tot.orphan.n > 1 ? "s" : ""}</button></p>` : ""}
+  </div></section>
+  <form class="filters xrow" id="mf">
+    <div class="seg"><button type="button" data-mk="" class="${mediaQ.kind ? "" : "on"}">All <span class="n">${all.n}</span></button>${Object.entries(r.kinds).filter(([k]) => tot[k]).map(([k, l]) => `<button type="button" data-mk="${k}" class="${mediaQ.kind === k ? "on" : ""}">${esc(l)} <span class="n">${tot[k].n}</span></button>`).join("")}</div>
+    <input type="search" name="q" placeholder="Product or credit…" value="${esc(mediaQ.q)}" aria-label="Search photos">
+  </form>
+  ${r.rows.length ? `<div class="mgrid">${r.rows.map((x) => `<figure class="mcard">
+    <img src="/img/${x.id}/t" alt="" loading="lazy">
+    <figcaption>${chip(r.kinds[x.kind], KIND_CLS[x.kind])}<b>${x.name ? esc(`${x.brand ? x.brand + " " : ""}${x.name}`) : "Product deleted"}</b>
+      <span class="m">${x.position === 0 && x.name ? "Cover · " : ""}${Math.round(x.bytes / 1024)} KB · ${x.store === "r2" ? "R2" : "database"}${x.credit ? ` · ${esc(x.credit).slice(0, 40)}` : ""}</span>
+      <span class="row-btns">${x.product_id && x.name ? `<button class="linkbtn" data-mopen="${x.product_id}">Open product</button>` : ""}<button class="linkbtn" data-mdel="${x.id}">Delete…</button></span></figcaption></figure>`).join("")}</div>` : `<p class="empty">No photos match.</p>`}
+  ${pages > 1 ? `<div class="pager"><button class="b q sm" id="mprev"${mediaQ.page ? "" : " disabled"}>← Previous</button><span class="m">Page ${mediaQ.page + 1} of ${pages}</span><button class="b q sm" id="mnext"${mediaQ.page < pages - 1 ? "" : " disabled"}>Next →</button></div>` : ""}`;
+  app.querySelectorAll("[data-mk]").forEach((b) => (b.onclick = () => { mediaQ = { ...mediaQ, kind: b.dataset.mk, page: 0 }; showMedia(); }));
+  app.querySelector("#mf").onsubmit = (e) => { e.preventDefault(); mediaQ = { ...mediaQ, q: new FormData(e.target).get("q"), page: 0 }; showMedia(); };
+  const pg = (d) => () => { mediaQ.page += d; showMedia(); };
+  app.querySelector("#mprev") && (app.querySelector("#mprev").onclick = pg(-1));
+  app.querySelector("#mnext") && (app.querySelector("#mnext").onclick = pg(1));
+  app.querySelectorAll("[data-mopen]").forEach((b) => (b.onclick = async () => editProduct(await api(`/products/${b.dataset.mopen}`))));
+  app.querySelectorAll("[data-mdel]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Delete this photo for good? It disappears from the product page.")) return;
+    try { await api(`/media/${b.dataset.mdel}`, { method: "DELETE" }); toast("Photo deleted"); showMedia(); } catch (e) { toast(e.message, true); }
+  }));
+  const clean = app.querySelector("#mclean");
+  if (clean) clean.onclick = async () => { if (!confirm("Delete photos whose product no longer exists?")) return; const x = await api("/media/cleanup", { method: "POST" }); toast(`${x.rows} unused photo${x.rows === 1 ? "" : "s"} deleted`); showMedia(); };
+  const mv = app.querySelector("#mmove");
+  if (mv) mv.onclick = async () => {
+    mv.disabled = true;
+    const prog = app.querySelector("#mprog");
+    try {
+      // Small batches (free-plan limits): keep going until none are left.
+      for (let i = 0; i < 200; i++) {
+        const x = await api("/media/move", { method: "POST" });
+        prog.textContent = `${x.left} left…`;
+        if (!x.left) break;
+        if (!x.moved) { toast("R2 refused the last photos: try again later", true); break; }
+      }
+      toast("Photos moved to R2 ✓");
+    } catch (e) { toast(e.message, true); }
+    showMedia();
+  };
+}
+
 // ---------- Bulk changes: preview (nothing saved) → apply → undo ----------
-const BULK = { show: "Put on the store", hide: "Hide from the store", price_pct: "Change price by %", price_set: "Set price", old_price_clear: "Remove struck-out price", category: "Move to category", archive: "Archive" };
+const BULK = { import: "CSV import", show: "Put on the store", hide: "Hide from the store", price_pct: "Change price by %", price_set: "Set price", old_price_clear: "Remove struck-out price", category: "Move to category", archive: "Archive" };
 const BULK_FIELD = { active: (v) => (v ? "On the store" : "Hidden"), price: (v) => `${fmt(v)} DH`, old_price: (v) => (v ? `${fmt(v)} DH` : "—"), category: (v) => categories[v] || v, archived_at: (v) => (v ? "Archived" : "—") };
 async function bulkPreview(action, value) {
   let rows;
