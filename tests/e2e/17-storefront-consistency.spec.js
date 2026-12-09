@@ -109,3 +109,12 @@ test("warranty cards read clearly (no dark box) and nothing overflows from 360 p
     await ctx.close();
   }
 });
+
+test("owner decisions: refusing the parcel is free; only used units are described as tested", async ({ request, page }) => {
+  for (const r of ["/faq", "/livraison-retours"]) expect(await (await request.get(r)).text(), r).toContain("ni l'article, ni la livraison");
+  await page.goto("/garantie");
+  const cards = page.locator(".infocard");
+  await expect(cards.filter({ hasText: "Occasion" })).toContainText("testé");
+  await expect(cards.filter({ hasText: "Neuf" })).not.toContainText(/testé|vérifié/);
+  for (const r of ["/boutique", "/appareils-photo", "/pour/premier-appareil"]) expect(await (await request.get(r)).text(), r).not.toMatch(/neufs et d'occasion vérifiés|testés avant l'envoi/);
+});

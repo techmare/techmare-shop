@@ -70,7 +70,7 @@ ${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
 </ul>
 
 <h2>À la réception : testez avant de payer</h2>
-<p>Ouvrez le colis devant le livreur, vérifiez que tout est complet et essayez le matériel. Si quelque chose ne va pas, vous pouvez refuser le colis sans rien payer.</p>
+<p>Ouvrez le colis devant le livreur, vérifiez que tout est complet et essayez le matériel. Si quelque chose ne va pas, vous pouvez refuser le colis sans rien payer : ni l'article, ni la livraison.</p>
 
 <h2 id="retours">Retours</h2>
 <p>${esc(env.SITE.returns)}</p>
@@ -89,12 +89,12 @@ ${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
   <div class="infocard">
     <span class="cond occasion">Occasion</span>
     <b>${wUsed} mois de garantie</b>
-    <p>À partir de la date de livraison. Chaque article est testé et vérifié avant l'envoi.</p>
+    <p>À partir de la date de livraison. Chaque exemplaire est testé avant d'être mis en vente.</p>
   </div>
   <div class="infocard">
     <span class="cond neuf">Neuf</span>
     <b>${wNew} mois de garantie</b>
-    <p>À partir de la date de livraison. Matériel neuf, vérifié avant l'envoi.</p>
+    <p>À partir de la date de livraison.</p>
   </div>
 </div>
 

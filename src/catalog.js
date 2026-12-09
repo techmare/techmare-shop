@@ -3,8 +3,8 @@
 // from the name, brand, specs and description, so older products fit the new menu without retyping anything.
 
 export const FAMILIES = {
-  boitier: { label: "Appareils photo", slug: "appareils-photo", intro: "Hybrides, reflex et caméras d'action, neufs et d'occasion vérifiés." },
-  objectif: { label: "Objectifs", slug: "objectifs", intro: "Zooms et focales fixes pour chaque monture, neufs et d'occasion vérifiés." },
+  boitier: { label: "Appareils photo", slug: "appareils-photo", intro: "Hybrides, reflex et caméras d'action, neufs ou d'occasion vérifiée." },
+  objectif: { label: "Objectifs", slug: "objectifs", intro: "Zooms et focales fixes pour chaque monture, neufs ou d'occasion vérifiée." },
   audio: { label: "Audio", slug: "audio", intro: "Micros pour un son clair en vidéo, en interview et en podcast." },
   eclairage: { label: "Éclairage", slug: "eclairage", intro: "Lumières LED et flashs pour la vidéo, le studio et le portrait." },
   support: { label: "Supports & stabilisation", short: "Supports", slug: "supports", intro: "Trépieds et stabilisateurs pour des images nettes et fluides." },

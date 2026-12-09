@@ -616,7 +616,7 @@ async function catalogueRoute(request, env, url, path) {
     if (type)
       return listing(request, env, url, {
         scope: (p) => p.category === cat && p.type === type, crumbs: crumbs.concat([[TYPES[type].label, typeUrl(type)]]),
-        h1: `${TYPES[type].label}`, intro: `${TYPES[type].label} neufs et d'occasion vérifiés, testés avant l'envoi.`,
+        h1: `${TYPES[type].label}`, intro: `${TYPES[type].label} neufs ou d'occasion vérifiée.`,
         seoTitle: `${TYPES[type].label} neufs et d'occasion au Maroc`, description: `${TYPES[type].label} : neuf et occasion vérifiée. Livraison partout au Maroc, paiement à la livraison.`,
         chips: (list, every) => familyChips(cat, every.filter((p) => p.category === cat), type),
       });
@@ -624,7 +624,7 @@ async function catalogueRoute(request, env, url, path) {
       const mt = MOUNTS[m[2]];
       return listing(request, env, url, {
         scope: (p) => p.category === "objectif" && p.mount === m[2], crumbs: crumbs.concat([[mt.label, `/objectifs/${m[2]}`]]),
-        h1: `Objectifs ${mt.label}`, intro: `Pour appareils ${mt.label} (${mt.models.replace("…", "")}), neufs et d'occasion vérifiés.`,
+        h1: `Objectifs ${mt.label}`, intro: `Pour appareils ${mt.label} (${mt.models.replace("…", "")}), neufs ou d'occasion vérifiée.`,
         seoTitle: `Objectifs ${mt.label} neufs et d'occasion au Maroc`, description: `Objectifs compatibles ${mt.label}. Livraison partout au Maroc, paiement à la livraison.`,
       });
     }
@@ -655,7 +655,7 @@ async function catalogueRoute(request, env, url, path) {
   if (path === "/boutique")
     return listing(request, env, url, {
       scope: () => true, crumbs: [["Accueil", "/"], ["Boutique", "/boutique"]],
-      h1: "Tout le matériel", intro: "Appareils photo, objectifs, audio, éclairage, supports et accessoires, neufs et d'occasion vérifiés.",
+      h1: "Tout le matériel", intro: "Appareils photo, objectifs, audio, éclairage, supports et accessoires, neufs ou d'occasion vérifiée.",
       seoTitle: "Matériel photo et vidéo neuf et d'occasion au Maroc", description: "Tout le catalogue : appareils photo, objectifs et matériel vidéo, neufs et d'occasion. Livraison partout au Maroc, paiement à la livraison.",
       chips: (list) => {
         const n = {};
@@ -720,7 +720,7 @@ async function catalogueRoute(request, env, url, path) {
     return listing(request, env, url, {
       scope: (p) => p.category === "boitier", crumbs: [["Accueil", "/"], ["Mon premier appareil", "/pour/premier-appareil"]],
       fixed: url.searchParams.get("sort") ? {} : { sort: "prix-asc" },
-      h1: "Mon premier appareil", intro: "Tous les appareils en stock, du moins cher au plus cher. Neufs et d'occasion vérifiés, testés à la livraison.",
+      h1: "Mon premier appareil", intro: "Tous les appareils en stock, du moins cher au plus cher. Neufs ou d'occasion vérifiée, à tester à la livraison avant de payer.",
       seoTitle: "Choisir son premier appareil photo au Maroc", description: "Les appareils photo en stock, du moins cher au plus cher, neufs et d'occasion. Livraison partout au Maroc, paiement à la livraison.",
       sections: note, listTitle: "Appareils en stock",
     });

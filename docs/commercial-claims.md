@@ -48,3 +48,10 @@ The owner confirmed:
 - **No 7-day return and no 15-day refund**: those promises were removed from the FAQ, the Livraison & retours page, the warranty page and meta descriptions. The site now says that, since customers test before paying, an accepted and paid parcel is not taken back; after that the warranty applies.
 
 Still unverified: what happens for a fault under warranty (repair, replacement or refund). The site now only says the shop examines the problem and answers with the solution the warranty provides.
+
+## Owner confirmation (9 Dec 2026, later)
+
+- **Refusing the parcel is free**: a customer who refuses the parcel pays nothing, neither the item nor the 40 DH delivery fee. The FAQ, the delivery page and the homepage say so explicitly.
+- **« Tested before shipping » applies to used items only**: each used unit is inspected before it is put on sale. New items are not described as tested or verified by the shop; listing intros now say « neufs ou d'occasion vérifiée ».
+
+Still open: the returns wording against law 31-08 (article 36, withdrawal right in distance sales) needs a legal review, and what a warranty claim gives the customer (repair, replacement or refund) is not stated.

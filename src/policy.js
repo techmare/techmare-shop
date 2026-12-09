@@ -36,7 +36,7 @@ export function faqItems(env, rules) {
     ]],
     ["Payer", [
       ["Dois-je payer en ligne ?", "Non. Vous payez en espèces au livreur, à la réception du colis. Aucune carte bancaire n'est demandée sur le site."],
-      ["Puis-je tester le matériel avant de payer ?", "Oui. À la livraison, ouvrez le colis devant le livreur et essayez le matériel. S'il ne vous convient pas, vous pouvez refuser le colis sans rien payer."],
+      ["Puis-je tester le matériel avant de payer ?", "Oui. À la livraison, ouvrez le colis devant le livreur et essayez le matériel. S'il ne vous convient pas, vous refusez le colis sans rien payer : ni l'article, ni la livraison."],
     ]],
     ["Livraison", [
       ["Livrez-vous dans ma ville ?", "Oui, nous livrons partout au Maroc."],
