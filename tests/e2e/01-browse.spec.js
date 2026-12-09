@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { adminApi } from "./helpers.js";
 
-test("home page on a desktop renders the concept: hero, index, selection, notes, terrain, service, contact sheet", async ({ page }) => {
+test("home page on a desktop renders the concept: hero, index, selection, notes, founder, service, contact sheet", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -14,7 +14,13 @@ test("home page on a desktop renders the concept: hero, index, selection, notes,
   await expect(page.locator(".top-search input[name=q]")).toBeVisible();
   await expect(page.locator(".eh-hero .eh-btn")).toHaveAttribute("href", "/boutique");
   await expect(page.locator(".eh-index a").first()).toBeVisible();
-  await expect(page.locator(".eh-pick .eh-btn")).toHaveAttribute("href", /^\/p\//);
+  await expect(page.locator(".eh-pick .eh-btn-line")).toHaveAttribute("href", /^\/p\//);
+  await expect(page.locator(".eh-pick form button")).toHaveText("Ajouter au panier");
+  // Neuf and Occasion one click from the hero; the founder replaces the empty Terrain frame; no placeholders.
+  await expect(page.locator(".eh-hero .eh-door")).toHaveCount(2);
+  await expect(page.locator("#eh-founder")).toContainText("Casablanca");
+  await expect(page.locator("#eh-service")).toHaveText("Comment on vend");
+  await expect(page.locator(".eh-desk")).not.toContainText(/À paraître|Emplacement|à venir\)/);
   await expect(page.locator(".eh-num")).toHaveCount(5);
   await expect(page.locator(".eh-plate")).toHaveCount(2);
   await expect(page.locator(".eh-strip .pick-ring")).toHaveCount(1);

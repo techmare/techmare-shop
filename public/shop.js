@@ -15,7 +15,9 @@
     other.required = sel.value === "__autre";
     const c = city(), key = norm(c);
     // Over the free-delivery amount it's free whatever the city, so say so before a city is chosen.
-    let fee = r.f !== null && r.s >= r.f ? 0 : null;
+    // One fee for every city (no city with its own fee): known before a city is chosen.
+    const flat = r.d !== null && (r.c || []).every((x) => x[1] === r.d) ? r.d : null;
+    let fee = r.f !== null && r.s >= r.f ? 0 : flat;
     if (key) {
       if (fee === 0) {}
       else { const m = (r.c || []).find((x) => x[0] === key); fee = m ? m[1] : r.d; }

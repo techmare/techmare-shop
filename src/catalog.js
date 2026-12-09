@@ -133,3 +133,9 @@ export function fullTitle(p) {
   const base = `${p.brand && !low(p.name).includes(low(p.brand)) ? p.brand + " " : ""}${p.name}`;
   return p.category === "objectif" && p.mount ? `${base} — ${MOUNTS[p.mount].label}` : base;
 }
+
+// A used item is a single unit: it is shown with photos of that unit, or not at all. Until the shop adds its own
+// photos (uploaded, not credited, not a demo drawing), it has no photo on the site and cannot be ordered.
+export const needsPhotos = (p) => !!p && p.condition === "occasion" && (!!p.demo || !(p.own_photos > 0));
+// The photo the storefront may show for a product (null when it must not show one).
+export const shownCover = (p) => (p && p.cover && !needsPhotos(p) ? p.cover : null);

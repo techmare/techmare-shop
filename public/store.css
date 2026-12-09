@@ -888,7 +888,6 @@ body.diff-only .cmp-table tbody tr:not(.diff):not(.keep) { display: none; }
 .eh-pick .spec-rows dt, .eh-pick .spec-rows dd { padding: 11px 0; border-bottom-color: var(--c-mist); }
 .eh-buy { margin-top: 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .eh-price { display: block; font-weight: 700; font-size: 34px; font-variant-numeric: tabular-nums; }
-.eh-stock { display: block; margin-top: 4px; }
 .eh-register { margin-top: 88px; }
 .eh-register-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--c-carbon); padding-bottom: 12px; }
 .eh-register-head h3 { margin: 0; font-size: 20px; font-weight: 700; }
@@ -912,19 +911,9 @@ body.diff-only .cmp-table tbody tr:not(.diff):not(.keep) { display: none; }
 .eh-note-list a { display: block; padding: 20px 0; border-bottom: 1px solid var(--c-grey); text-decoration: none; }
 .eh-note-sub { display: block; margin-top: 8px; font-family: var(--f-serif); font-size: 28px; line-height: 1.1; }
 .eh-note-list a:hover .eh-note-sub { text-decoration: underline; text-decoration-thickness: 1px; }
-.eh-note-soon { padding: 20px 0; border-bottom: 1px dashed var(--c-grey); color: var(--fg-muted); }
-.eh-note-soon > span:last-child { display: block; margin-top: 8px; font-size: 16px; }
 
 /* 05 terrain */
-.eh-field { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
-.eh-field > .eh-num { grid-column: 1 / span 2; }
-.eh-field > div { grid-column: 3 / span 10; }
 .eh-slot-wide { aspect-ratio: 21 / 9; }
-.eh-field-text { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); column-gap: 24px; margin-top: 32px; align-items: start; }
-.eh-field-text h2 { grid-column: 1 / span 5; font-size: 40px; line-height: 1.02; font-weight: 700; font-stretch: 112%; letter-spacing: -.02em; }
-.eh-field-text > div { grid-column: 7 / span 4; }
-.eh-field-text p { margin: 0; font-size: 16px; line-height: 1.55; }
-.eh-field-text p.annot { margin-top: 16px; }
 
 /* 06 service */
 .eh-service { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
@@ -945,7 +934,7 @@ body.diff-only .cmp-table tbody tr:not(.diff):not(.keep) { display: none; }
 .eh-strip .eh-frame { aspect-ratio: 3 / 2; }
 .eh-strip .eh-frame img { background: #2E3236; }
 .eh-strip .crop::after { color: var(--c-paper); }
-.eh-strip .annot { display: block; margin-top: 10px; color: var(--c-grey); }
+.eh-strip .annot { display: block; margin-top: 26px; color: var(--c-grey); }
 .eh-strip li.on .annot { color: var(--c-paper); }
 .eh-strip .pick-ring { inset: -22px auto auto -22px; width: calc(100% + 44px); height: calc(100% + 30px); }
 .eh-close-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; margin-top: 88px; align-items: end; }
@@ -958,6 +947,37 @@ body:has(.eh-close) main { padding-bottom: 0; }
 
 /* Phones get the v2 homepage (§19); the plate style below is shared with the listing pages. */
 @media (max-width: 819px) { .eh-plate { margin-bottom: 24px; padding-bottom: 10px; font-size: 11px; } }
+
+/* Refinement pass (Dec 2026): photo labels, hero doors, the Sélection offer, the founder, service link */
+.eh-kind { position: absolute; left: 10px; top: 10px; z-index: 1; padding: 3px 7px; background: var(--c-paper); color: var(--c-carbon); font-size: 11px; pointer-events: none; }
+.eh-pick-img { position: relative; }
+.eh-door { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 18px; border: 1px solid var(--c-carbon); color: var(--fg); text-decoration: none; }
+.eh-door:hover { background: var(--c-carbon); color: var(--c-paper); }
+.eh-door:hover .cond { color: var(--c-paper); }
+.eh-offer { display: grid; gap: 6px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--c-carbon); }
+.eh-offer .eh-price { font-size: 40px; letter-spacing: -.01em; line-height: 1.1; }
+.eh-offer .avail { font-size: 15px; }
+.eh-deliv { font-size: 14px; color: var(--fg-muted); }
+.eh-buy form { flex: 1; display: flex; }
+.eh-buy form .eh-btn { flex: 1; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.eh-btn-line { display: inline-flex; align-items: center; min-height: 52px; padding: 0 24px; border: 1px solid var(--c-carbon); color: var(--fg); text-decoration: none; font-weight: 600; }
+.eh-btn-line:hover { background: var(--c-carbon); color: var(--c-paper); }
+.eh-pick .spec-rows { margin-top: 28px; }
+.eh-founder { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
+.eh-founder blockquote { grid-column: 3 / span 6; margin: 0; }
+.eh-founder blockquote p { margin: 0; font-family: var(--f-serif); font-size: clamp(32px, 3.2vw, 44px); line-height: 1.08; }
+.eh-founder > div { grid-column: 9 / span 4; display: grid; gap: 14px; font-size: 16px; line-height: 1.6; }
+.eh-founder > div p { margin: 0; }
+.eh-founder a { font-weight: 600; color: var(--fg); }
+.eh-service-more { grid-column: 7 / span 6; margin-top: 18px; font-weight: 600; color: var(--fg); }
+/* A used unit without its own photos: its reference, never another unit's photo */
+.ph.ph-soon { display: grid; place-items: center; padding: 16px; background: var(--c-mist); text-align: center; }
+.ph-soon span { font-family: var(--f-mono); font-size: 11px; letter-spacing: var(--ls-annot); text-transform: uppercase; line-height: 1.7; color: var(--fg-muted); }
+.gallery .ph-soon { aspect-ratio: 1; }
+.soon-box { display: grid; gap: 10px; margin-top: var(--s4); }
+.soon-box p { margin: 0; padding: 14px 16px; border: 1px solid var(--c-carbon); background: var(--surface); font-size: 15px; line-height: 1.5; }
+.soon-box .btn { width: 100%; justify-content: center; }
+.soon-box button[disabled] { opacity: .5; cursor: not-allowed; }
 
 /* ---------- 18. Shopping pages in the contact-sheet language (Phase 5) ---------- */
 /* Listing pages: a plate, then the title and its note on the 12-column grid */
@@ -1192,7 +1212,18 @@ body:has(.eh-close) main { padding-bottom: 0; }
   /* 04 Sélection */
   .pm-bleed { display: block; margin: 0 calc(var(--gutter) * -1); aspect-ratio: 4 / 5; }
   .pm-bleed picture { display: block; height: 100%; }
-  .pm-pick { display: inline-block; position: relative; margin: 16px 0 0 -14px; padding: 6px 14px; }
+  .pm-pick { display: inline-block; position: relative; margin: 16px 0 0 6px; padding: 6px 14px; }
+  .pm-bleed { position: relative; }
+  .pm-offer { display: grid; gap: 4px; margin-top: 12px; }
+  .pm-offer b { font-size: 28px; font-variant-numeric: tabular-nums; }
+  .pm-deliv { font-size: 13px; color: var(--fg-muted); }
+  .pm-buy form { flex: 1; display: flex; }
+  .pm-buy form .eh-btn { flex: 1; min-height: 48px; border: 0; font: inherit; font-weight: 600; }
+  .pm-buy-line { display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; border: 1px solid var(--c-carbon); color: var(--fg); text-decoration: none; font-weight: 600; }
+  .pm-refs { display: grid; place-items: center; padding: 12px; font-family: var(--f-mono); font-size: 11px; letter-spacing: var(--ls-annot); text-transform: uppercase; line-height: 1.7; text-align: center; color: var(--fg-muted); }
+  .pm-door.dark .pm-refs { background: transparent; color: var(--c-grey); border-bottom: 1px solid var(--c-annot); }
+  .pm-city { margin: 0 0 10px; }
+  .pm-slide .eh-kind { top: 10px; }
   .pm-brand { margin: 10px 0 2px; }
   .pm-pick-name { margin: 0; font-size: 24px; font-stretch: 112%; line-height: 1.1; }
   .pm-pick-name a { color: inherit; text-decoration: none; }

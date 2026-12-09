@@ -1,10 +1,10 @@
 import { POPULAR } from "./search.js";
 import { warrantyOf, warrantyUsed, warrantyNew, warrantySummary } from "./site.js";
 import { CATEGORIES, CONDITIONS, SORTS, PRICE_RANGES, GRADES } from "./db.js";
-import { FAMILIES, TYPES, MOUNTS, SENSORS, enrich, familyUrl, typeUrl, mountLine, fullTitle, brandSlug } from "./catalog.js";
+import { FAMILIES, TYPES, MOUNTS, SENSORS, enrich, familyUrl, typeUrl, mountLine, fullTitle, brandSlug, needsPhotos, shownCover } from "./catalog.js";
 import { CHECKLISTS, RESULTS, inspectionFor, invRef } from "./inspection.js";
 import { fmt } from "./notify.js";
-import { faqItems, faqId } from "./policy.js";
+import { faqItems, faqId, flatFee, deliveryShort } from "./policy.js";
 import CSS from "../public/style.css";
 import STORE_CSS from "../public/store.css";
 
@@ -306,6 +306,8 @@ function cardImg(p, i) {
     width="480" height="480" alt="${esc([p.brand, p.name].filter(Boolean).join(" "))}" decoding="async"${eager ? ` fetchpriority="high"` : ` loading="lazy"`}>`;
 }
 
+// A used unit that has no photos of its own yet: its reference, and that its photos are coming. Never another unit's photo.
+const photosSoon = (p, short = false) => `<div class="ph ph-soon"><span>${esc(invRef(p))}<br>${short ? "Photos en<br>préparation" : "Photos de cet exemplaire<br>en préparation"}</span></div>`;
 const PLACEHOLDER = `<div class="ph"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="6" y="18" width="52" height="36" rx="6"/><path d="M22 18l4-7h12l4 7"/><circle cx="32" cy="36" r="10"/></svg></div>`;
 
 // One short line under the name, from real data only: mount and sensor for cameras and lenses,
@@ -329,15 +331,15 @@ export function productCards(products, { quickAdd = null } = {}) {
       const line = specLine(p);
       const save = savings(p);
       return `<div class="card-wrap" id="c${p.id}"><a class="card${p.stock <= 0 ? " is-sold" : ""}" href="/p/${esc(p.slug)}">
-  <div class="thumb">${p.cover ? cardImg(p, i) : PLACEHOLDER}<div class="badges">${badges(p)}</div></div>
+  <div class="thumb">${shownCover(p) ? cardImg(p, i) : needsPhotos(p) ? photosSoon(p, true) : PLACEHOLDER}<div class="badges">${badges(p)}</div></div>
   <div class="info">
     <div class="card-top">${p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? `<span class="brand-k">${esc(p.brand)}</span>` : ""}<span class="cond ${p.condition}">${esc(condText(p))}</span></div>
     <div class="name">${esc(p.name)}</div>
     ${line ? `<div class="mount">${esc(line)}</div>` : ""}
     <div class="row">${price(p)}${save && !(p.old_price > p.price) ? `<span class="save">−${fmt(save)} DH vs neuf</span>` : ""}</div>
-    <div class="avail${p.stock <= 0 ? " out" : p.stock === 1 && p.condition !== "occasion" ? " low" : ""}">${p.stock <= 0 ? "Vendu" : p.condition === "occasion" ? "Exemplaire unique" : p.stock === 1 ? "Dernière pièce" : "En stock"}</div>
+    <div class="avail${p.stock <= 0 || needsPhotos(p) ? " out" : p.stock === 1 && p.condition !== "occasion" ? " low" : ""}">${p.stock <= 0 ? "Vendu" : needsPhotos(p) ? "Photos à venir" : p.condition === "occasion" ? "Exemplaire unique" : p.stock === 1 ? "Dernière pièce" : "En stock"}</div>
   </div>
-</a>${favBtn(p)}${cmpBtn(p)}${quickAdd && p.stock > 0 ? (quickAdd.inCart.has(p.id) ? `<a class="in-cart quick" href="/panier">✓ Dans le panier</a>` : `<form class="quick-add" method="post" action="/panier"><input type="hidden" name="id" value="${p.id}"><input type="hidden" name="action" value="add"><input type="hidden" name="ret" value="${esc(quickAdd.ret)}"><button type="submit" name="go" value="stay" aria-label="Ajouter ${esc(p.name)} au panier">+ Ajouter</button></form>`) : ""}</div>`;
+</a>${favBtn(p)}${cmpBtn(p)}${quickAdd && p.stock > 0 && !needsPhotos(p) ? (quickAdd.inCart.has(p.id) ? `<a class="in-cart quick" href="/panier">✓ Dans le panier</a>` : `<form class="quick-add" method="post" action="/panier"><input type="hidden" name="id" value="${p.id}"><input type="hidden" name="action" value="add"><input type="hidden" name="ret" value="${esc(quickAdd.ret)}"><button type="submit" name="go" value="stay" aria-label="Ajouter ${esc(p.name)} au panier">+ Ajouter</button></form>`) : ""}</div>`;
     })
     .join("");
 }
@@ -567,7 +569,7 @@ export function comparePage(env, list, origin) {
   const table = list.length < 2 ? "" : `<label class="cmp-only"><input type="checkbox" data-diff-only> Afficher seulement les différences</label>
 <div class="cmp-wrap"><table class="cmp-table">
   <thead><tr><th scope="col"><span class="sr-only">Caractéristique</span></th>${list.map((p) => `<th scope="col"><div class="cmp-prod">
-    <a href="/p/${esc(p.slug)}">${p.cover ? `<img src="/img/${p.cover}/t" width="480" height="480" alt="">` : PLACEHOLDER}</a>
+    <a href="/p/${esc(p.slug)}">${shownCover(p) ? `<img src="/img/${p.cover}/t" width="480" height="480" alt="">` : needsPhotos(p) ? photosSoon(p, true) : PLACEHOLDER}</a>
     <a href="/p/${esc(p.slug)}">${esc(fullTitle(p))}</a>
     ${p.stock > 0 ? `<form method="post" action="/panier"><input type="hidden" name="id" value="${p.id}"><input type="hidden" name="action" value="add"><button type="submit" name="go" value="checkout" class="btn primary-btn btn-sm">Commander</button></form>` : ""}
     <button type="button" class="cmp-x" data-cmp="${p.id}" aria-pressed="true">Retirer</button>
@@ -693,14 +695,19 @@ const NUM_WORDS = ["Zéro", "Un", "Deux", "Trois", "Quatre", "Cinq", "Six", "Sep
 const sentenceList = (items, lower = true) => (items.length ? `${items.map((t, i) => (i && lower ? t.charAt(0).toLowerCase() + t.slice(1) : t)).join(", ")}.` : "");
 function editorialHome(env, h, { rules = null } = {}) {
   const list = h.list || [];
-  const withCover = list.filter((p) => p.cover);
-  const hero = h.hero?.product || withCover.find((p) => p.condition === "occasion") || withCover[0] || null;
-  const pick = (h.picks || []).find((p) => p.stock > 0)
-    || list.find((p) => p.condition === "occasion" && p.cover && (!hero || p.id !== hero.id))
-    || list.find((p) => p.condition === "occasion") || withCover[0] || null;
+  // Only photos the storefront may show: a used unit appears in the hero, the Sélection or the contact sheet only
+  // with photos of that unit (catalog.js needsPhotos).
+  const withCover = list.filter((p) => shownCover(p));
+  const ownHero = h.hero?.product && shownCover(h.hero.product) ? h.hero.product : null;
+  const hero = ownHero || withCover.find((p) => p.condition === "occasion") || withCover[0] || null;
+  const pick = (h.picks || []).find((p) => p.stock > 0 && shownCover(p))
+    || withCover.find((p) => p.condition === "occasion" && (!hero || p.id !== hero.id))
+    || withCover.find((p) => !hero || p.id !== hero.id) || withCover[0] || null;
+  const photoKind = (p) => (p.condition === "occasion" ? "Photo de cet exemplaire" : "Photo du modèle");
+  const nNew = list.filter((p) => p.condition !== "occasion").length, nOcc = list.length - nNew;
   const fams = h.fams || [];
   const n = (k) => h.famSnap?.[k]?.n || 0;
-  const coverOf = (k) => list.find((p) => p.category === k && p.cover && p.id !== hero?.id)?.cover || list.find((p) => p.category === k && p.cover)?.cover;
+  const coverOf = (k) => withCover.find((p) => p.category === k && p.id !== hero?.id)?.cover || withCover.find((p) => p.category === k)?.cover;
   const subOf = (k) => k === "objectif"
     ? sentenceList(Object.keys(h.famSnap?.[k]?.mounts || {}).filter((m) => MOUNTS[m]).map((m) => MOUNTS[m].label).slice(0, 3), false)
     : sentenceList(Object.keys(h.famSnap?.[k]?.types || {}).filter((t) => TYPES[t]).map((t) => TYPES[t].label).slice(0, 3));
@@ -720,9 +727,9 @@ function editorialHome(env, h, { rules = null } = {}) {
     <div class="eh-hero-text">
       <h1 id="eh-h1" lang="en">Tools for those who see differ&shy;ently.</h1>
       <p class="eh-lead">Du matériel photo et vidéo choisi avec soin, neuf ou d'occasion contrôlée<span class="eh-d">, pour la photographie, le cinéma et tout ce qu'il y a entre les deux</span>.</p>
-      <div class="eh-cta"><a class="eh-btn" href="/boutique">Explorer le matériel</a><span class="annot eh-d">${h.total} article${h.total > 1 ? "s" : ""} en stock</span></div>
+      <div class="eh-cta"><a class="eh-btn" href="/boutique">Explorer le matériel</a>${nNew ? `<a class="eh-door" href="/neuf"><span class="cond neuf">Neuf</span><span class="eh-mono">${nNew}</span></a>` : ""}${nOcc ? `<a class="eh-door" href="/occasion"><span class="cond occasion">Occasion</span><span class="eh-mono">${nOcc}</span></a>` : ""}</div>
     </div>
-    ${hero ? `<figure class="eh-hero-fig"><a class="crop eh-frame" href="/p/${esc(hero.slug)}" tabindex="-1" aria-hidden="true">${img(hero.cover, "", "(min-width: 820px) 30vw, 100vw")}${ring("eh-hero-ring")}</a>
+    ${hero ? `<figure class="eh-hero-fig"><a class="crop eh-frame" href="/p/${esc(hero.slug)}" tabindex="-1" aria-hidden="true">${img(hero.cover, "", "(min-width: 820px) 30vw, 100vw")}<span class="eh-kind annot">${photoKind(hero)}</span>${ring("eh-hero-ring")}</a>
       <figcaption class="eh-cap"><span class="annot strong">01A</span><a href="/p/${esc(hero.slug)}">${esc(name(hero))} · ${hero.condition === "occasion" ? "Occasion" : "Neuf"}</a><span class="eh-mono">${fmt(hero.price)} DH</span></figcaption></figure>` : ""}
   </div>
 </section>`);
@@ -753,20 +760,26 @@ function editorialHome(env, h, { rules = null } = {}) {
     out.push(`<section class="eh-band eh-white" aria-labelledby="eh-sel"><div class="eh-in">
   ${head("03", "Sélection|Le choix de la rédaction", "eh-sel", "Une sélection éditoriale, choisie dans le backoffice. Pas un classement des ventes.")}
   <article class="eh-pick">
-    <a class="crop eh-frame eh-pick-img" href="/p/${esc(pick.slug)}" tabindex="-1" aria-hidden="true">${img(pick.cover, "", "(min-width: 820px) 46vw, 100vw") || `<span class="eh-slot"></span>`}</a>
+    <a class="crop eh-frame eh-pick-img" href="/p/${esc(pick.slug)}" tabindex="-1" aria-hidden="true">${img(pick.cover, "", "(min-width: 820px) 46vw, 100vw")}<span class="eh-kind annot">${photoKind(pick)}</span></a>
     <div class="eh-pick-body">
       <span class="pick annot strong">Pick · ${esc(used ? invRef(pick) : "01A")}${ring()}</span>
       ${pick.brand ? `<p class="annot eh-brand">${esc(pick.brand)}</p>` : ""}
       <h3><a href="/p/${esc(pick.slug)}">${esc(pick.name)}</a></h3>
       ${lead ? `<p class="eh-line eh-d">${esc(lead)}</p>` : ""}
-      ${specRows(keyFacts(pick, 5))}
-      <div class="eh-buy"><div><span class="eh-price">${fmt(pick.price)} DH</span><span class="annot eh-stock">${pick.stock > 0 ? `En stock · ${used ? "1 exemplaire" : `${pick.stock} en stock`}` : "Vendu"}</span></div><a class="eh-btn" href="/p/${esc(pick.slug)}">Voir la fiche</a></div>
+      <div class="eh-offer">
+        <span class="cond ${used ? "occasion" : "neuf"}">${used ? `Occasion${gradeLabel(pick) ? ` · ${esc(gradeLabel(pick).replace(/ état$/, ""))}` : ""}` : "Neuf · emballage d'origine"}</span>
+        <span class="eh-price">${fmt(pick.price)} DH</span>
+        <span class="avail">${used ? "En stock · exemplaire unique" : pick.stock > 1 ? `En stock · ${pick.stock} disponibles` : "En stock · dernière pièce"}</span>
+        <span class="eh-deliv">+ livraison ${esc(deliveryShort(rules).charAt(0).toLowerCase() + deliveryShort(rules).slice(1))} · ${esc(delay)} · payé après essai</span>
+      </div>
+      <div class="eh-buy"><form method="post" action="/panier"><input type="hidden" name="id" value="${pick.id}"><input type="hidden" name="action" value="add"><button type="submit" name="go" value="stay" class="eh-btn">Ajouter au panier</button></form><a class="eh-btn-line" href="/p/${esc(pick.slug)}">Voir la fiche</a></div>
+      ${specRows(keyFacts(pick, 4).filter(([k]) => k !== "État").slice(0, 3))}
     </div>
   </article>
   ${rows.length ? `<div class="eh-register eh-d">
     <div class="eh-register-head"><h3>Arrivages récents</h3><a href="/nouveautes">Tout le stock →</a></div>
     <table><thead><tr class="annot"><th scope="col">Réf.</th><th scope="col">Article</th><th scope="col">Détail</th><th scope="col">État</th><th scope="col" class="r">Prix</th></tr></thead>
-    <tbody>${rows.map((p) => { enrich(p); return `<tr><td class="annot strong">${p.condition === "occasion" ? esc(invRef(p)) : "—"}</td><td><a href="/p/${esc(p.slug)}">${p.brand ? `<b>${esc(p.brand)}</b> ` : ""}${esc(p.name)}</a></td><td class="muted">${esc(specLine(p) || (TYPES[p.type]?.one || ""))}</td><td>${p.condition === "occasion" ? `Occasion${gradeLabel(p) ? ` · ${esc(gradeLabel(p).replace(/ état$/, ""))}` : ""}` : "Neuf"}</td><td class="r eh-mono">${fmt(p.price)} DH</td></tr>`; }).join("")}</tbody></table>
+    <tbody>${rows.map((p) => { enrich(p); return `<tr><td class="annot strong">${p.condition === "occasion" ? esc(invRef(p)) : "—"}</td><td><a href="/p/${esc(p.slug)}">${p.brand ? `<b>${esc(p.brand)}</b> ` : ""}${esc(p.name)}</a></td><td class="muted">${esc(specLine(p) || (TYPES[p.type]?.one || ""))}</td><td>${p.condition === "occasion" ? (needsPhotos(p) ? "Occasion · photos à venir" : `Occasion${gradeLabel(p) ? ` · ${esc(gradeLabel(p).replace(/ état$/, ""))}` : ""}`) : "Neuf"}</td><td class="r eh-mono">${fmt(p.price)} DH</td></tr>`; }).join("")}</tbody></table>
   </div>` : ""}
 </div></section>`);
   }
@@ -779,37 +792,38 @@ function editorialHome(env, h, { rules = null } = {}) {
   ${head("04", "Notes|Notes d'équipement", "eh-notes", "Des guides pour choisir sans se tromper. Écrits pour être utiles, pas pour vendre plus.")}
   <div class="eh-notes">
     <a class="eh-note-lead" href="/guides/${esc(g1.slug)}"><span class="annot">Guide d'achat · N° 01</span><span class="eh-note-title">${esc(g1.title)}</span>${g1.description ? `<span class="eh-note-desc eh-d">${esc(g1.description)}</span>` : ""}<span class="eh-more eh-d">Lire la note →</span></a>
-    <div class="eh-note-list">${more.map((g, i) => `<a href="/guides/${esc(g.slug)}"><span class="annot">N° ${String(i + 2).padStart(2, "0")}</span><span class="eh-note-sub">${esc(g.title)}</span></a>`).join("")}<div class="eh-note-soon eh-d"><span class="annot">N° ${String(gs.length + 1).padStart(2, "0")} · À paraître</span><span>[Emplacement — comparatif ou note de compatibilité]</span></div></div>
+    <div class="eh-note-list">${more.map((g, i) => `<a href="/guides/${esc(g.slug)}"><span class="annot">N° ${String(i + 2).padStart(2, "0")}</span><span class="eh-note-sub">${esc(g.title)}</span></a>`).join("")}</div>
   </div>
 </div></section>`);
   }
 
-  // 05 — terrain
-  out.push(`<section class="eh-band eh-d" aria-labelledby="eh-field"><div class="eh-in eh-field">
-  <p class="eh-num">05 — Terrain</p>
-  <div>
-    <div class="crop"><div class="eh-slot eh-slot-wide"><span class="annot">Photo de terrain — matériel en tournage au Maroc (à venir)</span></div></div>
-    <div class="eh-field-text"><h2 id="eh-field">Du matériel, entre de vraies mains.</h2><div><p>Cet espace accueillera des images réelles : notre matériel sur de vrais tournages, chez des photographes et vidéastes au Maroc. Rien de mis en scène, rien d'inventé.</p><p class="annot">[Emplacement réservé — publié quand les photos existent]</p></div></div>
+  // 05 — the founder, in his own words. Text only until a real photo exists (no empty frame on the site).
+  out.push(`<section class="eh-band" aria-labelledby="eh-founder"><div class="eh-in">
+  ${head("05", "Le fondateur|Une boutique née à Casablanca.", "eh-founder", "")}
+  <div class="eh-founder">
+    <blockquote><p>«&nbsp;J'ai voulu créer la boutique de matériel que j'aurais aimé&nbsp;trouver.&nbsp;»</p></blockquote>
+    <div><p>TECHMARE a été fondée à Casablanca par un jeune entrepreneur. Il voulait acheter du matériel autrement : savoir exactement ce qu'on reçoit, comprendre ce qu'on achète, et parler à quelqu'un qui connaît le sujet.</p><p>C'est la boutique qu'il a construite : l'état réel de chaque occasion, des réponses techniques précises, et un essai avant de payer.</p><a href="/a-propos">À propos de TECHMARE →</a></div>
   </div>
 </div></section>`);
 
-  // 06 — service
+  // 06 — service: one fact per row, the same title as on phones; delivery words come from the settings (policy.js).
   const svc = [
-    ["Paiement", "À la livraison, en espèces. Ni carte, ni compte.", "À la livraison, en espèces."],
-    ["Essai", "Vous testez devant le livreur et payez seulement si ça vous va.", "Testez avant de payer."],
-    ["Garantie", wn === wu ? `${wn} mois, sur le neuf comme sur l'occasion.` : `${wn} mois sur le neuf, ${wu} mois sur l'occasion.`, wn === wu ? `${wn} mois, neuf et occasion.` : `${wn} / ${wu} mois.`],
-    ["Livraison", `${fee != null ? `${fee} DH, partout` : "Partout"} au Maroc. ${delay.charAt(0).toUpperCase() + delay.slice(1)}.`, `${fee != null ? `${fee} DH partout` : "Partout"} au Maroc.`],
-    ["Occasion", "Chaque exemplaire a sa référence et sa fiche d'inspection.", ""],
-    ["Retours", `<a href="/livraison-retours">Conditions de livraison et retours</a>`, ""],
+    ["Paiement", "En espèces, à la livraison. Ni carte, ni compte."],
+    ["Essai", "Vous testez devant le livreur et ne payez que si tout va bien."],
+    ["Livraison", `${deliveryShort(rules)}. ${delay.charAt(0).toUpperCase() + delay.slice(1)} après confirmation.`],
+    ["Garantie", wn === wu ? `${wn} mois, sur le neuf comme sur l'occasion.` : `${wn} mois sur le neuf, ${wu} mois sur l'occasion.`],
+    ["Occasion", "Chaque exemplaire a sa référence, son état écrit et ses photos réelles."],
+    ["Retours", "Pas de retour après acceptation du colis : tout se vérifie avant de payer."],
   ];
   out.push(`<section class="eh-band" aria-labelledby="eh-service"><div class="eh-in eh-service">
   <p class="eh-num">06 — Service</p>
-  <h2 id="eh-service">Fiche technique du service</h2>
-  <dl>${svc.map(([k, long]) => `<div><dt class="annot">${k}</dt><dd>${long}</dd></div>`).join("")}</dl>
+  <h2 id="eh-service">Comment on vend</h2>
+  <dl>${svc.map(([k, v]) => `<div><dt class="annot">${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+  <a class="eh-service-more" href="/livraison-retours">Livraison, retours et garantie : tout le détail →</a>
 </div></section>`);
 
   // 07 — planche contact
-  const chosen = pick && pick.cover ? pick : hero;
+  const chosen = pick && shownCover(pick) ? pick : hero;
   const frames = withCover.filter((p) => !chosen || p.id !== chosen.id).slice(0, chosen ? 5 : 6);
   if (chosen) frames.splice(Math.min(2, frames.length), 0, chosen);
   out.push(`<section class="eh-band eh-close" aria-labelledby="eh-close"><div class="eh-in">
@@ -820,29 +834,30 @@ function editorialHome(env, h, { rules = null } = {}) {
     <div><p>Choisir en confiance. Créer sans compromis.<span class="eh-d"> Sur une planche contact, on entoure l'image qui compte. Chez TECHMARE, on fait pareil avec le matériel.</span></p><a class="eh-btn-ghost" href="/boutique">Continuer l'exploration</a></div>
   </div>
 </div></section>`);
-  return `<div class="eh-desk">${out.join("\n")}</div>\n${phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, fee })}`;
+  return `<div class="eh-desk">${out.join("\n")}</div>\n${phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, rules })}`;
 }
 
 // Phone homepage v2 (concept page "Accueil mobile v2"): one photo at a time. Big photos are vertical and full
 // width, small ones sit in strips you swipe. Shown below 820 px only (store.css §19); public/ui.js runs the hero.
-function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, fee }) {
+function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, rules }) {
   // Phone images: the 800 px rendition only. A blank source above 820 px keeps desktops from downloading them.
   const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
   const pimg = (id, alt, { eager = false, sizes = "100vw" } = {}) => id ? `<picture><source media="(min-width: 820px)" srcset="${BLANK}"><img src="/img/${id}/m" sizes="${sizes}" width="800" height="800" alt="${esc(alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></picture>` : "";
   const lab = (num, title, more = "") => `<p class="pm-lab"><span>${num} — ${title}</span>${more ? `<span>${more}</span>` : ""}</p>`;
   const condOf = (p) => p.condition === "occasion" ? "Occasion" : "Neuf";
+  const ff = flatFee(rules);
   const out = [];
 
   // Sticky search, always one tap away.
   out.push(`<form class="pm-search search" action="/" method="get" role="search"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input type="search" name="q" aria-label="Rechercher un produit" placeholder="Modèle, marque, référence…" enterkeyhint="search" data-suggest autocomplete="off"></form>`);
 
   // 01 — hero carousel: up to three real items with a photo (the owner's hero first, never the Sélection item).
-  const cand = [hero, ...(h.picks || []), ...withCover].filter((p, i, a) => p && p.cover && p.stock > 0 && a.findIndex((x) => x && x.id === p.id) === i);
+  const cand = [hero, ...(h.picks || []), ...withCover].filter((p, i, a) => p && shownCover(p) && p.stock > 0 && a.findIndex((x) => x && x.id === p.id) === i);
   let slides = cand.filter((p) => !pick || p.id !== pick.id).slice(0, 3);
   if (!slides.length) slides = cand.slice(0, 1);
   const many = slides.length > 1;
   out.push(`<section class="pm-hero" aria-labelledby="pm-h1">
-  ${slides.length ? `<div class="crop pm-hero-frame"><div class="pm-car" ${many ? 'data-carousel tabindex="0" aria-roledescription="carrousel" aria-label="À la une"' : ""}>${slides.map((p, i) => `<a class="pm-slide" href="/p/${esc(p.slug)}"${many ? ` aria-roledescription="diapositive" aria-label="${i + 1} sur ${slides.length}"` : ""}>${pimg(p.cover, name(p), { eager: i === 0 })}<span class="pm-tag"><span>${p.condition === "occasion" ? `${esc(invRef(p))} · ` : "Neuf · "}${esc(name(p))}</span><span>· ${fmt(p.price)} DH</span></span></a>`).join("")}</div></div>
+  ${slides.length ? `<div class="crop pm-hero-frame"><div class="pm-car" ${many ? 'data-carousel tabindex="0" aria-roledescription="carrousel" aria-label="À la une"' : ""}>${slides.map((p, i) => `<a class="pm-slide" href="/p/${esc(p.slug)}"${many ? ` aria-roledescription="diapositive" aria-label="${i + 1} sur ${slides.length}"` : ""}>${pimg(p.cover, name(p), { eager: i === 0 })}<span class="eh-kind annot">${p.condition === "occasion" ? "Photo de cet exemplaire" : "Photo du modèle"}</span><span class="pm-tag"><span>${p.condition === "occasion" ? `${esc(invRef(p))} · ` : "Neuf · "}${esc(name(p))}</span><span>· ${fmt(p.price)} DH</span></span></a>`).join("")}</div></div>
   ${many ? `<div class="pm-bars" aria-hidden="true"><span class="pm-annot">À la une</span>${slides.map((_, i) => `<span class="pm-bar${i === 0 ? " on" : ""}"><i></i></span>`).join("")}<span class="pm-annot">${slides.length} cadres</span></div>` : ""}` : ""}
   <h1 id="pm-h1" lang="en">Tools for those<br>who see<br>differently.</h1>
   <p class="pm-lead">Neuf ou occasion contrôlée. Payé à la livraison, après essai.</p>
@@ -850,10 +865,12 @@ function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, rin
 
   // 02 — new or used: two square photo doors.
   const nNew = list.filter((p) => p.condition !== "occasion").length, nOcc = h.occ || 0;
-  const coverNew = list.find((p) => p.condition !== "occasion" && p.cover)?.cover, coverOcc = list.find((p) => p.condition === "occasion" && p.cover)?.cover;
+  const coverNew = withCover.find((p) => p.condition !== "occasion")?.cover, coverOcc = withCover.find((p) => p.condition === "occasion")?.cover;
+  // No used unit has its own photos yet: the door lists references instead of showing another unit's photo.
+  const occRefs = list.filter((p) => p.condition === "occasion").slice(0, 3).map((p) => esc(invRef(p)));
   if (nNew || nOcc) out.push(`<section class="pm-band">${lab("02", "Neuf ou occasion")}<div class="pm-doors">
   ${nNew ? `<a class="pm-door" href="/neuf">${pimg(coverNew, "", { sizes: "50vw" }) || '<span class="pm-slot"></span>'}<span class="pm-door-t"><span class="cond neuf">Neuf</span><b>${nNew} article${nNew > 1 ? "s" : ""}</b><span class="pm-go">Voir →</span></span></a>` : ""}
-  ${nOcc ? `<a class="pm-door dark" href="/occasion">${pimg(coverOcc, "", { sizes: "50vw" }) || '<span class="pm-slot"></span>'}<span class="pm-door-t"><span class="cond occasion">Occasion</span><b>${nOcc} exemplaire${nOcc > 1 ? "s" : ""}</b><span class="pm-go">Voir →</span></span></a>` : ""}
+  ${nOcc ? `<a class="pm-door dark" href="/occasion">${pimg(coverOcc, "", { sizes: "50vw" }) || `<span class="pm-slot pm-refs">${occRefs.join("<br>")}${nOcc > 3 ? " …" : ""}</span>`}<span class="pm-door-t"><span class="cond occasion">Occasion</span><b>${nOcc} exemplaire${nOcc > 1 ? "s" : ""}</b><span class="pm-go">Voir →</span></span></a>` : ""}
 </div></section>`);
 
   // 03 — rayons: a strip you swipe, three and a half visible.
@@ -863,17 +880,18 @@ function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, rin
   if (pick) {
     const used = pick.condition === "occasion";
     out.push(`<section class="pm-band pm-white">${lab("04", "Sélection")}
-  ${pick.cover ? `<a class="pm-bleed" href="/p/${esc(pick.slug)}" tabindex="-1" aria-hidden="true">${pimg(pick.cover, "")}</a>` : ""}
+  ${shownCover(pick) ? `<a class="pm-bleed" href="/p/${esc(pick.slug)}" tabindex="-1" aria-hidden="true">${pimg(pick.cover, "")}<span class="eh-kind annot">${used ? "Photo de cet exemplaire" : "Photo du modèle"}</span></a>` : ""}
   <span class="pick annot strong pm-pick">Pick · ${esc(used ? invRef(pick) : "01A")}${ring()}</span>
   <p class="pm-annot pm-brand">${pick.brand ? `${esc(pick.brand)} · ` : ""}${condOf(pick)}${used && GRADES[pick.grade] ? ` · ${esc(GRADES[pick.grade].label.replace(/ état$/, ""))}` : ""}</p>
   <h2 class="pm-pick-name"><a href="/p/${esc(pick.slug)}">${esc(pick.name)}</a></h2>
-  <div class="pm-buy"><div><b>${fmt(pick.price)} DH</b><span class="avail">${used ? "Exemplaire unique" : "En stock"}</span></div><a class="eh-btn" href="/p/${esc(pick.slug)}">Voir la fiche</a></div>
+  <div class="pm-offer"><b>${fmt(pick.price)} DH</b><span class="avail">${used ? "En stock · exemplaire unique" : pick.stock > 1 ? `En stock · ${pick.stock} disponibles` : "En stock · dernière pièce"}</span><span class="pm-deliv">${ff > 0 ? `+ livraison ${fmt(ff)} DH` : ff === 0 ? "Livraison offerte" : "+ livraison selon la ville"} · ${esc(delay)} · payé après essai</span></div>
+  <div class="pm-buy"><form method="post" action="/panier"><input type="hidden" name="id" value="${pick.id}"><input type="hidden" name="action" value="add"><button type="submit" name="go" value="stay" class="eh-btn">Ajouter au panier</button></form><a class="pm-buy-line" href="/p/${esc(pick.slug)}">Fiche</a></div>
 </section>`);
   }
 
   // 05 — arrivages: cards at 60 % of the screen, the next one peeks in.
   const fresh = (h.fresh || []).filter((p) => !pick || p.id !== pick.id).slice(0, 6);
-  if (fresh.length) out.push(`<section class="pm-band">${lab("05", "Arrivages", '<a href="/nouveautes">Tout →</a>')}<div class="pm-swipe pm-fresh">${fresh.map((p) => `<a href="/p/${esc(p.slug)}">${pimg(p.cover, "", { sizes: "60vw" }) || '<span class="pm-slot"></span>'}<span class="pm-row"><span class="pm-annot">${esc(p.brand || "")}</span><span class="cond ${p.condition === "occasion" ? "occasion" : "neuf"}">${condOf(p)}</span></span><b>${esc(p.name)}</b><span class="pm-price">${fmt(p.price)} DH</span><span class="avail">${p.condition === "occasion" ? "Exemplaire unique" : "En stock"}</span></a>`).join("")}</div></section>`);
+  if (fresh.length) out.push(`<section class="pm-band">${lab("05", "Arrivages", '<a href="/nouveautes">Tout →</a>')}<div class="pm-swipe pm-fresh">${fresh.map((p) => `<a href="/p/${esc(p.slug)}">${pimg(shownCover(p), "", { sizes: "60vw" }) || (needsPhotos(p) ? `<span class="pm-slot pm-refs">${esc(invRef(p))}<br>Photos en préparation</span>` : '<span class="pm-slot"></span>')}<span class="pm-row"><span class="pm-annot">${esc(p.brand || "")}</span><span class="cond ${p.condition === "occasion" ? "occasion" : "neuf"}">${condOf(p)}</span></span><b>${esc(p.name)}</b><span class="pm-price">${fmt(p.price)} DH</span><span class="avail${needsPhotos(p) ? " out" : ""}">${needsPhotos(p) ? "Photos à venir" : p.condition === "occasion" ? "Exemplaire unique" : "En stock"}</span></a>`).join("")}</div></section>`);
 
   // 06 — notes: the lead note, the others as plain links.
   const gs = h.guideList || [];
@@ -887,14 +905,15 @@ function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, rin
 
   // 07 — the founder, in his own words.
   out.push(`<section class="pm-band">${lab("07", "Le fondateur")}
-  <blockquote class="pm-quote"><p>« J'ai voulu créer la boutique de matériel que j'aurais aimé trouver. »</p></blockquote>
-  <p class="pm-small">Des réponses précises, l'état réel de chaque occasion, une garantie claire.</p>
+  <p class="pm-annot pm-city">Casablanca</p>
+  <blockquote class="pm-quote"><p>«&nbsp;J'ai voulu créer la boutique de matériel que j'aurais aimé&nbsp;trouver.&nbsp;»</p></blockquote>
+  <p class="pm-small">Fondée par un jeune entrepreneur qui voulait savoir exactement ce qu'il achetait. D'où l'état réel de chaque occasion, des réponses techniques précises et l'essai avant de payer.</p>
   <a class="pm-more" href="/a-propos">À propos de TECHMARE →</a>
 </section>`);
 
   // 08 — how we sell: four facts from the settings, no photo.
-  const facts = [["Paiement", "À la livraison"], ["Essai", "Avant de payer"], ["Livraison", `${delay}${fee != null ? `, ${fee} DH` : ""}, tout le Maroc`], ["Garantie", wn === wu ? `${wn} mois` : `${wn} / ${wu} mois`]];
-  out.push(`<section class="pm-band">${lab("08", "Comment on vend")}<dl class="pm-facts">${facts.map(([k, v]) => `<div><dt class="pm-annot">${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><a class="pm-more" href="/livraison-retours">Livraison et retours →</a></section>`);
+  const facts = [["Paiement", "À la livraison"], ["Essai", "Avant de payer"], ["Livraison", ff !== null ? `${ff ? `${fmt(ff)} DH` : "Offerte"}, ${delay}` : `${delay}, selon la ville`], ["Garantie", wn === wu ? `${wn} mois` : `${wn} / ${wu} mois`]];
+  out.push(`<section class="pm-band">${lab("08", "Comment on vend")}<dl class="pm-facts">${facts.map(([k, v]) => `<div><dt class="pm-annot">${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><a class="pm-more" href="/livraison-retours">Livraison, retours et garantie →</a></section>`);
 
   // 09 — planche contact: real stock, the chosen frame circled.
   // The circled frame second, so it is in view before any swipe.
@@ -1011,7 +1030,7 @@ function conditionReport(env, p, { lens, included, realPhotos, specSheet }) {
     ins && [`Points contrôlés <small>${ins.rows.length}${ins.defects ? ` · ${ins.defects} défaut${ins.defects > 1 ? "s" : ""} signalé${ins.defects > 1 ? "s" : ""}` : ""}</small>`, checksHtml],
     p.notes && ["À savoir", `<span class="cr-defect">${esc(p.notes)}</span>`],
     included && ["Inclus", esc(included)],
-    ["Photos", realPhotos ? "Photos réelles de cet exemplaire" : "Photos d'illustration : demandez les photos réelles sur WhatsApp"],
+    ["Photos", realPhotos ? "Photos réelles de cet exemplaire" : `En préparation : la commande s'ouvre dès qu'elles sont en ligne. <a href="#photos">Les recevoir avant sur WhatsApp</a>`],
     ["Contrôle", `${ins?.date ? `Contrôlé le ${frDate(ins.date)}` : "Testé avant l'envoi"} · garantie ${warrantyUsed(env)} mois · vous testez à la livraison`],
   ].filter(Boolean);
   return `<section class="cond-report" aria-labelledby="cr-title"><h2 id="cr-title">Rapport d'état</h2><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
@@ -1019,6 +1038,9 @@ function conditionReport(env, p, { lens, included, realPhotos, specSheet }) {
 
 export function productPage(env, p, origin, { reviews = [], summary = { count: 0 }, similar = [], added = false, kitAdded = false, inCart = new Set(), kit = [], kitTitle = "", alerted = false, alertError = "", delivery = null, related = [], hasFF = false } = {}) {
   enrich(p);
+  // A used unit without its own photos: no photo of another unit, and no ordering until its photos are online.
+  const soon = needsPhotos(p);
+  if (soon) p = { ...p, images: [], credits: [] };
   const fam = FAMILIES[p.category];
   const crumbs = [["Accueil", "/"], [fam?.label || "Boutique", familyUrl(p.category)]];
   if (p.category === "objectif" && p.mount) crumbs.push([MOUNTS[p.mount].label, `/objectifs/${p.mount}`]);
@@ -1046,7 +1068,8 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
     p.condition === "occasion" && p.shutter_count != null && p.mount ? ["Monture", MOUNTS[p.mount].label, p.sensor ? SENSORS[p.sensor] : ""] : null,
     ["Garantie", `${months} mois`],
   ].filter(Boolean).slice(0, 4);
-  const deliveryHtml = !delivery ? "" : delivery.fee === 0 ? `<p class="deliv">${ICONS.truck}<span><b>Livraison offerte</b>${delivery.city ? ` à ${esc(delivery.city)}` : ""}</span></p>`
+  const deliveryHtml = !delivery ? "" : delivery.flat && delivery.fee > 0 ? `<p class="deliv">${ICONS.truck}<span>+ livraison <b>${fmt(delivery.fee)} DH</b> partout au Maroc · ${esc(env.DELIVERY_DELAY || "24 à 48 h")}${delivery.freeOver ? `, offerte dès ${fmt(delivery.freeOver)} DH` : ""}</span></p>`
+    : delivery.fee === 0 ? `<p class="deliv">${ICONS.truck}<span><b>Livraison offerte</b>${delivery.city ? ` à ${esc(delivery.city)}` : ""}</span></p>`
     : delivery.fee != null ? `<p class="deliv">${ICONS.truck}<span>+ livraison <b>${fmt(delivery.fee)} DH</b>${delivery.city ? ` à ${esc(delivery.city)} · <a href="/panier#commande">changer</a>` : delivery.varies ? " (selon la ville)" : ""}${delivery.freeOver ? `, offerte dès ${fmt(delivery.freeOver)} DH` : ""}</span></p>`
     : `<p class="deliv">${ICONS.truck}<span>Livraison partout au Maroc, ${delivery.inCart ? "frais affichés dans le panier selon votre ville" : "frais annoncés à la confirmation"}</span></p>`;
   const gallery = p.images.length
@@ -1056,7 +1079,7 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
           width="1400" height="1400" alt="${esc(p.name)} — photo ${i + 1}" decoding="async"${i ? ` loading="lazy"` : ` fetchpriority="high"`}>`
         )
         .join("")
-    : PLACEHOLDER;
+    : soon ? photosSoon(p) : PLACEHOLDER;
   const waText = encodeURIComponent(`Bonjour, je suis intéressé(e) par : ${p.name} (${fmt(p.price)} DH)\n${origin}/p/${p.slug}`);
   const realPhotos = p.images.length > 0 && !p.demo && (p.credits || []).length < p.images.length;
   const save = savings(p);
@@ -1067,8 +1090,13 @@ export function productPage(env, p, origin, { reviews = [], summary = { count: 0
     p.mount && ["Monture", `<a href="/systeme/${p.mount}">${esc(MOUNTS[p.mount].label)}</a>${p.sensor ? ` · ${SENSORS[p.sensor]}` : ""}`],
     // État is in the facts grid and the condition report; stock is under the price: not repeated here.
   ].filter(Boolean);
+  const waPhotos = `https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, pouvez-vous m'envoyer les photos de cet exemplaire : ${p.name} (${invRef(p)}) ?\n${origin}/p/${p.slug}`)}`;
   const buy =
-    p.stock > 0
+    p.stock > 0 && soon
+      ? `<div class="soon-box" id="photos"><p><b>Les photos de cet exemplaire arrivent.</b> La commande s'ouvre dès qu'elles sont en ligne. On peut vous les envoyer avant, sur WhatsApp.</p>
+      <a class="btn wa-btn" href="${waPhotos}" target="_blank" rel="noopener">${ICONS.whatsapp}Recevoir les photos sur WhatsApp</a>
+      <button type="button" class="btn ghost" disabled>Commander — après les photos</button></div>`
+    : p.stock > 0
       ? `<form class="buy" method="post" action="/panier">
       <input type="hidden" name="id" value="${p.id}">
       <input type="hidden" name="action" value="add">
@@ -1144,7 +1172,7 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
   <div class="media">
     <div class="vf-frame crop">${realPhotos ? `<span class="photo-real">📷 Photos réelles de l'article</span>` : ""}<div class="gallery" tabindex="0" aria-label="Photos du produit — touchez pour agrandir">${gallery}</div></div>
     <p class="frame-id p-frame"><span>${esc(p.condition === "occasion" ? invRef(p) : "01A")}</span><span>${esc(p.brand ? `${p.brand} ${p.name}` : p.name)}</span><span>${fmt(p.price)} DH</span></p>
-    ${!realPhotos ? `<p class="photo-note">Photo d'illustration. <a href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, pouvez-vous m'envoyer des photos de l'article réel : ${p.name} ?\n${origin}/p/${p.slug}`)}" target="_blank" rel="noopener">Demandez des photos de l'article sur WhatsApp</a></p>` : ""}
+    ${!realPhotos && !soon ? `<p class="photo-note">Photo d'illustration. <a href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, pouvez-vous m'envoyer des photos de l'article réel : ${p.name} ?\n${origin}/p/${p.slug}`)}" target="_blank" rel="noopener">Demandez des photos de l'article sur WhatsApp</a></p>` : ""}
     ${p.credits && p.credits.length ? `<p class="credits">${p.credits.map((c) => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.credit)}</a>`).join("<br>")}</p>` : ""}
     ${p.images.length > 1 ? `<nav class="thumbs" aria-label="Choisir une photo">${p.images.map((id, i) => `<a href="#photo-${i + 1}" aria-label="Photo ${i + 1}"><img src="/img/${id}/t" width="480" height="480" alt="" loading="lazy" decoding="async"></a>`).join("")}</nav>` : ""}
   </div>
@@ -1160,7 +1188,7 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
     <div class="pricebox">
       <div class="row big">${price(p)}</div>
       ${save ? `<p class="saving">Prix neuf : ${fmt(p.new_price)} DH · <b>vous économisez ${fmt(save)} DH</b> (−${Math.round((save / p.new_price) * 100)} %)</p>` : ""}
-      <p class="stock-line${p.stock > 0 ? " ok" : ""}">${p.stock <= 0 ? "Vendu" : p.condition === "occasion" ? "<b>En stock</b> · exemplaire unique : c'est cet appareil, dans cet état, que vous recevez" : p.stock <= 3 ? `<b>En stock</b> · plus que ${p.stock}` : "<b>En stock</b> · prêt à partir"}</p>
+      <p class="stock-line${p.stock > 0 && !soon ? " ok" : ""}">${p.stock <= 0 ? "Vendu" : soon ? "<b>Exemplaire unique</b> · photos réelles en préparation" : p.condition === "occasion" ? "<b>En stock</b> · exemplaire unique : c'est cet appareil, dans cet état, que vous recevez" : p.stock <= 3 ? `<b>En stock</b> · plus que ${p.stock}` : "<b>En stock</b> · prêt à partir"}</p>
       ${p.stock > 0 ? deliveryHtml : ""}
     </div>
     ${buy}
@@ -1181,7 +1209,7 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
       <h2 id="kit-title">${esc(kitTitle || "Complétez votre kit")}</h2>
       ${kitAdded ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/panier">Voir le panier</a></div>` : ""}
       <ul>${kit.map((k) => `<li>
-        <a href="/p/${esc(k.slug)}" class="kit-img" tabindex="-1" aria-hidden="true">${k.cover ? `<img src="/img/${k.cover}/t" width="480" height="480" alt="" loading="lazy" decoding="async">` : PLACEHOLDER}</a>
+        <a href="/p/${esc(k.slug)}" class="kit-img" tabindex="-1" aria-hidden="true">${shownCover(k) ? `<img src="/img/${k.cover}/t" width="480" height="480" alt="" loading="lazy" decoding="async">` : PLACEHOLDER}</a>
         <a href="/p/${esc(k.slug)}" class="kit-name">${esc([k.brand, k.name].filter(Boolean).join(" "))}<span>${fmt(k.price)} DH</span></a>
         ${inCart.has(k.id) ? `<a class="in-cart" href="/panier" aria-label="${esc(k.name)} est dans le panier">✓ Dans le panier</a>` : `<form method="post" action="/panier"><input type="hidden" name="id" value="${k.id}"><input type="hidden" name="action" value="add"><input type="hidden" name="back" value="${esc(p.slug)}"><button type="submit" name="go" value="stay" aria-label="Ajouter ${esc(k.name)} au panier">+ Ajouter</button></form>`}
       </li>`).join("")}</ul>
@@ -1198,7 +1226,7 @@ Mon matériel : (modèle, état, accessoires)`)}" target="_blank" rel="noopener"
   </div>
 </article>
 ${reviewsSection(reviews, summary, { title: "Avis sur ce produit" })}
-${p.stock > 0 ? `<div class="buybar" id="buybar" hidden>
+${p.stock > 0 && !soon ? `<div class="buybar" id="buybar" hidden>
   <form method="post" action="/panier"><input type="hidden" name="id" value="${p.id}"><input type="hidden" name="action" value="add">
   <button type="submit" name="go" value="stay" class="btn ghost">Ajouter au panier</button>
   <button type="submit" name="go" value="checkout" class="btn primary-btn">Commander<small>Paiement à la livraison</small></button></form>
@@ -1217,7 +1245,8 @@ export function cartPage(env, { items, total, notes }, { error = "", form = {}, 
   const subtotal = total;
   const feeText = (f) => (f === null ? "Selon la ville" : f === 0 ? "Gratuite" : `${fmt(f)} DH`);
   const freeAnyway = rules.freeOver !== null && subtotal >= rules.freeOver;
-  const shownFee = freeAnyway ? 0 : form.city ? fee : null; // no fee until a city is given
+  const flat = flatFee(rules);
+  const shownFee = freeAnyway ? 0 : flat !== null ? flat : form.city ? fee : null; // one fee everywhere: shown at once; else once a city is given
   const grand = subtotal + (shownFee || 0);
   const rulesJson = esc(JSON.stringify({ d: rules.default, f: rules.freeOver, c: rules.cities.map((c) => [c.key, c.fee]), s: subtotal }));
   const cityList = [...new Set([...rules.cities.map((c) => c.city), ...CITIES])].sort((a, b) => a.localeCompare(b, "fr"));
@@ -1261,7 +1290,7 @@ ${items.length
     <input type="hidden" name="seen" value="${esc(items.map((i) => `${i.product.id}:${i.product.price}:${i.qty}`).join(","))}">
     <div class="sum-lines">
       <div><span>Sous-total</span><b>${fmt(subtotal)} DH</b></div>
-      <div><span>Livraison${rules.freeOver !== null && subtotal < rules.freeOver ? ` <small>(offerte dès ${fmt(rules.freeOver)} DH)</small>` : ""}</span><b id="fee">${feeText(shownFee)}</b></div>
+      <div><span>Livraison${flat !== null ? ` <small>(partout au Maroc)</small>` : ""}${rules.freeOver !== null && subtotal < rules.freeOver ? ` <small>(offerte dès ${fmt(rules.freeOver)} DH)</small>` : ""}</span><b id="fee">${feeText(shownFee)}</b></div>
     </div>
     <div class="sum"><span>Total</span><b id="grand">${fmt(grand)} DH</b></div>
     ${toFree ? `<div class="free-bar"><span>Plus que <b>${fmt(toFree)} DH</b> pour la livraison offerte</span><progress max="${rules.freeOver}" value="${subtotal}" aria-hidden="true"></progress></div>` : rules.freeOver !== null ? `<p class="free-ok">✓ Livraison offerte sur cette commande</p>` : ""}
@@ -1290,7 +1319,7 @@ ICE :
 Ville :`)}" target="_blank" rel="noopener">Pour une entreprise ? Demandez un devis ou une facture</a>
   </form>
 </div>
-<script src="/shop.js?v=5" defer></script>`
+<script src="/shop.js?v=6" defer></script>`
   : `<div class="empty-cart"><p>Votre panier est vide.</p><a class="btn" href="/boutique">Voir tout le matériel</a></div>
 ${suggest.length ? `<section class="similar cart-suggest"><h2>En stock maintenant</h2><div class="grid">${productCards(suggest).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`}`,
   });

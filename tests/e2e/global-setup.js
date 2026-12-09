@@ -1,5 +1,6 @@
 // Runs once, after the local store is up: owner account, delivery fee, demo catalogue.
 import { writeFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import { BASE, STATE_FILE, OWNER } from "./helpers.js";
 
 const SETUP_KEY = "e2e-setup-key-local-only";
@@ -25,4 +26,9 @@ export default async function globalSetup() {
     const d = await api("POST", "/demo");
     if (d.loaded >= d.total && !d.photos_to_optimise) break;
   }
+
+  // A used unit is only for sale with photos of that unit (demo drawings don't count). The tests buy used items,
+  // so all but one become "real" here; the Nikon Z6 II stays a demo unit to test the "photos coming" state.
+  execSync(`npx wrangler d1 execute DB --local --persist-to .wrangler/e2e --command "UPDATE products SET demo = 0 WHERE condition = 'occasion' AND slug != 'nikon-z6-ii'"`, { stdio: "ignore" });
+  await api("PUT", "/settings", { delivery_default: 40, delivery_free_over: "", delivery_cities: "" }); // refreshes the store's cache
 }

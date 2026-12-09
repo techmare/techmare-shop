@@ -3,10 +3,22 @@
 import { fmt } from "./notify.js";
 import { warrantyUsed, warrantyNew } from "./site.js";
 
+// One fee for every city: a default fee is set and no city has a different one (Backoffice → Settings → Delivery).
+// Every page words delivery from this, so the homepage, product page, basket and policy never disagree.
+export const flatFee = (rules) => (rules && rules.default !== null && rules.default !== undefined && rules.cities.every((c) => c.fee === rules.default) ? rules.default : null);
+
+// Short line: "40 DH, partout au Maroc" or "Partout au Maroc, frais selon la ville".
+export function deliveryShort(rules) {
+  const f = flatFee(rules);
+  return f === 0 ? "Offerte, partout au Maroc" : f !== null ? `${fmt(f)} DH, partout au Maroc` : "Partout au Maroc, frais selon la ville";
+}
+
 // Delivery fees, from the real settings (Backoffice → Settings → Delivery).
 export function deliveryFeesText(rules) {
   const r = rules || { default: null, freeOver: null, cities: [] };
   const free = r.freeOver !== null ? ` La livraison est offerte dès ${fmt(r.freeOver)} DH d'achat.` : "";
+  const flat = flatFee(r);
+  if (flat !== null) return `${flat === 0 ? "La livraison est offerte" : `${fmt(flat)} DH`}, quelle que soit la ville. Affichés dans le panier avant de commander.${free} Rien n'est ajouté à la réception.`;
   if (r.default === null && !r.cities.length)
     return `Les frais dépendent de votre ville. On vous les annonce à l'appel de confirmation, avant l'envoi : vous validez le total avant que le colis parte.${free} Rien n'est ajouté à la réception.`;
   return `Les frais dépendent de votre ville et s'affichent dans le panier dès que vous la choisissez, avant de commander.${free}${r.default === null ? " Si votre ville n'a pas encore de tarif affiché, on vous l'annonce à l'appel de confirmation, avant l'envoi." : ""} Rien n'est ajouté à la réception.`;
