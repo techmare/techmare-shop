@@ -31,7 +31,7 @@ test("text on paper, white and carbon surfaces (home, buy button) reaches 4.5:1"
   for (const scheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.goto("/");
-    for (const sel of [".eh-hero .lead", ".sec-label span", ".eh-head p", ".frame-id span", ".feature .spec-rows dt", ".feature .avail", ".eh-list .annot", ".eh-close-grid p", ".eh-close .annot"]) expect(await contrastOf(page.locator(sel).first()), `${scheme} ${sel}`).toBeGreaterThanOrEqual(4.5);
+    for (const sel of [".eh-lead", ".eh-plate span", ".eh-cap a", ".eh-pick .spec-rows dt", ".eh-list .annot", ".eh-service dt", ".eh-close-grid p", ".eh-close .eh-plate span"]) expect(await contrastOf(page.locator(sel).first()), `${scheme} ${sel}`).toBeGreaterThanOrEqual(4.5);
   }
   const { data } = await adminApi("GET", "/products");
   await page.goto(`/p/${data.find((x) => x.stock > 0 && x.active).slug}`);

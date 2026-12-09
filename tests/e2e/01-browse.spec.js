@@ -2,25 +2,28 @@
 import { test, expect } from "@playwright/test";
 import { adminApi } from "./helpers.js";
 
-test("home page renders the contact sheet: hero, index, a buyable selection, the closing sheet", async ({ page }) => {
+test("home page renders the concept: hero, index, selection, notes, terrain, service, contact sheet", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const r = await page.goto("/");
   expect(r.status()).toBe(200);
   await expect(page.locator(".eh-hero h1")).toContainText(/Tools for/i);
+  // Phones: the search sits behind the header's search icon (one tap), as in the concept.
+  await page.locator(".top-find").click();
   await expect(page.locator(".top-search input[name=q]")).toBeVisible();
-  await expect(page.locator(".eh-hero .btn.buy")).toHaveAttribute("href", "/boutique");
+  await expect(page.locator(".eh-hero .eh-btn")).toHaveAttribute("href", "/boutique");
   await expect(page.locator(".eh-index a").first()).toBeVisible();
-  await expect(page.locator('.feature form[action="/panier"] button[type=submit]')).toBeVisible();
-  await expect(page.locator(".sec-label")).toHaveCount(7);
+  await expect(page.locator(".eh-pick .eh-btn")).toHaveAttribute("href", /^\/p\//);
+  await expect(page.locator(".eh-num")).toHaveCount(5);
+  await expect(page.locator(".eh-plate")).toHaveCount(2);
   await expect(page.locator(".eh-strip .pick-ring")).toHaveCount(1);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
 // Index counts: the number at the end of each department's annotation ("01 · 6", "3 →").
 const indexCounts = (page) => page.locator(".eh-index a[href^='/']:not([href='/systeme'])").evaluateAll((as) =>
-  as.map((a) => ({ href: a.getAttribute("href"), n: +((a.querySelector(".annot.strong")?.textContent || "").match(/(\d+)\D*$/) || [])[1] })));
+  as.map((a) => ({ href: a.getAttribute("href"), n: +((a.querySelector(".eh-mono")?.textContent || "").match(/(\d+)\D*$/) || [])[1] })));
 
 test("every department count on the home page matches its category page", async ({ page }) => {
   await page.goto("/");
