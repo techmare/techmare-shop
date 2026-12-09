@@ -7,7 +7,8 @@ import * as cart from "./cart.js";
 import { loadDemo, removeDemo } from "./demo.js";
 import { faqPage, trackPage, sellPage, searchPage } from "./pages2.js";
 import { rank } from "./search.js";
-import { enrich, FAMILIES, TYPES, MOUNTS, SENSORS, familyBySlug, typeBySlug, familyUrl, typeUrl, brandSlug } from "./catalog.js";
+import { flatFee } from "./policy.js";
+import { enrich, FAMILIES, TYPES, MOUNTS, SENSORS, familyBySlug, typeBySlug, familyUrl, typeUrl, brandSlug, shownCover } from "./catalog.js";
 import { findCandidates, fetchForImport } from "./commons.js";
 import { guidesIndex, guidePage, GUIDES } from "./guides.js";
 import { readSite, cleanSite, siteForm, SECTIONS, warrantyUsed } from "./site.js";
@@ -243,7 +244,9 @@ async function route(request, env, ctx) {
       let city = "";
       try { city = cityM ? decodeURIComponent(cityM[1]).slice(0, 60) : ""; } catch {}
       const fees = [rules.default, ...rules.cities.map((c) => c.fee)].filter((x) => x != null);
+      const flat = flatFee(rules);
       const delivery = rules.freeOver !== null && p.price >= rules.freeOver ? { fee: 0, city }
+        : flat !== null ? { fee: flat, flat: true, freeOver: rules.freeOver }
         : city && (rules.default !== null || rules.cities.length) ? { fee: db.deliveryFee(rules, city, p.price), city, freeOver: rules.freeOver }
         : { fee: null, inCart: fees.length > 0 }; // the fee is only shown once the customer gives a city
       const related = p.mount ? snap.list.filter((x) => x.id !== p.id && x.mount === p.mount && x.category === (p.category === "objectif" ? "boitier" : p.category === "boitier" ? "objectif" : "-")) : [];
@@ -302,7 +305,7 @@ async function route(request, env, ctx) {
       return new Response(
         JSON.stringify({
           q,
-          results: (q.trim() ? results : []).slice(0, 6).map((p) => ({ name: p.name, brand: p.brand, price: p.price, slug: p.slug, cover: p.cover, sold: p.stock <= 0, used: p.condition === "occasion", ref: p.condition === "occasion" ? `TM-U${String(p.id).padStart(4, "0")}` : "", cat: FAMILIES[p.category]?.label || "" })),
+          results: (q.trim() ? results : []).slice(0, 6).map((p) => ({ name: p.name, brand: p.brand, price: p.price, slug: p.slug, cover: shownCover(p), sold: p.stock <= 0, used: p.condition === "occasion", ref: p.condition === "occasion" ? `TM-U${String(p.id).padStart(4, "0")}` : "", cat: FAMILIES[p.category]?.label || "" })),
         }),
         { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } }
       );

@@ -1,6 +1,7 @@
 // Shopping cart kept in a cookie ("12:1,5:2" = product 12 ×1, product 5 ×2).
 // No JavaScript needed: every button is a small form, so it works on any phone.
 import { getProduct } from "./db.js";
+import { needsPhotos } from "./catalog.js";
 
 const COOKIE = "tm_cart";
 const MAX_LINES = 20;
@@ -34,6 +35,7 @@ export async function loadCart(db, lines) {
     const p = await getProduct(db, { id });
     if (!p || !p.active) { notes.push("Un article n'est plus disponible et a été retiré du panier."); continue; }
     if (p.stock <= 0) { notes.push(`« ${p.name} » vient d'être vendu et a été retiré du panier.`); continue; }
+    if (needsPhotos(p)) { notes.push(`« ${p.name} » attend ses photos réelles : il se commande dès qu'elles sont en ligne. On peut vous les envoyer avant, sur WhatsApp.`); continue; }
     const q = Math.min(qty, p.stock);
     if (q < qty) notes.push(`Il ne reste que ${p.stock} « ${p.name} » : quantité ajustée.`);
     items.push({ product: p, qty: q });
