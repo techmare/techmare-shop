@@ -83,9 +83,9 @@ export default {
     if ((res.headers.get("content-type") || "").startsWith("text/html")) {
       const n = cart.cartCount(cart.readCart(request));
       let text = await res.text();
-      text = text.replace("<!--CARTCOUNT-->", n ? `<span class="cart-count">${n}</span>` : "").replace("<!--CARTCOUNT2-->", n ? `<span class="cart-count" aria-label="${n} article${n > 1 ? "s" : ""}">${n}</span>` : "");
+      text = text.replace("<!--CARTN-->", String(n)).replace("<!--CARTCOUNT-->", n ? `<span class="cart-count">${n}</span>` : "").replace("<!--CARTCOUNT2-->", n ? `<span class="cart-count" aria-label="${n} article${n > 1 ? "s" : ""}">${n}</span>` : "");
       // Menu (desktop dropdowns + phone drawer), built from what's in stock right now.
-      if (text.includes("<!--NAV-->")) {
+      if (text.includes("<!--NAV-->") || text.includes("<!--DRAWER-->")) {
         let nav = { desktop: "", drawer: "" };
         try { nav = views.navHtml(await navSnapshot(env), { path: new URL(request.url).pathname, wa: env.WHATSAPP, site: env.SITE }); } catch (e) { console.error(e); }
         text = text.replace("<!--NAV-->", nav.desktop).replace("<!--DRAWER-->", nav.drawer);

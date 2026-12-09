@@ -9,21 +9,18 @@ test("the home index shows live counts and leads to real stock", async ({ page }
   const cams = stock.filter((p) => p.category === "boitier");
   await page.goto("/");
   const dept = page.locator('.eh-index a[href="/appareils-photo"]');
-  await expect(dept.locator(".annot.strong")).toContainText(` ${cams.length}`);
+  await expect(dept.locator(".eh-mono")).toContainText(` ${cams.length}`);
   await dept.click();
   await expect(page.locator(".grid .card:not(.is-sold)")).toHaveCount(cams.length);
 });
 
-test("the featured product on the home page adds itself to the basket", async ({ page }) => {
+test("the editorial pick on the home page leads to its product page", async ({ page }) => {
   await page.goto("/");
-  const feature = page.locator(".feature");
-  await expect(feature.locator(".price")).toBeVisible();
-  await expect(feature.locator(".avail")).toBeVisible();
-  await feature.locator('button[type=submit]').click();
-  await expect(page).toHaveURL(/\/p\/.+ajoute=1/);
-  await expect(page.locator(".cart-count:not(.fav-count)").first()).toHaveText("1");
-  // Empty the basket for the next tests.
-  await page.context().clearCookies();
+  const pick = page.locator(".eh-pick");
+  await expect(pick.locator(".eh-price")).toBeVisible();
+  await pick.locator(".eh-btn").click();
+  await expect(page).toHaveURL(/\/p\//);
+  await expect(page.locator("form.buy button[type=submit]").first()).toBeVisible();
 });
 
 test("setup vidéo groups only what is in stock, step by step", async ({ page }) => {
