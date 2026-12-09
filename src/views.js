@@ -438,7 +438,7 @@ export function serviceJourney(env, rules) {
     ["On vous appelle", "Pour confirmer la commande et la livraison."],
     ["Livraison", `${fee}. En général ${delay} après la confirmation.`],
     ["Vous testez", "Devant le livreur, avant de payer."],
-    ["Vous payez, ou vous refusez", "En espèces si tout va bien ; sinon vous refusez le colis."],
+    ["Vous payez, ou vous refusez", "En espèces si tout va bien ; sinon vous refusez le colis, sans rien payer."],
     ["Après-vente", `Sur WhatsApp. Garantie ${wn === wu ? `${wn} mois` : `${wn} mois (neuf), ${wu} mois (occasion)`} à partir de la livraison.`],
   ];
 }
