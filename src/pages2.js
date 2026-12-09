@@ -53,14 +53,15 @@ const STEPS = [
 export function trackPage(env, { order = null, error = "", ref = "", phone = "" } = {}) {
   let result = "";
   if (order) {
-    const cancelled = order.status === "annulée";
-    const idx = STEPS.findIndex(([k]) => k === order.status);
+    const cancelled = order.status === "annulée" || order.status === "retournée";
+    const failed = order.status === "échec";
+    const idx = STEPS.findIndex(([k]) => k === (failed ? "expédiée" : order.status));
     result = `<section class="track-result">
   <div class="track-head"><b>${esc(order.ref)}</b><span class="muted">${esc(String(order.created_at).slice(0, 10).split("-").reverse().join("/"))}</span></div>
   ${cancelled
-    ? `<p class="notice">Cette commande a été annulée. Une question ? <a href="${waLink(env, `Bonjour, à propos de ma commande ${order.ref}`)}" target="_blank" rel="noopener">Écrivez-nous</a>.</p>`
+    ? `<p class="notice">${order.status === "retournée" ? "Ce colis nous est revenu." : "Cette commande a été annulée."} Une question ? <a href="${waLink(env, `Bonjour, à propos de ma commande ${order.ref}`)}" target="_blank" rel="noopener">Écrivez-nous</a>.</p>`
     : `<div class="track-progress" role="img" aria-label="Avancement : étape ${idx + 1} sur ${STEPS.length}"><span class="tp${Math.max(idx, 0)}"></span></div>
-  <p class="track-now"><b>${esc(STEPS[idx]?.[1] || order.status)}</b> · ${esc(STEPS[idx]?.[2] || "")}${order.status === "expédiée" ? ` Livraison en général sous ${esc(env.DELIVERY_DELAY || "24 à 48 h")}. Gardez votre téléphone allumé : le livreur vous appelle.` : ""}</p>
+  <p class="track-now"><b>${esc(STEPS[idx]?.[1] || order.status)}</b> · ${esc(STEPS[idx]?.[2] || "")}${failed ? " Le livreur n'a pas pu vous remettre le colis : on vous rappelle pour une nouvelle livraison." : ""}${order.status === "expédiée" ? ` Livraison en général sous ${esc(env.DELIVERY_DELAY || "24 à 48 h")}. Gardez votre téléphone allumé : le livreur vous appelle.` : ""}</p>
   <ol class="timeline">${STEPS.map(([k, label, hint], i) => `<li class="${i < idx ? "done" : i === idx ? "now" : ""}"><b>${label}</b>${i === idx ? `<span>${hint}</span>` : ""}</li>`).join("")}</ol>`}
   <div class="recap">
     ${order.items.map((i) => `<div><span>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ""}</span><b>${fmt(i.price * i.qty)} DH</b></div>`).join("")}

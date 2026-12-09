@@ -56,7 +56,7 @@ test("a price change after the cart opened is shown, not charged; confirming aga
   const phone = freshPhone();
   await filledForm(page, phone);
   const newPrice = p.price + 20;
-  await adminApi("PUT", `/products/${p.id}`, { ...p, price: newPrice, images: undefined });
+  await adminApi("PUT", `/products/${p.id}`, { ...p, price: newPrice, version: undefined, images: undefined });
   try {
     await page.locator("#pay").click();
     await expect(page.getByText("Un prix a changé")).toBeVisible();
@@ -69,7 +69,7 @@ test("a price change after the cart opened is shown, not charged; confirming aga
     const [order] = await ordersFor(phone);
     expect(order.total).toBe(newPrice + 40);
   } finally {
-    await adminApi("PUT", `/products/${p.id}`, { ...(await productBySlug(SLUG)), price: p.price, images: undefined });
+    await adminApi("PUT", `/products/${p.id}`, { ...(await productBySlug(SLUG)), price: p.price, version: undefined, images: undefined });
   }
 });
 

@@ -20,7 +20,7 @@ const CODE_TTL = 5 * 60 * 1000;
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const NEXT_COOKIE = "tm_next";
 
-const STATUS_TO_DB = { new: "nouvelle", confirmed: "confirmée", shipped: "expédiée", delivered: "livrée", cancelled: "annulée" };
+const STATUS_TO_DB = { new: "nouvelle", confirmed: "confirmée", shipped: "expédiée", delivered: "livrée", cancelled: "annulée", failed: "échec", returned: "retournée" };
 const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k, v]) => [v, k]));
 
 const CORS = {
@@ -272,7 +272,7 @@ async function rpc(m, c) {
         capabilities: { tools: {} },
         serverInfo: { name: "techmare-shop", title: `${c.env.SHOP_NAME || "TECHMARE"} store`, version: "1.0.0" },
         instructions:
-          "Manage the TECHMARE online store (Morocco, cash on delivery, prices in DH). Customer-facing text such as product names and descriptions must be written in French. Order statuses: new → confirmed → shipped → delivered (or cancelled). Photos can only be added in the web backoffice.",
+          "Manage the TECHMARE online store (Morocco, cash on delivery, prices in DH). Customer-facing text such as product names and descriptions must be written in French. Order statuses: new → confirmed → shipped (out for delivery) → delivered; a failed delivery can be retried or returned; cancel before shipping. Photos can only be added in the web backoffice.",
       });
     }
     if (isNotification) return null; // notifications/initialized etc.
@@ -429,16 +429,16 @@ const TOOLS = [
     name: "update_order_status",
     title: "Update order status",
     description:
-      "Move an order to new / confirmed / shipped / delivered / cancelled. Cancelling puts the items back in stock. Marking delivered creates a review link to send to the customer.",
+      "Move an order: new → confirmed → shipped (out for delivery) → delivered, or failed (delivery failed) → shipped again or returned. Cancel before shipping. Cancelling or returned puts the items back in stock. Marking delivered creates a review link to send to the customer. Moves that skip steps are refused.",
     inputSchema: {
       type: "object",
       properties: { ref: { type: "string" }, status: { type: "string", enum: Object.keys(STATUS_TO_DB) } },
       required: ["ref", "status"],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-    run: async (a, { env, origin }) => {
+    run: async (a, { env, origin, user }) => {
       const o = await orderByRef(env.DB, a.ref);
-      await db.setOrderStatus(env.DB, o.id, STATUS_TO_DB[a.status]);
+      await db.setOrderStatus(env.DB, o.id, STATUS_TO_DB[a.status], { who: user?.email ? `${user.email} (Claude)` : "Claude" });
       return orderOut(await orderByRef(env.DB, a.ref), origin);
     },
   },
@@ -487,24 +487,24 @@ const TOOLS = [
     description: "Change any product fields (price, stock, description, online, …). Only the fields you pass are changed.",
     inputSchema: { type: "object", properties: { id: { type: "integer" }, ...PRODUCT_FIELDS }, required: ["id"] },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-    run: async ({ id, ...a }, { env, origin }) => {
+    run: async ({ id, ...a }, { env, origin, user }) => {
       const cur = await db.getProduct(env.DB, { id: +id });
       if (!cur) throw new Error(`Product ${id} not found`);
-      return productOut(await db.updateProduct(env.DB, +id, toDbProduct(a, cur)), origin);
+      return productOut(await db.updateProduct(env.DB, +id, toDbProduct(a, cur), user?.email ? `${user.email} (Claude)` : "Claude"), origin);
     },
   },
   {
     name: "delete_product",
-    title: "Delete a product",
-    description: "Permanently delete a product and its photos. Owner only. Prefer update_product with online=false to just hide it.",
+    title: "Archive a product",
+    description: "Archive a product: off the store and out of the product list, restorable in the backoffice. Owner only. Prefer update_product with online=false to just hide it.",
     inputSchema: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
     annotations: { readOnlyHint: false, destructiveHint: true },
     ownerOnly: true,
     run: async (a, { env }) => {
       const p = await db.getProduct(env.DB, { id: +a.id });
       if (!p) throw new Error(`Product ${a.id} not found`);
-      await db.deleteProduct(env.DB, p.id);
-      return { deleted: p.id, name: p.name };
+      await db.archiveProduct(env.DB, p.id, true);
+      return { archived: p.id, name: p.name };
     },
   },
   {

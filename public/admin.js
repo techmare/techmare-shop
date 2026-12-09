@@ -1,9 +1,22 @@
-// Backoffice UI. Plain JS, no build step, no inline scripts (strict CSP).
+// TECHMARE Operations (backoffice UI). Plain JS, no build step, no inline scripts (strict CSP).
 const CFG = JSON.parse(document.getElementById("tm-config").textContent);
 const { user, csrf, shop, delay } = CFG;
 // Order statuses are stored in French (the store's language); the backoffice shows them in English.
-const STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "annulée"];
-const STATUS_EN = { nouvelle: "New", "confirmée": "Confirmed", "expédiée": "Shipped", "livrée": "Delivered", "annulée": "Cancelled" };
+// No packing step: a confirmed order goes to the courier. « échec » = delivery failed, « retournée » = parcel back.
+const STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "échec", "retournée", "annulée"];
+const STATUS_EN = { nouvelle: "New", "confirmée": "Confirmed", "expédiée": "Out for delivery", "livrée": "Delivered", "annulée": "Cancelled", "échec": "Delivery failed", "retournée": "Returned" };
+const STATUS_CLS = { nouvelle: "ac", "confirmée": "ink", "expédiée": "ink", "livrée": "ok", "annulée": "ne", "échec": "ba", "retournée": "ne" };
+// Same moves as the server (src/db.js ORDER_MOVES). The server refuses anything else.
+const MOVES = {
+  nouvelle: [["confirmée", "Mark confirmed"], ["annulée", "Cancel…"]],
+  "confirmée": [["expédiée", "Hand to courier"], ["annulée", "Cancel…"], ["nouvelle", "Back to new"]],
+  "expédiée": [["livrée", "Mark delivered"], ["échec", "Delivery failed…"], ["confirmée", "Back to confirmed"]],
+  "échec": [["expédiée", "Retry delivery"], ["retournée", "Parcel came back…"]],
+  "livrée": [["expédiée", "Not delivered after all"]],
+  "annulée": [["nouvelle", "Re-open"]],
+  "retournée": [],
+};
+const PAY_EN = { attente: "Cash pending", coursier: "With the courier", "reçu": "Cash received" };
 const categories = { boitier: "Cameras (incl. action cams)", objectif: "Lenses", audio: "Audio", eclairage: "Lighting", support: "Tripods & gimbals", accessoire: "Accessories" };
 // Subcategories per category (shown in the store menu). Empty = worked out from the name.
 const TYPES = {
@@ -19,14 +32,15 @@ const SENSORS = { ff: "Full frame", apsc: "APS-C" };
 const grades = { "": "— choose —", "comme-neuf": "Like new", excellent: "Excellent", bon: "Good", use: "Well used" };
 const conditions = { neuf: "New", occasion: "Used" };
 const app = document.getElementById("app");
-// Tab state. Declared before the first tab is drawn: opening the backoffice straight on #orders or #reviews
-// used to fail with "Cannot access 'orderFilter' before initialization".
-let orderFilter = { status: "", q: "" };
+// Page state. Declared before the first page is drawn (opening straight on #orders used to fail).
+let orderFilter = { status: "open", q: "" };
 let productFilter = { q: "", view: "all" };
 let reviewFilter = "pending";
 let buyFilter = "";
 let showAllSessions = false;
 let auditShown = 40, auditSec = false;
+let todayDays = 30;
+let stockPick = 0;
 const tabsEl = document.getElementById("tabs");
 const isOwner = user.role === "owner";
 
@@ -35,6 +49,14 @@ const fmt = (n) => (n == null ? "" : Number(n).toLocaleString("en-US"));
 const intl = (p) => { const d = String(p).replace(/\D/g, ""); return d.startsWith("0") ? "212" + d.slice(1) : d; };
 const title = (s) => String(s ?? "").trim().toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 const when = (s) => (s ? new Date(s.replace(" ", "T") + "Z").toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "—");
+const ago = (s) => { if (!s) return ""; const m = Math.round((Date.now() - new Date(s.replace(" ", "T") + "Z")) / 60000); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${Math.floor(m / 1440)} d`; };
+const ageMin = (s) => (s ? (Date.now() - new Date(s.replace(" ", "T") + "Z")) / 60000 : 0);
+const chip = (text, cls = "ne") => `<span class="c ${cls}">${{ ok: "✓", wa: "!", ba: "×", ne: "○", ac: "●", ink: "■" }[cls] || ""} ${esc(text)}</span>`;
+const head = (crumb, h, sub = "", actions = "") => `<div class="ph"><div><p class="m">${crumb}</p><h1>${h}</h1>${sub ? `<p class="ph-sub">${sub}</p>` : ""}</div>${actions ? `<div class="ph-act">${actions}</div>` : ""}</div>`;
+const tbl = (cols, rows, right = []) => `<div class="tw"><table class="t"><thead><tr>${cols.map((c, i) => `<th${right.includes(i) ? ' class="r"' : ""}>${c}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+const tr = (cells, right = [], attrs = "") => `<tr${attrs}>${cells.map((c, i) => `<td${right.includes(i) ? ' class="r n"' : ""}>${c}</td>`).join("")}</tr>`;
+const ref = (p) => (p.condition === "occasion" ? `TM-U${String(p.id).padStart(4, "0")}` : "");
+const needsPhotos = (p) => p.condition === "occasion" && (p.demo || !(p.own_photos > 0));
 
 async function api(path, opts = {}) {
   const res = await fetch("/api/admin" + path, {
@@ -45,153 +67,255 @@ async function api(path, opts = {}) {
   });
   if (res.status === 401) { location.reload(); throw new Error("Session expired"); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Something went wrong");
+  if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong"), { status: res.status });
   return data;
 }
 
 function toast(msg, bad) {
   const t = document.createElement("div");
   t.className = "toast" + (bad ? " bad" : "");
+  t.setAttribute("role", bad ? "alert" : "status");
   t.textContent = msg;
   document.body.append(t);
-  setTimeout(() => t.remove(), 2800);
+  setTimeout(() => t.remove(), 3200);
 }
 
-// ---------- Navigation ----------
-const TABS = [
-  ["dashboard", "Dashboard", showDashboard],
-  ["orders", "Orders", showOrders],
-  ["products", "Products", showProducts],
-  ["reviews", "Reviews", showReviews],
-  ["buyins", "Buy-ins", showBuyins],
-  ...(isOwner ? [["team", "Team", showTeam]] : []),
-  ["security", "Security", showSecurity],
-  ...(isOwner ? [["storefront", "Storefront", showStorefront]] : []),
-  ...(isOwner ? [["settings", "Settings", showSettings]] : []),
-  ...(isOwner ? [["audit", "Activity log", showAudit]] : []),
+// ---------- Navigation: sidebar groups; #page or #page/id in the address ----------
+const NAV = [
+  ["", [["today", "Today", showToday]]],
+  ["Sell", [["orders", "Orders", showOrders], ["reviews", "Reviews", showReviews]]],
+  ["Stock", [["products", "Products", showProducts], ["inventory", "Inventory", showInventory], ["buyins", "Buy-ins", showBuyins]]],
+  ...(isOwner ? [["Storefront", [["storefront", "Homepage", showStorefront]]]] : []),
+  ...(isOwner ? [["Insight", [["audit", "Activity log", showAudit]]]] : []),
+  ["Settings", [...(isOwner ? [["settings", "Commerce", showSettings], ["team", "Team", showTeam]] : []), ["security", "My security", showSecurity]]],
 ];
+const TABS = NAV.flatMap(([, items]) => items);
+// Pages reached from another page (not in the sidebar): they light up their parent.
+const SUB = { order: ["orders", (id) => showOrderDetail(+id)], search: ["today", (q) => showSearch(decodeURIComponent(q || ""))], dashboard: ["today", () => showToday()] };
 
-function go(tab) {
-  const t = TABS.find((x) => x[0] === tab) || TABS[0];
+function go(target) {
+  const [page, arg] = String(target || "today").split("/");
+  const sub = SUB[page];
+  const t = TABS.find((x) => x[0] === page) || (sub ? TABS.find((x) => x[0] === sub[0]) : null) || TABS[0];
   tabsEl.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t[0]));
-  tabsEl.querySelector("button.on")?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   window.scrollTo(0, 0);
-  history.replaceState(null, "", "#" + t[0]);
+  history.replaceState(null, "", "#" + (sub || page === t[0] ? target : t[0]));
   app.innerHTML = `<p class="empty">Loading…</p>`;
-  t[2]().catch((e) => (app.innerHTML = `<p class="error">${esc(e.message)}</p>`));
+  (sub && page !== t[0] ? sub[1](arg) : t[2]()).catch((e) => (app.innerHTML = `<p class="error">${esc(e.message)}</p>`));
 }
 
 if (user.must_change) {
-  tabsEl.remove();
+  tabsEl.closest(".ops-side").hidden = true;
   showForcedPassword();
 } else {
-  tabsEl.innerHTML = TABS.map(([k, label]) => `<button data-tab="${k}">${label}<span class="badge" hidden></span></button>`).join("");
+  tabsEl.innerHTML = NAV.map(([g, items]) => `${g ? `<p class="ng">${g}</p>` : ""}${items.map(([k, label]) => `<button data-tab="${k}"><span>${label}</span><span class="badge" hidden></span></button>`).join("")}`).join("");
   tabsEl.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.tab)));
-  go(location.hash.slice(1) || "dashboard");
-  // A link to another tab (e.g. /admin#products from a Telegram alert) while the backoffice is already open.
-  addEventListener("hashchange", () => { const t = location.hash.slice(1); if (TABS.some((x) => x[0] === t) && !tabsEl.querySelector(`button.on[data-tab="${t}"]`)) go(t); });
+  go(location.hash.slice(1) || "today");
+  // A link to another page (e.g. /admin#orders from a Telegram alert) while the backoffice is already open.
+  addEventListener("hashchange", () => { const t = location.hash.slice(1); if (t && t !== (history.state || "")) go(t); });
   refreshBadges();
+  const gs = document.getElementById("gsearch"), gq = document.getElementById("gq");
+  gs.onsubmit = (e) => { e.preventDefault(); const q = gq.value.trim(); if (q) go("search/" + encodeURIComponent(q)); };
+  // "/" focuses search from anywhere (not while typing in a field).
+  addEventListener("keydown", (e) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) { e.preventDefault(); gq.focus(); } });
 }
 
-// Red counters on the tabs for things that need you: new orders, reviews to moderate, buy-in requests, restock alerts.
-async function refreshBadges(s) {
+// Counters on the sidebar for things that need someone: new orders, failed deliveries, reviews, buy-ins, restocks.
+async function refreshBadges(t) {
   try {
-    s = s || (await api("/stats"));
+    t = t || (await api("/today"));
     const set = (tab, n) => { const b = tabsEl?.querySelector(`[data-tab="${tab}"] .badge`); if (b) { b.textContent = n; b.hidden = !n; } };
-    set("orders", s.byStatus.nouvelle || 0);
-    set("reviews", s.todo.reviews);
-    set("buyins", s.todo.buyins);
-    set("products", s.todo.alerts_ready);
+    set("orders", (t.byStatus.nouvelle || 0) + (t.byStatus["échec"] || 0));
+    set("reviews", t.reviews);
+    set("buyins", t.buyins);
+    set("inventory", t.alerts);
   } catch {}
 }
 
-// ---------- Dashboard ----------
-async function showDashboard() {
-  const s = await api("/stats");
-  const n = (k) => s.byStatus[k] || 0;
-  refreshBadges(s);
-  const t = s.todo;
-  const todo = [
-    t.alerts_ready && `<button class="todo" data-tab-go="products">🔔 <b>${t.alerts_ready}</b> customer${t.alerts_ready > 1 ? "s" : ""} waiting for an item that's back in stock</button>`,
-    t.reviews && `<button class="todo" data-tab-go="reviews">⭐ <b>${t.reviews}</b> review${t.reviews > 1 ? "s" : ""} to moderate</button>`,
-    t.buyins && `<button class="todo" data-tab-go="buyins">💬 <b>${t.buyins}</b> new buy-in request${t.buyins > 1 ? "s" : ""}</button>`,
+// ---------- Today ----------
+async function showToday() {
+  const t = await api("/today?days=" + todayDays);
+  refreshBadges(t);
+  const n = (k) => t.byStatus[k] || 0;
+  const oldest = t.waiting[0];
+  const needs = [
+    n("nouvelle") && ["ac", "Now", `${n("nouvelle")} order${n("nouvelle") > 1 ? "s" : ""} to confirm by phone`, oldest ? `Oldest waiting ${ago(oldest.created_at)} · ${t.waiting.map((w) => w.ref).join(", ")}` : "", "Open", () => { orderFilter = { status: "nouvelle", q: "" }; go("orders"); }],
+    n("échec") && ["ba", "Issue", `${n("échec")} failed deliver${n("échec") > 1 ? "ies" : "y"}`, "Retry the delivery or record the parcel coming back", "Decide", () => { orderFilter = { status: "échec", q: "" }; go("orders"); }],
+    n("confirmée") && ["ac", "Now", `${n("confirmée")} confirmed order${n("confirmée") > 1 ? "s" : ""} to hand to the courier`, "", "Open", () => { orderFilter = { status: "confirmée", q: "" }; go("orders"); }],
+    t.usedNoPhotos && ["wa", "Blocked", `${t.usedNoPhotos} used unit${t.usedNoPhotos > 1 ? "s" : ""} can't be sold`, "No photos of the unit itself yet: hidden from the homepage, ordering blocked", "Add photos", () => { productFilter = { q: "", view: "photos" }; go("products"); }],
+    t.notInspected && ["wa", "Blocked", `${t.notInspected} used unit${t.notInspected > 1 ? "s" : ""} without an inspection`, "", "Open", () => { productFilter = { q: "", view: "uninspected" }; go("products"); }],
+    t.alerts && ["ne", "Later", `${t.alerts} customer${t.alerts > 1 ? "s" : ""} waiting for a restock`, "The item is back in stock: send the WhatsApp message", "Open", () => go("inventory")],
+    t.buyins && ["ne", "Later", `${t.buyins} buy-in request${t.buyins > 1 ? "s" : ""}`, "Customers offering gear: reply with an offer or decline", "Review", () => go("buyins")],
+    t.reviews && ["ne", "Later", `${t.reviews} review${t.reviews > 1 ? "s" : ""} to moderate`, "", "Moderate", () => go("reviews")],
   ].filter(Boolean);
+  const pipe = [["New", n("nouvelle"), "ac", "nouvelle"], ["Confirmed", n("confirmée"), "ink", "confirmée"], ["Out for delivery", n("expédiée"), "ink", "expédiée"], ["Delivered · 7 days", t.delivered7, "ok", "livrée"], ["Failed", n("échec"), "ba", "échec"]];
+  const s = t.sales;
+  const avg = s.delivered ? Math.round(s.cash / s.delivered) : 0;
+  const days = [...Array(30)].map((_, i) => { const d = new Date(Date.now() - (29 - i) * 86400000).toISOString().slice(0, 10); return { d, v: (t.perDay.find((x) => x.day === d) || {}).cash || 0 }; });
+  const max = Math.max(1, ...days.map((x) => x.v));
   app.innerHTML = `
-  <div class="bar"><h2>Hi ${esc(user.name)} 👋</h2></div>
-  <div class="kpis">
-    <button class="kpi${n("nouvelle") ? " alert" : ""}" data-status-go="nouvelle"><span>To confirm</span><b>${n("nouvelle")}</b></button>
-    <button class="kpi" data-status-go="confirmée"><span>To ship</span><b>${n("confirmée")}</b></button>
-    <button class="kpi" data-status-go="expédiée"><span>Out for delivery</span><b>${n("expédiée")}</b></button>
-    <div class="kpi"><span>Collected this month</span><b>${fmt(s.month.revenue)} DH</b><small>${s.month.n} delivered</small></div>
-    <button class="kpi" data-tab-go="products"><span>Products in stock</span><b>${s.stock.in_stock}</b><small>of ${s.stock.products} online${t.sold_out ? ` · ${t.sold_out} sold out` : ""}</small></button>
-    <div class="kpi"><span>Stock value</span><b>${fmt(s.stock.stock_value)} DH</b></div>
+  ${head("Overview", "Today", new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) + " · what needs you first, then how the shop is doing.")}
+  <div class="g2">
+    <section class="k"><div class="kh"><h2>Needs you</h2><span class="m">${needs.length} item${needs.length === 1 ? "" : "s"}</span></div>
+      ${needs.length ? `<ul class="needs">${needs.map(([c, lab, tt, d, act], i) => `<li>${chip(lab, c)}<span><b>${esc(tt)}</b>${d ? `<br><span class="muted">${esc(d)}</span>` : ""}</span><button class="b q" data-need="${i}">${act} →</button></li>`).join("")}</ul>` : `<p class="empty">Nothing waiting. New orders appear here and on Telegram.</p>`}
+    </section>
+    <div class="stack">
+      <section><div class="kh0"><h2>Order pipeline</h2><span class="m">live</span></div><div class="pipe">${pipe.map(([l, v, c, st]) => `<button data-pipe="${st}"><span class="m">${l}</span><b class="n ${v ? c : ""}">${v}</b></button>`).join("")}</div></section>
+      <section class="k"><div class="kh"><h2>Sales</h2><div class="seg0">${[7, 30, 90].map((d) => `<button class="b ${d === todayDays ? "k" : "q"} sm" data-days="${d}">${d} days</button>`).join("")}</div></div>
+        <div class="kpis4">
+          <div><span class="m">Cash collected</span><b class="n">${fmt(s.cash)} DH</b><small>Delivered orders whose cash reached the shop, items + delivery, by date received</small></div>
+          <div><span class="m">Orders placed</span><b class="n">${s.placed}</b><small>Orders created in the period, any status</small></div>
+          <div><span class="m">Average order</span><b class="n">${avg ? fmt(avg) + " DH" : "—"}</b><small>Cash collected ÷ orders paid</small></div>
+          <div><span class="m">Cancelled</span><b class="n">${s.cancelled}${s.placed ? ` · ${Math.round((s.cancelled / s.placed) * 100)} %` : ""}</b><small>Cancelled ÷ placed, by date placed</small></div>
+        </div>
+        <div class="kb"><p class="m">Cash received per day · last 30 days</p><div class="bars" role="img" aria-label="Cash received per day over the last 30 days">${days.map((x, i) => `<span title="${x.d}: ${fmt(x.v)} DH" data-h="${Math.max(2, Math.round((x.v / max) * 76))}"${i === 29 ? ' class="now"' : ""}></span>`).join("")}</div>
+        <p class="fine">Cash on delivery counts only when the shop has the cash (order delivered + « cash received »). Placed or delivered-but-unpaid orders are not counted.</p></div>
+      </section>
+    </div>
   </div>
-  ${todo.length ? `<div class="todos">${todo.join("")}</div>` : ""}
-  <div class="bar"><h2>Latest orders</h2><button class="linkbtn" data-tab-go="orders">See all →</button></div>
-  ${s.recent.length ? `<div class="list">${s.recent.map(orderCard).join("")}</div>` : `<p class="empty">No orders yet.</p>`}`;
-  app.querySelectorAll("[data-status-go]").forEach((b) => (b.onclick = () => { orderFilter = { status: b.dataset.statusGo, q: "" }; go("orders"); }));
-  app.querySelectorAll("[data-tab-go]").forEach((b) => (b.onclick = () => { if (b.dataset.tabGo === "products") productFilter.view = t.alerts_ready ? "waiting" : "all"; go(b.dataset.tabGo); }));
-  bindOrderSelects();
+  <div class="g3">
+    <section class="k"><div class="kh"><h2>Stock to watch</h2><span class="m">New items, 2 or fewer</span></div>${t.lowStock.length ? tbl(["Product", "Left"], t.lowStock.map((p) => tr([`<a href="#" data-prod="${p.id}">${esc(p.brand ? p.brand + " " : "")}${esc(p.name)}</a>`, `<b class="${p.stock ? "wa" : "ba"}">${p.stock}</b>`], [1]))) : `<p class="empty">Nothing low.</p>`}</section>
+    <section class="k"><div class="kh"><h2>Recent activity</h2>${isOwner ? `<button class="linkbtn m" data-go="audit">Full log →</button>` : ""}</div><ul class="feed">${t.recent.map((r) => `<li><span class="m n">${when(r.created_at).split(", ")[1] || ""}</span><b>${esc((r.user_email || "store").split("@")[0])}</b><span>${esc(r.action)}${r.detail ? ` · ${esc(r.detail).slice(0, 90)}` : ""}</span></li>`).join("")}</ul></section>
+  </div>`;
+  // Bar heights through the DOM (inline style attributes are blocked by the CSP).
+  app.querySelectorAll(".bars [data-h]").forEach((el) => (el.style.height = el.dataset.h + "px"));
+  app.querySelectorAll("[data-need]").forEach((b) => (b.onclick = needs[+b.dataset.need][5]));
+  app.querySelectorAll("[data-pipe]").forEach((b) => (b.onclick = () => { orderFilter = { status: b.dataset.pipe, q: "" }; go("orders"); }));
+  app.querySelectorAll("[data-days]").forEach((b) => (b.onclick = () => { todayDays = +b.dataset.days; showToday(); }));
+  app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  app.querySelectorAll("[data-prod]").forEach((a) => (a.onclick = async (e) => { e.preventDefault(); editProduct(await api(`/products/${a.dataset.prod}`)); }));
 }
 
 // ---------- Orders ----------
+const ORDER_TABS = [["open", "Active"], ["nouvelle", "To confirm"], ["confirmée", "To send"], ["expédiée", "Out for delivery"], ["échec", "Issues"], ["livrée", "Delivered"], ["annulée,retournée", "Cancelled & returned"], ["", "All"]];
+const NEXT = { nouvelle: ["confirmée", "Confirm"], "confirmée": ["expédiée", "Hand to courier"], "expédiée": ["livrée", "Delivered"], "échec": ["expédiée", "Retry"] };
 async function showOrders() {
   const params = new URLSearchParams(Object.entries(orderFilter).filter(([, v]) => v));
-  const orders = await api("/orders?" + params);
+  const [orders, t] = await Promise.all([api("/orders?" + params), api("/today")]);
+  refreshBadges(t);
+  const cnt = (k) => (k === "open" ? ["nouvelle", "confirmée", "expédiée", "échec"] : k ? k.split(",") : []).reduce((a, s) => a + (t.byStatus[s] || 0), 0);
+  const items = (o) => (o.items || []).length > 1 ? `${esc(o.items[0].name)} + ${o.items.length - 1}` : esc(o.product_name);
   app.innerHTML = `
-  <div class="bar"><h2>Orders</h2></div>
-  <div class="filters">
-    <input type="search" id="oq" placeholder="Ref, name, phone, city…" value="${esc(orderFilter.q)}">
-    <select id="os"><option value="">All statuses</option>${STATUSES.map((s) => `<option value="${s}"${s === orderFilter.status ? " selected" : ""}>${STATUS_EN[s]}</option>`).join("")}</select>
-  </div>
-  ${orders.length ? `<div class="list">${orders.map(orderCard).join("")}</div>` : `<p class="empty">No orders found.</p>`}`;
+  ${head("Sell / Orders", "Orders", "Confirm, hand to the courier, deliver. Each row shows its next step.")}
+  <div class="tabsb" role="tablist">${ORDER_TABS.map(([k, l]) => `<button role="tab" aria-selected="${k === orderFilter.status}" data-st="${k}">${l}${k && !/livrée|annulée/.test(k) ? ` <span class="n">${cnt(k)}</span>` : ""}</button>`).join("")}</div>
+  <div class="filters one"><input type="search" id="oq" placeholder="TM-… ref, name, phone or city" value="${esc(orderFilter.q)}" aria-label="Search orders"></div>
+  ${orders.length ? `<section class="k">${tbl(["Order", "Placed", "Customer", "City", "Items", "Total", "Payment", "Status", "Waiting", "Next step"],
+    orders.map((o) => tr([`<a href="#order/${o.id}" class="m strong">${esc(o.ref)}</a>`, when(o.created_at), esc(o.customer_name), esc(title(o.city)), items(o), `${fmt(o.total ?? o.price)} DH`,
+      chip(PAY_EN[o.payment_status || "attente"], o.payment_status === "reçu" ? "ok" : "ne"), chip(STATUS_EN[o.status] || o.status, STATUS_CLS[o.status]),
+      o.status === "nouvelle" ? `<span class="${ageMin(o.created_at) > 180 ? "wa strong" : ""}">${ago(o.created_at)}</span>` : "",
+      NEXT[o.status] ? `<button class="b ${o.status === "nouvelle" ? "p" : "q"} sm" data-next="${o.id}" data-from="${o.status}" data-to="${NEXT[o.status][0]}">${NEXT[o.status][1]}</button>` : ""], [5], ` data-row="${o.id}"`)), [5])}</section>`
+    : `<p class="empty">No orders here.</p>`}
+  <p class="fine">Waiting turns amber after 3 h without confirmation. Cash on delivery stays « pending » until the shop has the courier's cash.</p>`;
   let timer;
-  app.querySelector("#oq").oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { orderFilter.q = e.target.value.trim(); showOrders(); }, 400); };
-  app.querySelector("#os").onchange = (e) => { orderFilter.status = e.target.value; showOrders(); };
-  bindOrderSelects();
+  app.querySelector("#oq").oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { orderFilter.q = e.target.value.trim(); showOrders().then(() => { const i = app.querySelector("#oq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 400); };
+  app.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { orderFilter.status = b.dataset.st; showOrders(); }));
+  app.querySelectorAll("[data-row]").forEach((r) => (r.onclick = (e) => { if (!e.target.closest("button,a")) go("order/" + r.dataset.row); }));
+  app.querySelectorAll("[data-next]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { await move(+b.dataset.next, b.dataset.from, b.dataset.to); showOrders(); } catch (e) { toast(e.message, true); b.disabled = false; }
+  }));
 }
 
-function orderCard(o) {
-  return `<div class="item" data-status="${esc(o.status)}">
-    <div class="item-head"><b>${esc(o.ref)}</b><span class="muted">${when(o.created_at)}</span></div>
-    <div class="item-title">${(o.items || []).length > 1
-      ? `${o.items.length} items · <b>${fmt(o.total ?? o.price)} DH</b>`
-      : `${esc(o.product_name)} · <b>${fmt(o.total ?? o.price)} DH</b>`}</div>
-    ${o.delivery_fee != null ? `<div class="muted">Delivery: ${o.delivery_fee ? fmt(o.delivery_fee) + " DH" : "free"} (included)</div>` : ""}
-    ${(o.items || []).length > 1 ? `<ul class="items">${o.items.map((i) => `<li>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ""} <span class="muted">${fmt(i.price * i.qty)} DH</span></li>`).join("")}</ul>` : ""}
-    <div>${esc(o.customer_name)} — ${esc(title(o.city))}${o.address ? ", " + esc(o.address) : ""}</div>
-    ${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ""}
-    <div class="item-actions">
-      <a class="mini" href="tel:${esc(o.phone.replace(/[^\d+]/g, ""))}">📞 ${esc(o.phone)}</a>
-      ${waTemplate(o)}
-      ${NEXT[o.status] ? `<button class="mini next" data-next="${o.id}" data-to="${NEXT[o.status][0]}">${NEXT[o.status][1]}</button>` : ""}
-      <select data-order="${o.id}" aria-label="Status">${STATUSES.map((s) => `<option value="${s}"${s === o.status ? " selected" : ""}>${STATUS_EN[s]}</option>`).join("")}</select>
+// One status move, with the status the screen showed (the server refuses if it changed meanwhile).
+// Cancelling, a failed delivery and a returned parcel ask why; cancelling asks to type the order ref.
+async function move(id, from, to, refTxt = "") {
+  let reason = "";
+  if (to === "annulée") {
+    reason = prompt("Why is this order cancelled? (required — e.g. customer cancelled by phone)") || "";
+    if (!reason.trim()) return false;
+    if (refTxt && (prompt(`Type ${refTxt} to cancel it. Its items go back in stock.`) || "").trim().toUpperCase() !== refTxt) { toast("Not cancelled: the reference didn't match", true); return false; }
+  }
+  if (to === "échec") { reason = prompt("What happened? (no answer, refused at the door, wrong address…)") || ""; if (!reason.trim()) return false; }
+  if (to === "retournée" && !confirm("The parcel is back at the shop? Its items go back in stock.")) return false;
+  await api(`/orders/${id}`, { method: "PATCH", body: { status: to, expect: from, reason } });
+  toast(`Marked ${STATUS_EN[to].toLowerCase()} ✓`);
+  refreshBadges();
+  return true;
+}
+
+async function showOrderDetail(id) {
+  const o = await api(`/orders/${id}`);
+  const steps = ["nouvelle", "confirmée", "expédiée", "livrée"];
+  const at = steps.indexOf(o.status);
+  const moves = MOVES[o.status] || [];
+  const ev = o.events.length ? o.events : [{ kind: "created", created_at: o.created_at, note: "Placed on the website", user_email: "store" }];
+  const evLine = (e) => e.kind === "status" ? `${STATUS_EN[e.from_status] || e.from_status} → <b>${STATUS_EN[e.to_status] || e.to_status}</b>${e.note ? ` · ${esc(e.note)}` : ""}`
+    : e.kind === "payment" ? `Payment: <b>${PAY_EN[e.to_status] || e.to_status}</b>` : e.kind === "call" ? `📞 Call · ${esc(e.note)}` : e.kind === "note" ? `Note · ${esc(e.note)}` : esc(e.note || e.kind);
+  const pay = o.payment_status || "attente";
+  app.innerHTML = `
+  ${head(`Sell / Orders / ${esc(o.ref)}`, `Order ${esc(o.ref)}`, `Placed ${when(o.created_at)} · ${esc(title(o.city))}`,
+    `<button class="b q" id="back">← Orders</button>${moves.map(([to, l]) => `<button class="b ${NEXT[o.status]?.[0] === to ? "p" : to === "annulée" ? "d" : "q"}" data-move="${to}">${l}</button>`).join("")}`)}
+  ${at >= 0 ? `<ol class="steps-bar">${steps.map((s, i) => `<li class="${i < at ? "done" : i === at ? "now" : ""}">${i < at ? "✓ " : ""}${STATUS_EN[s]}</li>`).join("")}</ol>` : `<p class="banner ${o.status === "échec" ? "ba" : "ne"}">${chip(STATUS_EN[o.status], STATUS_CLS[o.status])} ${o.status === "échec" ? "Retry the delivery, or record the parcel coming back (its items return to stock)." : o.status === "annulée" ? "Items went back to stock. Re-opening takes them again, if still available." : "The parcel came back; its items are in stock again."}</p>`}
+  ${o.others.filter((x) => ["nouvelle", "confirmée", "expédiée", "échec"].includes(x.status)).length ? `<p class="banner wa">! The same phone has another open order: ${o.others.filter((x) => ["nouvelle", "confirmée", "expédiée", "échec"].includes(x.status)).map((x) => `<a href="#order/${x.id}">${esc(x.ref)}</a> (${STATUS_EN[x.status]})`).join(", ")}. Check it isn't a double order before confirming.</p>` : ""}
+  <div class="split">
+    <div class="stack">
+      <section class="k"><div class="kh"><h2>Items</h2></div>${tbl(["Item", "Qty", "Price at order", "Line"], [
+        ...o.items.map((i) => tr([`${i.product_id ? `<a href="#" data-prod="${i.product_id}">${esc(i.name)}</a>` : esc(i.name)}`, i.qty, `${fmt(i.price)} DH`, `${fmt(i.price * i.qty)} DH`], [1, 2, 3])),
+        o.delivery_fee != null ? tr([`Delivery · ${esc(title(o.city))}`, "", "", o.delivery_fee ? `${fmt(o.delivery_fee)} DH` : "Free"], [1, 2, 3]) : "",
+        tr(["<b>Total to collect</b>", "", "", `<b>${fmt(o.total ?? o.price)} DH</b>`], [1, 2, 3])], [1, 2, 3])}
+        <p class="fine">Prices are the ones the customer confirmed; a later price change does not touch this order.</p></section>
+      <section class="k"><div class="kh"><h2>Timeline</h2></div><ul class="feed tl">${ev.map((e) => `<li><span class="m n">${when(e.created_at)}</span><b>${esc((e.user_email || "store").split("@")[0])}</b><span>${evLine(e)}</span></li>`).join("")}</ul>
+        <div class="kb row"><input id="evn" maxlength="500" placeholder="Internal note or what the customer said" aria-label="Note"><button class="b q" id="addcall">Log call</button><button class="b q" id="addnote">Add note</button></div></section>
     </div>
-    ${o.review_token ? reviewAsk(o) : ""}
+    <aside class="stack rail">
+      <section class="k"><div class="kh"><h2>Customer</h2></div><div class="kb">
+        <p><b>${esc(o.customer_name)}</b><br><a href="tel:${esc(o.phone.replace(/[^\d+]/g, ""))}">${esc(o.phone)}</a><br>${esc(title(o.city))}${o.address ? ` · ${esc(o.address)}` : ""}</p>
+        ${o.note ? `<p class="note">« ${esc(o.note)} » — customer's note</p>` : ""}
+        <div class="row"><a class="b q" href="tel:${esc(o.phone.replace(/[^\d+]/g, ""))}">Call</a>${waTemplate(o)}</div>
+        ${o.others.length ? `<p class="fine">Other orders from this phone: ${o.others.map((x) => `<a href="#order/${x.id}">${esc(x.ref)}</a> ${STATUS_EN[x.status] || x.status}`).join(" · ")}</p>` : ""}
+        ${o.review_token ? reviewAsk(o) : ""}
+      </div></section>
+      <section class="k"><div class="kh"><h2>Payment</h2>${chip(PAY_EN[pay], pay === "reçu" ? "ok" : "ne")}</div><div class="kb">
+        <p class="fine">Cash on delivery. Record it when the courier has the cash, then when the shop receives it. Delivered ≠ paid.</p>
+        ${o.status === "livrée" ? `<div class="seg0">${Object.entries(PAY_EN).map(([k, l]) => `<button class="b ${k === pay ? "k" : "q"} sm" data-pay="${k}">${l}</button>`).join("")}</div>` : `<p class="muted">Available once the order is delivered.</p>`}
+      </div></section>
+      <section class="k"><div class="kh"><h2>Delivery</h2></div><div class="kb grid1">
+        <label class="f">Courier<input id="cour" maxlength="60" value="${esc(o.courier || "")}" placeholder="e.g. Amana, a local courier"></label>
+        <label class="f">Tracking number<input id="trk" maxlength="80" value="${esc(o.tracking || "")}" placeholder="Optional"></label>
+        <button class="b q" id="savedel">Save delivery details</button>
+      </div></section>
+    </aside>
   </div>`;
+  app.querySelector("#back").onclick = () => go("orders");
+  app.querySelectorAll("[data-move]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { if (await move(o.id, o.status, b.dataset.move, o.ref)) showOrderDetail(o.id); else b.disabled = false; } catch (e) { toast(e.message, true); b.disabled = false; }
+  }));
+  app.querySelectorAll("[data-pay]").forEach((b) => (b.onclick = async () => {
+    try { await api(`/orders/${o.id}/payment`, { method: "PATCH", body: { payment: b.dataset.pay } }); toast("Payment updated ✓"); showOrderDetail(o.id); } catch (e) { toast(e.message, true); }
+  }));
+  const addEv = (kind) => async () => {
+    const v = app.querySelector("#evn").value.trim();
+    if (!v) { toast(kind === "call" ? "Write what happened on the call" : "Write the note first", true); return; }
+    try { await api(`/orders/${o.id}/events`, { method: "POST", body: { kind, note: v } }); showOrderDetail(o.id); } catch (e) { toast(e.message, true); }
+  };
+  app.querySelector("#addcall").onclick = addEv("call");
+  app.querySelector("#addnote").onclick = addEv("note");
+  app.querySelector("#savedel").onclick = async () => {
+    try { await api(`/orders/${o.id}/delivery`, { method: "PATCH", body: { courier: app.querySelector("#cour").value, tracking: app.querySelector("#trk").value } }); toast("Saved ✓"); showOrderDetail(o.id); } catch (e) { toast(e.message, true); }
+  };
+  app.querySelectorAll("[data-prod]").forEach((a) => (a.onclick = async (e) => { e.preventDefault(); editProduct(await api(`/products/${a.dataset.prod}`)); }));
 }
-
-// The usual next step for each status, as one button.
-const NEXT = { nouvelle: ["confirmée", "✓ Mark confirmed"], "confirmée": ["expédiée", "Mark shipped →"], "expédiée": ["livrée", "Mark delivered ✓"] };
 
 // One-tap WhatsApp messages to the customer, in French, adapted to the order status.
 function waTemplate(o) {
   const first = o.customer_name.split(" ")[0];
   const items = (o.items || []).map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ""}`).join(", ") || o.product_name;
   const total = fmt(o.total ?? o.price);
-  const fee = o.delivery_fee == null ? " (+ frais de livraison selon votre ville)" : o.delivery_fee ? ` (livraison ${fmt(o.delivery_fee)} DH incluse)` : " (livraison offerte)";
+  const fee = o.delivery_fee == null ? " (+ frais de livraison)" : o.delivery_fee ? ` (livraison ${fmt(o.delivery_fee)} DH incluse)` : " (livraison offerte)";
   const T = {
     nouvelle: ["WhatsApp: confirm order",
       `Bonjour ${first}, ici ${shop} 👋\nNous avons bien reçu votre commande ${o.ref} : ${items}.\nTotal à payer à la livraison : ${total} DH${fee}.\nLivraison à ${o.city} sous ${delay}.\n\nPouvez-vous confirmer votre commande et votre adresse ? Merci !`],
     "confirmée": ["WhatsApp: confirmed",
-      `Bonjour ${first}, votre commande ${o.ref} est confirmée ✅\nElle est en préparation, on vous prévient dès l'envoi. Merci pour votre confiance !`],
-    "expédiée": ["WhatsApp: shipped",
+      `Bonjour ${first}, votre commande ${o.ref} est confirmée ✅\nOn vous prévient dès qu'elle part. Merci pour votre confiance !`],
+    "expédiée": ["WhatsApp: on its way",
       `Bonjour ${first}, votre commande ${o.ref} est en route 🚚\nLe livreur vous appellera avant de passer. Vous pourrez ouvrir le colis et tester le matériel avant de payer ${total} DH.\nSuivi : ${location.origin}/suivi`],
-    "annulée": ["WhatsApp",
-      `Bonjour ${first}, au sujet de votre commande ${o.ref} :`],
+    "échec": ["WhatsApp: missed delivery",
+      `Bonjour ${first}, le livreur n'a pas pu vous remettre votre commande ${o.ref}. Quand pouvons-nous repasser ? Merci de confirmer votre adresse.`],
+    "annulée": ["WhatsApp", `Bonjour ${first}, au sujet de votre commande ${o.ref} :`],
   };
   const [label, text] = T[o.status] || ["WhatsApp", `Bonjour ${first}, `];
-  return `<a class="mini wa" href="https://wa.me/${intl(o.phone)}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${label}</a>`;
+  return `<a class="b wa" href="https://wa.me/${intl(o.phone)}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${label}</a>`;
 }
 
 // After delivery: one tap to ask the customer for a review on WhatsApp (message in French for them).
@@ -199,28 +323,66 @@ function reviewAsk(o) {
   const link = `${location.origin}/avis/${o.review_token}`;
   const msg = `Bonjour ${o.customer_name.split(" ")[0]}, merci pour votre commande ${o.ref} ! Votre avis nous aide beaucoup : ${link}`;
   return `<div class="review-ask"><span class="muted">Delivered — ask for a review:</span>
-    <a class="mini wa" href="https://wa.me/${intl(o.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Send review link</a></div>`;
+    <a class="b wa sm" href="https://wa.me/${intl(o.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Send review link</a></div>`;
 }
 
-async function setStatus(id, status) {
-  if (status === "annulée" && !confirm("Cancel this order? Its items go back in stock.")) return false;
-  await api(`/orders/${id}`, { method: "PATCH", body: { status } });
-  toast(`Marked ${STATUS_EN[status].toLowerCase()} ✓`);
-  go(location.hash.slice(1) || "orders"); // redraw: new WhatsApp message, next button, review link
-  refreshBadges();
-  return true;
+// ---------- Inventory: stock now, adjust with a reason, the ledger ----------
+async function showInventory() {
+  const [{ products, reasons }, moves] = await Promise.all([api("/stock"), api("/stock/moves" + (stockPick ? `?product=${stockPick}` : ""))]);
+  const name = (p) => `${p.brand ? p.brand + " " : ""}${p.name}`;
+  const pick = products.find((p) => p.id === stockPick);
+  const RE = { order: "Order", cancelled: "Order cancelled", returned: "Parcel returned", reopened: "Order re-opened", edit: "Changed in product form", ...reasons };
+  app.innerHTML = `
+  ${head("Stock / Inventory", "Inventory", "Stock changes through orders, or an adjustment with a reason. Every change is in the ledger.")}
+  <div class="split">
+    <section class="k"><div class="kh"><h2>Stock now</h2><span class="m">On hand = available + in open orders</span></div>
+      ${tbl(["Product", "Ref", "On hand", "In orders", "Available", "Waiting", ""], products.map((p) => tr([
+        `${esc(name(p))}${p.active ? "" : ` ${chip("Hidden", "ne")}`}`, `<span class="m">${ref(p) || "—"}</span>`, p.stock + p.in_orders, p.in_orders,
+        `<b class="${p.stock <= 0 ? "ba" : p.stock <= 2 && p.condition !== "occasion" ? "wa" : ""}">${p.stock}</b>`,
+        p.waiting ? `<a href="#" data-wait="${p.id}">${p.waiting} waiting</a>` : "",
+        p.condition === "occasion" ? `<span class="m">unit</span>` : `<button class="b q sm" data-adj="${p.id}">Adjust</button>`], [2, 3, 4], p.id === stockPick ? ' class="sel"' : "")), [2, 3, 4])}</section>
+    <aside class="stack rail">
+      <form class="k" id="adj"><div class="kh"><h2>Adjust stock</h2></div><div class="kb grid1">
+        <label class="f">Product<select id="adjp" required><option value="">— choose —</option>${products.filter((p) => p.condition !== "occasion").map((p) => `<option value="${p.id}"${p.id === stockPick ? " selected" : ""}>${esc(name(p))} · ${p.stock}</option>`).join("")}</select></label>
+        <div class="two"><label class="f">Change<input id="adjc" inputmode="numeric" placeholder="+5 or -1" required></label><div class="f">New available<b class="n big" id="adjn">${pick ? pick.stock : "—"}</b></div></div>
+        <label class="f">Reason<select id="adjr" required><option value="">— choose —</option>${Object.entries(reasons).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
+        <label class="f">Note or document <small>(optional)</small><input id="adjnote" maxlength="200" placeholder="Supplier invoice, what happened…"></label>
+        <button class="b p" type="submit">Save adjustment</button>
+        <p class="fine">Used units are single items: their stock moves only with orders.</p>
+      </div></form>
+    </aside>
+  </div>
+  <section class="k"><div class="kh"><h2>Stock ledger${pick ? ` · ${esc(name(pick))}` : ""}</h2>${pick ? `<button class="linkbtn m" id="allmoves">All products →</button>` : ""}</div>
+    ${moves.length ? tbl(["When", "Who", "Product", "Change", "Reason", "Detail"], moves.map((mv) => tr([when(mv.created_at), esc((mv.user_email || "store").split("@")[0]), esc(`${mv.brand ? mv.brand + " " : ""}${mv.name || "#" + mv.product_id}`), `<b class="${mv.change > 0 ? "ok" : ""}">${mv.change > 0 ? "+" : ""}${mv.change}</b>`, esc(RE[mv.reason] || mv.reason), mv.ref ? `<span class="m">${esc(mv.ref)}</span>` : esc(mv.note || "")], [3])), [3]) : `<p class="empty">No stock changes recorded yet. From now on every change appears here.</p>`}</section>`;
+  const sel = app.querySelector("#adjp"), ch = app.querySelector("#adjc"), nn = app.querySelector("#adjn");
+  const calc = () => { const p = products.find((x) => x.id === +sel.value); const c = parseInt(ch.value.replace(/\s/g, ""), 10); nn.textContent = p ? (isNaN(c) ? p.stock : p.stock + c) : "—"; nn.className = "n big" + (p && p.stock + (c || 0) < 0 ? " ba" : ""); };
+  sel.onchange = () => { stockPick = +sel.value || 0; showInventory(); };
+  ch.oninput = calc;
+  app.querySelectorAll("[data-adj]").forEach((b) => (b.onclick = () => { stockPick = +b.dataset.adj; showInventory().then(() => app.querySelector("#adjc").focus()); }));
+  app.querySelectorAll("[data-wait]").forEach((a) => (a.onclick = async (e) => { e.preventDefault(); editProduct(await api(`/products/${a.dataset.wait}`)); }));
+  const all = app.querySelector("#allmoves"); if (all) all.onclick = () => { stockPick = 0; showInventory(); };
+  app.querySelector("#adj").onsubmit = async (e) => {
+    e.preventDefault();
+    const change = parseInt(ch.value.replace(/\s/g, ""), 10);
+    if (!change) { toast("Enter a change, e.g. +5 or -1", true); return; }
+    try {
+      await api(`/products/${sel.value}/stock`, { method: "POST", body: { change, reason: app.querySelector("#adjr").value, note: app.querySelector("#adjnote").value } });
+      toast("Stock saved ✓"); stockPick = +sel.value; showInventory(); refreshBadges();
+    } catch (err) { toast(err.message, true); }
+  };
 }
-function bindOrderSelects() {
-  app.querySelectorAll("select[data-order]").forEach((s) => {
-    const was = s.value;
-    s.addEventListener("change", async () => {
-      try { if (!(await setStatus(s.dataset.order, s.value))) s.value = was; } catch (e) { toast(e.message, true); s.value = was; }
-    });
-  });
-  app.querySelectorAll("[data-next]").forEach((b) => (b.onclick = async () => {
-    b.disabled = true;
-    try { await setStatus(b.dataset.next, b.dataset.to); } catch (e) { toast(e.message, true); b.disabled = false; }
-  }));
+
+// ---------- Search everywhere: orders (ref, name, phone, city), products and used-unit refs ----------
+async function showSearch(q) {
+  document.getElementById("gq").value = q;
+  const [orders, products] = await Promise.all([api("/orders?q=" + encodeURIComponent(q.slice(0, 40))), api("/products")]);
+  const nq = pnorm(q).replace(/^tm-?u0*/, "");
+  const ps = products.filter((p) => pnorm(`${p.brand} ${p.name} ${ref(p)}`).includes(pnorm(q)) || (/^\d+$/.test(nq) && p.condition === "occasion" && String(p.id) === nq));
+  app.innerHTML = `${head("Search", `« ${esc(q)} »`, `${orders.length} order${orders.length === 1 ? "" : "s"} · ${ps.length} product${ps.length === 1 ? "" : "s"}`)}
+  ${orders.length ? `<section class="k"><div class="kh"><h2>Orders</h2></div>${tbl(["Order", "Placed", "Customer", "City", "Total", "Status"], orders.slice(0, 30).map((o) => tr([`<a href="#order/${o.id}" class="m strong">${esc(o.ref)}</a>`, when(o.created_at), esc(o.customer_name), esc(title(o.city)), `${fmt(o.total ?? o.price)} DH`, chip(STATUS_EN[o.status] || o.status, STATUS_CLS[o.status])], [4])), [4])}</section>` : ""}
+  ${ps.length ? `<section class="k"><div class="kh"><h2>Products</h2></div>${tbl(["Product", "Ref", "Price", "Stock"], ps.slice(0, 30).map((p) => tr([`<a href="#" data-prod="${p.id}">${esc(p.brand ? p.brand + " " : "")}${esc(p.name)}</a>`, `<span class="m">${ref(p) || "—"}</span>`, `${fmt(p.price)} DH`, p.stock], [2, 3])), [2, 3])}</section>` : ""}
+  ${!orders.length && !ps.length ? `<p class="empty">Nothing found. Try an order ref (TM-…), a phone number, a product name or a TM-U reference.</p>` : ""}`;
+  app.querySelectorAll("[data-prod]").forEach((a) => (a.onclick = async (e) => { e.preventDefault(); editProduct(await api(`/products/${a.dataset.prod}`)); }));
 }
 
 // ---------- Products ----------
@@ -229,20 +391,25 @@ const PVIEWS = {
   stock: ["In stock", (p) => p.active && p.stock > 0],
   sold: ["Sold out", (p) => p.active && p.stock <= 0],
   hidden: ["Hidden", (p) => !p.active],
-  waiting: ["🔔 Waiting", (p) => p.waiting > 0],
+  photos: ["Needs unit photos", (p) => p.stock > 0 && needsPhotos(p)],
+  uninspected: ["Not inspected", (p) => p.condition === "occasion" && p.stock > 0 && !p.inspection],
+  waiting: ["Customers waiting", (p) => p.waiting > 0],
+  archived: ["Archived", () => true],
 };
 const pnorm = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 async function showProducts() {
-  const all = await api("/products");
+  const archived = productFilter.view === "archived";
+  const [all, arch] = await Promise.all([api("/products"), isOwner ? api("/products?archived=1") : []]);
+  if (archived) return showArchived(arch);
   const q = pnorm(productFilter.q);
   const products = all.filter(PVIEWS[productFilter.view][1]).filter((p) => !q || q.split(/\s+/).every((w) => pnorm(`${p.brand} ${p.name} ${categories[p.category]}`).includes(w)));
   app.innerHTML = `
-    <div class="bar"><h2>Products</h2><button class="primary" id="add">+ Add</button></div>
+    ${head("Stock / Products", "Products", `${all.length} products · ${all.filter((p) => p.active).length} on the store. Stock changes in Inventory.`, `<button class="b p" id="add">+ New product</button>`)}
     ${isOwner ? `<div class="demo-bar">${products.some((p) => p.demo)
       ? `<span class="muted">Demo products are online (tagged “demo”). Remove them before sharing the store.</span><span class="row-btns"><button class="mini wa" id="photo-finder">Find real photos</button><button class="mini" id="demo-add">Finish loading</button><button class="mini danger" id="demo-rm">Remove demo products</button></span>`
       : `<span class="muted">Want the store to look full while you photograph real stock?</span><button class="mini" id="demo-add">Add demo products</button>`}</div>` : ""}
     <div class="filters one"><input type="search" id="pq" placeholder="Search products…" value="${esc(productFilter.q)}" aria-label="Search products"></div>
-    <div class="seg">${Object.entries(PVIEWS).map(([k, [label, f]]) => { const c = all.filter(f).length; return k !== "all" && !c && k !== productFilter.view ? "" : `<button data-view="${k}" class="${k === productFilter.view ? "on" : ""}">${label} <span class="n">${c}</span></button>`; }).join("")}</div>
+    <div class="seg">${Object.entries(PVIEWS).map(([k, [label, f]]) => { const c = k === "archived" ? arch.length : all.filter(f).length; return k !== "all" && !c && k !== productFilter.view ? "" : `<button data-view="${k}" class="${k === productFilter.view ? "on" : ""}">${label} <span class="n">${c}</span></button>`; }).join("")}</div>
     ${products.length ? "" : `<p class="empty">${all.length ? "No products match." : "No products yet. Add your first one!"}</p>`}
     <div class="list">${products
       .map(
@@ -289,7 +456,8 @@ function editProduct(p) {
   const opt = (obj, val) => Object.entries(obj).map(([k, v]) => `<option value="${k}"${k === val ? " selected" : ""}>${v}</option>`).join("");
 
   app.innerHTML = `
-  <div class="bar"><button class="linkbtn" id="back">← Products</button><h2>${isNew ? "New product" : "Edit product"}</h2></div>
+  ${head(`Stock / Products${isNew ? "" : ` / ${esc(ref(p) || "#" + p.id)}`}`, isNew ? "New product" : esc(`${p.brand ? p.brand + " " : ""}${p.name}`), isNew ? "" : `${conditions[p.condition]}${ref(p) ? ` · ${ref(p)}` : ""} · ${p.active ? "on the store" : "hidden"}`, `<button class="b q" id="back">← Products</button>`)}
+  <p class="banner wa" id="conflict" hidden>! Someone else saved this product while you were editing it. Saving now would overwrite their change. <button type="button" class="b q sm" id="reload">Load their version</button> (your edits on screen will be lost)</p>
   <form class="order" id="pf">
     <p class="warnbox" id="photo-warn" hidden>No photos of this unit yet: customers see “Photo d'illustration”. Add your own photos of this exact item so buyers can trust it.</p>
     <div class="photos" id="photos"></div>
@@ -326,13 +494,13 @@ function editProduct(p) {
       <label><span>Old price <small>(struck out)</small></span><input name="old_price" type="number" min="0" inputmode="numeric" value="${p.old_price ?? ""}"></label>
     </div>
     <div class="two">
-      <label>Stock<input name="stock" type="number" min="0" inputmode="numeric" value="${p.stock ?? 1}"></label>
+      ${isNew ? `<label>Stock<input name="stock" type="number" min="0" inputmode="numeric" value="${p.stock ?? 1}"></label>` : `<div class="f">Stock<b class="n big">${p.stock}</b><small>${p.condition === "occasion" ? "A single unit: moves with orders." : `<a href="#" id="adjust">Adjust stock with a reason →</a>`}</small></div>`}
       <label>Visibility<select name="active"><option value="1"${p.active ? " selected" : ""}>Online</option><option value="0"${p.active ? "" : " selected"}>Hidden</option></select></label>
     </div>
     <label>Description<textarea name="description" rows="6" maxlength="4000" placeholder="Shown to customers in French: condition, what's included, warranty…">${esc(p.description)}</textarea></label>
     <label><span>Spec sheet <small>(one per line, “Label : value”, in French)</small></span><textarea name="specs" rows="5" maxlength="2000" placeholder="Capteur : plein format 33 Mpx&#10;Vidéo : 4K 60p 10 bits&#10;Monture : Sony E&#10;Poids : 658 g">${esc(p.specs || "")}</textarea></label>
     <div class="savebar"><button type="submit" id="save">${isNew ? "Publish" : "Save"}</button></div>
-    ${isNew ? "" : `<div class="row-btns"><button type="button" class="mini wa" id="one-photo">Find free photos</button><a class="mini" href="/p/${esc(p.slug)}" target="_blank">View page</a>${isOwner ? `<button type="button" class="mini danger" id="del">Delete</button>` : ""}</div>`}
+    ${isNew ? "" : `<div class="row-btns"><button type="button" class="mini wa" id="one-photo">Find free photos</button><a class="mini" href="/p/${esc(p.slug)}" target="_blank">View page</a>${isOwner ? `<button type="button" class="mini danger" id="del">Archive…</button>` : ""}</div><p class="fine">Last saved ${when(p.updated_at || p.created_at)}.</p>`}
   </form>`;
 
   const photos = app.querySelector("#photos");
@@ -414,9 +582,13 @@ function editProduct(p) {
   if (one) one.onclick = () => showPhotoFinder([p]);
   const del = app.querySelector("#del");
   if (del) del.onclick = async () => {
-    if (!confirm("Delete this product?")) return;
-    try { await api(`/products/${p.id}`, { method: "DELETE" }); toast("Deleted"); go("products"); } catch (e) { toast(e.message, true); }
+    if (!confirm("Archive this product? It leaves the store and the product list. You can restore it from Products → Archived.")) return;
+    try { await api(`/products/${p.id}`, { method: "DELETE" }); toast("Archived ✓"); go("products"); } catch (e) { toast(e.message, true); }
   };
+  const adj = app.querySelector("#adjust");
+  if (adj) adj.onclick = (e) => { e.preventDefault(); if (!dirty || confirm("Leave without saving your changes?")) { stockPick = p.id; go("inventory"); } };
+  const rl = app.querySelector("#reload");
+  if (rl) rl.onclick = async () => editProduct(await api(`/products/${p.id}`));
 
   app.querySelector("#pf").onsubmit = async (e) => {
     e.preventDefault();
@@ -424,6 +596,7 @@ function editProduct(p) {
     btn.disabled = true; btn.textContent = "Saving…";
     const body = Object.fromEntries(new FormData(e.target));
     body.active = body.active === "1";
+    if (!isNew) body.version = p.version ?? 0;
     readInsp();
     const missing = Object.entries(insp.checks).find(([, [r, n]]) => r === "defect" && !n);
     if (body.condition === "occasion" && missing) {
@@ -439,10 +612,23 @@ function editProduct(p) {
       toast(isNew ? "Product published ✓" : "Saved ✓");
       go("products");
     } catch (err) {
+      if (err.status === 409) { app.querySelector("#conflict").hidden = false; window.scrollTo(0, 0); }
       toast(err.message, true);
       btn.disabled = false; btn.textContent = isNew ? "Publish" : "Save";
     }
   };
+}
+
+// Archived products: off the store and the list, nothing lost. Restore, or delete for good if never ordered.
+function showArchived(arch) {
+  app.innerHTML = `${head("Stock / Products / Archived", "Archived products", "Off the store. Restoring keeps a product hidden until you put it back online.", `<button class="b q" id="back">← Products</button>`)}
+  ${arch.length ? `<section class="k">${tbl(["Product", "Ref", "Price", "Archived", ""], arch.map((p) => tr([esc(`${p.brand ? p.brand + " " : ""}${p.name}`), `<span class="m">${ref(p) || "—"}</span>`, `${fmt(p.price)} DH`, when(p.archived_at), `<button class="b q sm" data-restore="${p.id}">Restore</button> <button class="b d sm" data-hard="${p.id}">Delete for good…</button>`], [2])), [2])}</section>` : `<p class="empty">Nothing archived.</p>`}`;
+  app.querySelector("#back").onclick = () => { productFilter.view = "all"; go("products"); };
+  app.querySelectorAll("[data-restore]").forEach((b) => (b.onclick = async () => { try { await api(`/products/${b.dataset.restore}/restore`, { method: "POST" }); toast("Restored (hidden) ✓"); go("products"); } catch (e) { toast(e.message, true); } }));
+  app.querySelectorAll("[data-hard]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Delete this product and its photos for good? This can't be undone. Products that were ordered can't be deleted.")) return;
+    try { await api(`/products/${b.dataset.hard}?hard=1`, { method: "DELETE" }); toast("Deleted"); go("products"); } catch (e) { toast(e.message, true); }
+  }));
 }
 
 // Shrink photos on the phone before upload: a 1400px WebP for product pages
