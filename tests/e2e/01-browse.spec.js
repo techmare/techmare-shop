@@ -2,15 +2,15 @@
 import { test, expect } from "@playwright/test";
 import { adminApi } from "./helpers.js";
 
-test("home page renders the concept: hero, index, selection, notes, terrain, service, contact sheet", async ({ page }) => {
+test("home page on a desktop renders the concept: hero, index, selection, notes, terrain, service, contact sheet", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.setViewportSize({ width: 1280, height: 900 }); // the desktop homepage (phones get .pm, below)
   const r = await page.goto("/");
   expect(r.status()).toBe(200);
   await expect(page.locator(".eh-hero h1")).toContainText(/Tools for/i);
-  // Phones: the search sits behind the header's search icon (one tap), as in the concept.
-  await page.locator(".top-find").click();
+  await expect(page.locator(".pm")).toBeHidden();
   await expect(page.locator(".top-search input[name=q]")).toBeVisible();
   await expect(page.locator(".eh-hero .eh-btn")).toHaveAttribute("href", "/boutique");
   await expect(page.locator(".eh-index a").first()).toBeVisible();
@@ -21,11 +21,62 @@ test("home page renders the concept: hero, index, selection, notes, terrain, ser
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
+test("home page on a phone: one photo at a time, nine numbered sections, desktop layout hidden", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto("/");
+  await expect(page.locator(".eh-desk")).toBeHidden();
+  await expect(page.locator(".pm-hero h1")).toContainText(/Tools for/i);
+  await expect(page.locator(".pm-search input[name=q]")).toBeVisible();
+  await expect(page.locator(".pm-lab")).toHaveCount(8);
+  await expect(page.locator(".pm-door")).toHaveCount(2);
+  await expect(page.locator(".pm-rayons a").first()).toBeVisible();
+  await expect(page.locator(".pm-sheet .pick-ring")).toHaveCount(1);
+  // The circled frame is in view before any swipe.
+  expect(await page.locator(".pm-sheet li").nth(1).getAttribute("class")).toBe("on");
+  // Nothing wider than the screen.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+  // Every hero price is readable (the name shortens, the price never does).
+  for (const t of await page.locator(".pm-tag span:last-child").all()) await expect(t).toContainText(/\d DH$/);
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("phone hero carousel advances by itself, follows a swipe, and stays still under reduced motion", async ({ page }) => {
+  await page.goto("/");
+  const car = page.locator("[data-carousel]");
+  if (!(await car.count())) test.skip();
+  const at = () => car.evaluate((c) => Math.round(c.scrollLeft / c.clientWidth));
+  const on = () => page.locator(".pm-bar").evaluateAll((bs) => bs.findIndex((b) => b.classList.contains("on")));
+  expect(await at()).toBe(0);
+  await expect.poll(at, { timeout: 7000 }).toBe(1);
+  await expect.poll(on).toBe(1);
+  // Swipe by hand to the last slide: the bars follow.
+  const n = await page.locator(".pm-slide").count();
+  await car.evaluate((c, k) => c.scrollTo({ left: k * c.clientWidth }), n - 1);
+  await expect.poll(on).toBe(n - 1);
+  // Reduced motion: no automatic movement.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.waitForTimeout(5000);
+  expect(await at()).toBe(0);
+});
+
+test("phone home search uses the suggestions and submits", async ({ page }) => {
+  await page.goto("/");
+  const q = page.locator(".pm-search input[name=q]");
+  await q.fill("sony");
+  await q.press("Enter");
+  await expect(page).toHaveURL(/\?q=sony/);
+  await expect(page.locator(".grid .card-wrap").first()).toBeVisible();
+});
+
 // Index counts: the number at the end of each department's annotation ("01 · 6", "3 →").
 const indexCounts = (page) => page.locator(".eh-index a[href^='/']:not([href='/systeme'])").evaluateAll((as) =>
   as.map((a) => ({ href: a.getAttribute("href"), n: +((a.querySelector(".eh-mono")?.textContent || "").match(/(\d+)\D*$/) || [])[1] })));
 
 test("every department count on the home page matches its category page", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 }); // the desktop homepage (phones get .pm, below)
   await page.goto("/");
   const links = await indexCounts(page);
   expect(links.length).toBeGreaterThan(3);
@@ -98,6 +149,7 @@ test("old addresses redirect and unknown products return 404", async ({ request 
 });
 
 test("homepage notes lead to the real guides; a FAQ link opens its answer", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 }); // the desktop homepage (phones get .pm, below)
   await page.goto("/");
   const notes = page.locator('.eh-notes a[href^="/guides/"]');
   await expect(notes).not.toHaveCount(0);

@@ -164,7 +164,7 @@ ${!store ? "" : `<footer class="foot">
     <nav class="foot-nav" aria-label="Pied de page"><div><a href="/boutique">Matériel</a><a href="/occasion">Occasion</a><a href="/guides">Notes</a></div><div><a href="/suivi">Suivi de commande</a><a href="/garantie">Garantie</a><a href="/vendre">Vendre son matériel</a></div></nav>
   </div>
 </footer>`}
-${!store ? "" : `<script src="/ui.js?v=12" defer></script>
+${!store ? "" : `<script src="/ui.js?v=13" defer></script>
 <script src="/search.js?v=4" defer></script>`}
 </body>
 </html>`;
@@ -687,8 +687,8 @@ function systemsSection(h) {
 }
 
 // ---------- Homepage: "La planche contact" — the approved Phase 2 concept, section for section ----------
-// Desktop follows the concept's desktop artboard, phones follow its phone artboard (store.css §17 hides what the
-// phone artboard leaves out). Products, prices, counts, guides and settings are live data.
+// Desktop follows the concept's desktop artboard; phones get phoneHome below (concept page "Accueil mobile v2").
+// Products, prices, counts, guides and settings are live data.
 const NUM_WORDS = ["Zéro", "Un", "Deux", "Trois", "Quatre", "Cinq", "Six", "Sept", "Huit", "Neuf"];
 const sentenceList = (items, lower = true) => (items.length ? `${items.map((t, i) => (i && lower ? t.charAt(0).toLowerCase() + t.slice(1) : t)).join(", ")}.` : "");
 function editorialHome(env, h, { rules = null } = {}) {
@@ -784,7 +784,7 @@ function editorialHome(env, h, { rules = null } = {}) {
 </div></section>`);
   }
 
-  // 05 — terrain (desktop only in the concept)
+  // 05 — terrain
   out.push(`<section class="eh-band eh-d" aria-labelledby="eh-field"><div class="eh-in eh-field">
   <p class="eh-num">05 — Terrain</p>
   <div>
@@ -805,7 +805,7 @@ function editorialHome(env, h, { rules = null } = {}) {
   out.push(`<section class="eh-band" aria-labelledby="eh-service"><div class="eh-in eh-service">
   <p class="eh-num">06 — Service</p>
   <h2 id="eh-service">Fiche technique du service</h2>
-  <dl>${svc.map(([k, long, short]) => `<div${short ? "" : ' class="eh-d"'}><dt class="annot">${k}</dt><dd>${short ? `<span class="eh-d">${long}</span><span class="eh-m">${short}</span>` : long}</dd></div>`).join("")}</dl>
+  <dl>${svc.map(([k, long]) => `<div><dt class="annot">${k}</dt><dd>${long}</dd></div>`).join("")}</dl>
 </div></section>`);
 
   // 07 — planche contact
@@ -820,7 +820,92 @@ function editorialHome(env, h, { rules = null } = {}) {
     <div><p>Choisir en confiance. Créer sans compromis.<span class="eh-d"> Sur une planche contact, on entoure l'image qui compte. Chez TECHMARE, on fait pareil avec le matériel.</span></p><a class="eh-btn-ghost" href="/boutique">Continuer l'exploration</a></div>
   </div>
 </div></section>`);
-  return out.join("\n");
+  return `<div class="eh-desk">${out.join("\n")}</div>\n${phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, fee })}`;
+}
+
+// Phone homepage v2 (concept page "Accueil mobile v2"): one photo at a time. Big photos are vertical and full
+// width, small ones sit in strips you swipe. Shown below 820 px only (store.css §19); public/ui.js runs the hero.
+function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, fee }) {
+  // Phone images: the 800 px rendition only. A blank source above 820 px keeps desktops from downloading them.
+  const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+  const pimg = (id, alt, { eager = false, sizes = "100vw" } = {}) => id ? `<picture><source media="(min-width: 820px)" srcset="${BLANK}"><img src="/img/${id}/m" sizes="${sizes}" width="800" height="800" alt="${esc(alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></picture>` : "";
+  const lab = (num, title, more = "") => `<p class="pm-lab"><span>${num} — ${title}</span>${more ? `<span>${more}</span>` : ""}</p>`;
+  const condOf = (p) => p.condition === "occasion" ? "Occasion" : "Neuf";
+  const out = [];
+
+  // Sticky search, always one tap away.
+  out.push(`<form class="pm-search search" action="/" method="get" role="search"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input type="search" name="q" aria-label="Rechercher un produit" placeholder="Modèle, marque, référence…" enterkeyhint="search" data-suggest autocomplete="off"></form>`);
+
+  // 01 — hero carousel: up to three real items with a photo (the owner's hero first, never the Sélection item).
+  const cand = [hero, ...(h.picks || []), ...withCover].filter((p, i, a) => p && p.cover && p.stock > 0 && a.findIndex((x) => x && x.id === p.id) === i);
+  let slides = cand.filter((p) => !pick || p.id !== pick.id).slice(0, 3);
+  if (!slides.length) slides = cand.slice(0, 1);
+  const many = slides.length > 1;
+  out.push(`<section class="pm-hero" aria-labelledby="pm-h1">
+  ${slides.length ? `<div class="crop pm-hero-frame"><div class="pm-car" ${many ? 'data-carousel tabindex="0" aria-roledescription="carrousel" aria-label="À la une"' : ""}>${slides.map((p, i) => `<a class="pm-slide" href="/p/${esc(p.slug)}"${many ? ` aria-roledescription="diapositive" aria-label="${i + 1} sur ${slides.length}"` : ""}>${pimg(p.cover, name(p), { eager: i === 0 })}<span class="pm-tag"><span>${p.condition === "occasion" ? `${esc(invRef(p))} · ` : "Neuf · "}${esc(name(p))}</span><span>· ${fmt(p.price)} DH</span></span></a>`).join("")}</div></div>
+  ${many ? `<div class="pm-bars" aria-hidden="true"><span class="pm-annot">À la une</span>${slides.map((_, i) => `<span class="pm-bar${i === 0 ? " on" : ""}"><i></i></span>`).join("")}<span class="pm-annot">${slides.length} cadres</span></div>` : ""}` : ""}
+  <h1 id="pm-h1" lang="en">Tools for those<br>who see<br>differently.</h1>
+  <p class="pm-lead">Neuf ou occasion contrôlée. Payé à la livraison, après essai.</p>
+</section>`);
+
+  // 02 — new or used: two square photo doors.
+  const nNew = list.filter((p) => p.condition !== "occasion").length, nOcc = h.occ || 0;
+  const coverNew = list.find((p) => p.condition !== "occasion" && p.cover)?.cover, coverOcc = list.find((p) => p.condition === "occasion" && p.cover)?.cover;
+  if (nNew || nOcc) out.push(`<section class="pm-band">${lab("02", "Neuf ou occasion")}<div class="pm-doors">
+  ${nNew ? `<a class="pm-door" href="/neuf">${pimg(coverNew, "", { sizes: "50vw" }) || '<span class="pm-slot"></span>'}<span class="pm-door-t"><span class="cond neuf">Neuf</span><b>${nNew} article${nNew > 1 ? "s" : ""}</b><span class="pm-go">Voir →</span></span></a>` : ""}
+  ${nOcc ? `<a class="pm-door dark" href="/occasion">${pimg(coverOcc, "", { sizes: "50vw" }) || '<span class="pm-slot"></span>'}<span class="pm-door-t"><span class="cond occasion">Occasion</span><b>${nOcc} exemplaire${nOcc > 1 ? "s" : ""}</b><span class="pm-go">Voir →</span></span></a>` : ""}
+</div></section>`);
+
+  // 03 — rayons: a strip you swipe, three and a half visible.
+  if (fams.length) out.push(`<section class="pm-band">${lab("03", "Rayons", "Glisser →")}<div class="pm-swipe pm-rayons">${fams.map((k, i) => `<a href="${familyUrl(k)}">${pimg(coverOf(k), "", { sizes: "100px" }) || '<span class="pm-slot"></span>'}<span class="pm-annot">${String(i + 1).padStart(2, "0")}</span><b>${esc(FAMILIES[k].label)} <span>${n(k)}</span></b></a>`).join("")}</div></section>`);
+
+  // 04 — sélection: the biggest photo of the page, edge to edge.
+  if (pick) {
+    const used = pick.condition === "occasion";
+    out.push(`<section class="pm-band pm-white">${lab("04", "Sélection")}
+  ${pick.cover ? `<a class="pm-bleed" href="/p/${esc(pick.slug)}" tabindex="-1" aria-hidden="true">${pimg(pick.cover, "")}</a>` : ""}
+  <span class="pick annot strong pm-pick">Pick · ${esc(used ? invRef(pick) : "01A")}${ring()}</span>
+  <p class="pm-annot pm-brand">${pick.brand ? `${esc(pick.brand)} · ` : ""}${condOf(pick)}${used && GRADES[pick.grade] ? ` · ${esc(GRADES[pick.grade].label.replace(/ état$/, ""))}` : ""}</p>
+  <h2 class="pm-pick-name"><a href="/p/${esc(pick.slug)}">${esc(pick.name)}</a></h2>
+  <div class="pm-buy"><div><b>${fmt(pick.price)} DH</b><span class="avail">${used ? "Exemplaire unique" : "En stock"}</span></div><a class="eh-btn" href="/p/${esc(pick.slug)}">Voir la fiche</a></div>
+</section>`);
+  }
+
+  // 05 — arrivages: cards at 60 % of the screen, the next one peeks in.
+  const fresh = (h.fresh || []).filter((p) => !pick || p.id !== pick.id).slice(0, 6);
+  if (fresh.length) out.push(`<section class="pm-band">${lab("05", "Arrivages", '<a href="/nouveautes">Tout →</a>')}<div class="pm-swipe pm-fresh">${fresh.map((p) => `<a href="/p/${esc(p.slug)}">${pimg(p.cover, "", { sizes: "60vw" }) || '<span class="pm-slot"></span>'}<span class="pm-row"><span class="pm-annot">${esc(p.brand || "")}</span><span class="cond ${p.condition === "occasion" ? "occasion" : "neuf"}">${condOf(p)}</span></span><b>${esc(p.name)}</b><span class="pm-price">${fmt(p.price)} DH</span><span class="avail">${p.condition === "occasion" ? "Exemplaire unique" : "En stock"}</span></a>`).join("")}</div></section>`);
+
+  // 06 — notes: the lead note, the others as plain links.
+  const gs = h.guideList || [];
+  if (gs.length) {
+    const [g1, ...more] = gs;
+    out.push(`<section class="pm-band">${lab("06", "Notes")}
+  <a class="pm-note" href="/guides/${esc(g1.slug)}"><span class="pm-annot">Guide d'achat · N° 01</span><span class="pm-note-t">${esc(g1.title)}</span></a>
+  <nav class="pm-links" aria-label="Autres notes">${more.map((g) => `<a href="/guides/${esc(g.slug)}">${esc(g.title)}<span aria-hidden="true">→</span></a>`).join("")}</nav>
+</section>`);
+  }
+
+  // 07 — the founder, in his own words.
+  out.push(`<section class="pm-band">${lab("07", "Le fondateur")}
+  <blockquote class="pm-quote"><p>« J'ai voulu créer la boutique de matériel que j'aurais aimé trouver. »</p></blockquote>
+  <p class="pm-small">Des réponses précises, l'état réel de chaque occasion, une garantie claire.</p>
+  <a class="pm-more" href="/a-propos">À propos de TECHMARE →</a>
+</section>`);
+
+  // 08 — how we sell: four facts from the settings, no photo.
+  const facts = [["Paiement", "À la livraison"], ["Essai", "Avant de payer"], ["Livraison", `${delay}${fee != null ? `, ${fee} DH` : ""}, tout le Maroc`], ["Garantie", wn === wu ? `${wn} mois` : `${wn} / ${wu} mois`]];
+  out.push(`<section class="pm-band">${lab("08", "Comment on vend")}<dl class="pm-facts">${facts.map(([k, v]) => `<div><dt class="pm-annot">${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><a class="pm-more" href="/livraison-retours">Livraison et retours →</a></section>`);
+
+  // 09 — planche contact: real stock, the chosen frame circled.
+  // The circled frame second, so it is in view before any swipe.
+  const sheet = chosen ? [...frames.filter((p) => p.id !== chosen.id)] : [...frames];
+  if (chosen && frames.some((p) => p.id === chosen.id)) sheet.splice(Math.min(1, sheet.length), 0, chosen);
+  out.push(`<section class="pm-band pm-close" aria-labelledby="pm-close">${lab("09", "Planche contact", sheet.length > 2 ? "Glisser →" : "")}
+  ${sheet.length ? `<ol class="pm-swipe pm-sheet">${sheet.map((p, i) => `<li${chosen && p.id === chosen.id ? ' class="on"' : ""}><a class="pm-sheet-img" href="/p/${esc(p.slug)}">${pimg(p.cover, name(p), { sizes: "140px" })}${chosen && p.id === chosen.id ? ring() : ""}</a><span class="pm-annot">${String(i + 7).padStart(2, "0")}A${chosen && p.id === chosen.id ? " — choisie" : ""}</span></li>`).join("")}</ol>` : ""}
+  <h2 id="pm-close" lang="en">Choose with confidence.<span>Create without compromise.</span></h2>
+  <a class="eh-btn-ghost" href="/boutique">Tout le matériel</a>
+</section>`);
+  return `<div class="pm">${out.join("\n")}</div>`;
 }
 
 export function homePage(env, products, f, origin = "", { reviews = [], summary = { count: 0 }, sold = [], partial = false, photos = [], facets = {}, live = [], seen = [], searchNote = "", total = 0, rules = null, home = null } = {}) {

@@ -7,6 +7,7 @@ const live = async () => (await adminApi("GET", "/products")).data.filter((p) =>
 test("the home index shows live counts and leads to real stock", async ({ page }) => {
   const stock = await live();
   const cams = stock.filter((p) => p.category === "boitier");
+  await page.setViewportSize({ width: 1280, height: 900 }); // the desktop homepage (phones get .pm, below)
   await page.goto("/");
   const dept = page.locator('.eh-index a[href="/appareils-photo"]');
   await expect(dept.locator(".eh-mono")).toContainText(` ${cams.length}`);
@@ -15,6 +16,7 @@ test("the home index shows live counts and leads to real stock", async ({ page }
 });
 
 test("the editorial pick on the home page leads to its product page", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 }); // the desktop homepage (phones get .pm, below)
   await page.goto("/");
   const pick = page.locator(".eh-pick");
   await expect(pick.locator(".eh-price")).toBeVisible();

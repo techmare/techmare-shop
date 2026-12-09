@@ -228,3 +228,61 @@
   open();
   addEventListener("hashchange", open);
 })();
+
+// Phone homepage hero carousel (views.js phoneHome). The slides swipe natively (scroll snap); this advances them
+// every 4 s, keeps the bars in step, pauses while touched, focused or off screen, and never moves under
+// "reduce motion". Without JavaScript it is still a swipeable strip.
+(() => {
+  const car = document.querySelector("[data-carousel]");
+  if (!car) return;
+  const slides = [...car.children], bars = car.closest(".pm-hero")?.querySelector(".pm-bars");
+  const marks = bars ? [...bars.querySelectorAll(".pm-bar")] : [];
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const DELAY = 4000;
+  let i = 0, timer = 0, held = false, visible = true;
+  const at = () => Math.round(car.scrollLeft / Math.max(1, car.clientWidth));
+  const mark = (k) => {
+    marks.forEach((m, j) => m.classList.toggle("on", j === k));
+    // Restart the fill of the current bar.
+    const fill = marks[k]?.firstElementChild;
+    if (fill) { fill.style.animation = "none"; void fill.offsetWidth; fill.style.animation = ""; }
+  };
+  const playing = () => !held && visible && !still.matches && !document.hidden && car.offsetParent !== null;
+  const stop = () => { clearTimeout(timer); timer = 0; bars?.classList.remove("playing"); };
+  const plan = () => {
+    stop();
+    if (!playing()) return;
+    bars?.classList.add("playing");
+    mark(i);
+    timer = setTimeout(() => {
+      i = (i + 1) % slides.length;
+      car.scrollTo({ left: i * car.clientWidth, behavior: "smooth" });
+      plan();
+    }, DELAY);
+  };
+  // Swiping by hand: follow the slide it lands on.
+  let settle = 0;
+  car.addEventListener("scroll", () => {
+    clearTimeout(settle);
+    settle = setTimeout(() => { const k = at(); if (k !== i) { i = k; held ? mark(i) : plan(); } }, 120);
+  }, { passive: true });
+  const hold = () => { held = true; stop(); };
+  const free = () => { held = false; plan(); };
+  car.addEventListener("pointerdown", hold);
+  car.addEventListener("pointerup", () => setTimeout(free, 1500));
+  car.addEventListener("pointercancel", () => setTimeout(free, 1500));
+  car.addEventListener("focusin", hold);
+  car.addEventListener("focusout", free);
+  car.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    i = (i + (e.key === "ArrowRight" ? 1 : slides.length - 1)) % slides.length;
+    car.scrollTo({ left: i * car.clientWidth, behavior: still.matches ? "auto" : "smooth" });
+    mark(i);
+  });
+  if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { visible = e.isIntersecting; plan(); }, { threshold: 0.3 }).observe(car);
+  document.addEventListener("visibilitychange", plan);
+  still.addEventListener?.("change", plan);
+  addEventListener("resize", () => { car.scrollLeft = i * car.clientWidth; plan(); });
+  plan();
+})();
