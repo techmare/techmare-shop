@@ -446,8 +446,9 @@ async function route(request, env, ctx) {
       return html(views.favoritesPage(env, await db.productsByIds(env.DB, ids)), 200, NO_STORE);
     }
 
+    // Before launch: hidden from search engines, but assistants fetching a page for a person (Claude, ChatGPT) may read it.
     if (path === "/robots.txt" && !(await indexingOn(env)))
-      return new Response("User-agent: Claude-User\nAllow: /\n\nUser-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+      return new Response("User-agent: Claude-User\nAllow: /\n\nUser-agent: ChatGPT-User\nAllow: /\n\nUser-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
     if (path === "/robots.txt")
       return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /suivi\nDisallow: /recherche\nDisallow: /favoris\nDisallow: /mon-appareil\nDisallow: /api\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
         headers: { "content-type": "text/plain; charset=utf-8" },
