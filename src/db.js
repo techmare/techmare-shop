@@ -520,11 +520,12 @@ export async function cacheVersion(db) {
 // Photos the shop uploaded for a product (credited Wikimedia photos and demo drawings don't count).
 const ownCount = (images) => (images || []).filter((i) => i && i.data).length;
 
-export async function createProduct(db, input) {
+// gate: a used unit goes on the store only once inspected, graded and photographed; otherwise it is saved hidden.
+// The demo catalogue skips it (its used items are flagged demo and can't be ordered anyway).
+export async function createProduct(db, input, { gate = true } = {}) {
   const p = cleanProduct(input);
   validateImages(input.images);
-  // A used unit goes on the store only once inspected, graded and photographed: otherwise it is saved hidden.
-  if (p.condition === "occasion" && p.active && publishProblems({ ...p, demo: 0 }, ownCount(input.images)).length) p.active = 0;
+  if (gate && p.condition === "occasion" && p.active && publishProblems({ ...p, demo: 0 }, ownCount(input.images)).length) p.active = 0;
   const slug = await uniqueSlug(db, slugify(`${p.brand} ${p.name}`));
   const row = await db
     .prepare(
