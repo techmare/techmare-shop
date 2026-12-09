@@ -446,8 +446,9 @@ async function route(request, env, ctx) {
       return html(views.favoritesPage(env, await db.productsByIds(env.DB, ids)), 200, NO_STORE);
     }
 
+    // Before launch: hidden from search engines, but assistants fetching a page for a person (Claude, ChatGPT) may read it.
     if (path === "/robots.txt" && !(await indexingOn(env)))
-      return new Response("User-agent: Claude-User\nAllow: /\n\nUser-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+      return new Response("User-agent: Claude-User\nAllow: /\n\nUser-agent: ChatGPT-User\nAllow: /\n\nUser-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
     if (path === "/robots.txt")
       return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api\nDisallow: /merci\nDisallow: /panier\nDisallow: /suivi\nDisallow: /recherche\nDisallow: /favoris\nDisallow: /mon-appareil\nDisallow: /api\nDisallow: /mcp\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
         headers: { "content-type": "text/plain; charset=utf-8" },
@@ -642,7 +643,7 @@ async function catalogueRoute(request, env, url, path) {
       sections: `<section class="intent-note" aria-labelledby="occ-t"><h2 id="occ-t">Pourquoi c'est plus sûr qu'entre particuliers</h2><dl>
   <div><dt>Une fiche par exemplaire</dt><dd>Référence, état noté, déclenchements, points contrôlés et défauts écrits noir sur blanc.</dd></div>
   <div><dt>Vous testez avant de payer</dt><dd>Paiement au livreur, après l'avoir allumé et essayé. Sinon vous refusez le colis.</dd></div>
-  <div><dt>Garanti ${warrantyUsed(env)} mois</dt><dd>Et 7 jours pour changer d'avis. <a href="/garantie#etats">Comment on note l'état</a></dd></div>
+  <div><dt>Garanti ${warrantyUsed(env)} mois</dt><dd>Et vous testez avant de payer. <a href="/garantie#etats">Comment on note l'état</a></dd></div>
 </dl></section>`,
     });
   }

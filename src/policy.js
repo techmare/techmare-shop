@@ -13,7 +13,7 @@ export function deliveryFeesText(rules) {
 }
 
 export function faqItems(env, rules) {
-  const delay = env.DELIVERY_DELAY || "24 à 72 h";
+  const delay = env.DELIVERY_DELAY || "24 à 48 h";
   return [
     ["Commande & paiement", [
       ["Comment passer commande ?", "Ajoutez vos articles au panier, puis indiquez votre nom, votre téléphone et votre ville. C'est tout : pas de compte à créer. On vous appelle ensuite pour confirmer la commande avant l'envoi."],
@@ -33,8 +33,8 @@ export function faqItems(env, rules) {
       ["L'occasion est-elle garantie ?", `Oui : ${warrantyUsed(env)} mois de garantie à partir de la livraison. Le matériel neuf est garanti ${warrantyNew(env)} mois.`],
     ]],
     ["Retours & garantie", [
-      ["Puis-je retourner un article ?", "Oui, vous avez 7 jours après la réception pour nous le retourner, complet et dans l'état où vous l'avez reçu. Remboursement sous 15 jours maximum."],
-      ["Mon appareil tombe en panne, que faire ?", "Écrivez-nous sur WhatsApp avec votre numéro de commande et une vidéo du problème. Après diagnostic, on répare, on remplace ou on rembourse."],
+      ["Puis-je retourner un article ?", "Non. Vous testez le matériel devant le livreur avant de payer : s'il ne vous convient pas, vous refusez le colis. Une fois le colis accepté et payé, nous ne reprenons pas l'article. En cas de panne ensuite, la garantie s'applique."],
+      ["Mon appareil tombe en panne, que faire ?", "Écrivez-nous sur WhatsApp avec votre numéro de commande et une vidéo du problème. On examine le problème et on vous répond avec la solution prévue par la garantie."],
     ]],
     ["Vendre ou échanger", [
       ["Rachetez-vous du matériel ?", "Oui. Décrivez votre appareil sur la page « Vendez votre matériel » et on vous fait une proposition, sans engagement."],

@@ -80,6 +80,12 @@ How the pieces fit together (request flow, data, checkout, caching, tests): see 
 ## Orders: reopening a cancelled order
 - Cancelling gives the items back to stock. Reopening takes them again, and is refused (HTTP 409, shown as a red message in the backoffice) if an item was sold since: a unique used unit can never sit in two live orders.
 
+## Storefront today (Dec 2026)
+- **Header and footer** follow the approved concept: wordmark, Matériel · Occasion · Notes · Aide, an underlined search field and "Panier (n)"; on phones the search opens from the magnifier icon (no JavaScript needed, `#recherche`), with "(n)" and "Menu" (the numbered drawer). No announcement bar, no bottom tab bar, light theme only.
+- **Homepage** (`editorialHome` in `src/views.js`) is the concept's seven frames, desktop and phone artboards, fed by live data. The selection uses the first product ticked in Backoffice → Storefront → featured, otherwise a used item in stock.
+- **Shopping pages** (Phase 5): listing pages open on a "Rayon —" plate; product pages frame the photo with crop marks and a frame id (TM-U… for used units), show a one-line serif lead, key facts as spec rows and numbered sections (01 — L'essentiel, 02 — Rapport d'état…); basket and checkout use numbered steps and a white order sheet; guides use serif titles.
+- **Policy** (owner, 9 Dec 2026): delivery everywhere in Morocco in 24 to 48 h, cash on delivery, test before paying; no returns once a parcel is accepted and paid; warranty after that. See `docs/commercial-claims.md`.
+
 ## Look: TECHMARE, "La planche contact" (Dec 2026, branch feature/techmare-design-system)
 - **Idea**: an editorial equipment house built on the photographer's contact sheet: numbered sections (`01 — Sélection`), frame ids (`01A`, or a used unit's real reference `TM-U0003`), fine crop marks around photos, and one orange grease-pencil circle for a real editorial pick. Square corners, no shadows.
 - **Colours**: Warm Paper `#F2F0E9`, Carbon `#202326`, White, Mist, Technical Grey (rules only), Annotation Grey (secondary text), Signal Orange (the circle and the logo dot only), Orange Ink `#A84B29` (purchase buttons), Orange Light (accent on dark). All defined once in `public/store.css` §1; components use semantic names (`--bg`, `--fg`, `--action`, `--ok`…).

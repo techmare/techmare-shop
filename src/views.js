@@ -110,7 +110,7 @@ function trustBlock(env, p) {
     <li>${ICONS.eye}<div><b>Testez avant de payer</b><span>Ouvrez et essayez le matériel devant le livreur. Vous payez seulement si tout vous convient.</span></div></li>
     <li>${ICONS.check}<div><b>Garantie ${esc(months)} mois</b><span>${p.condition === "occasion" ? "Testé et vérifié avant l'envoi." : "Matériel neuf, garanti à partir de la livraison."} <a href="/garantie">Détails</a></span></div></li>
     ${p.condition !== "occasion" && env.SITE?.newNote ? `<li>${ICONS.check}<div><b>Matériel neuf</b><span>${esc(env.SITE.newNote)}</span></div></li>` : ""}
-    <li>${ICONS.truck}<div><b>Livraison ${esc(env.DELIVERY_DELAY || "24 à 72 h")}</b><span>Partout au Maroc, paiement à la réception. <a href="/livraison-retours">Livraison &amp; retours</a></span></div></li>
+    <li>${ICONS.truck}<div><b>Livraison ${esc(env.DELIVERY_DELAY || "24 à 48 h")}</b><span>Partout au Maroc, paiement à la réception. <a href="/livraison-retours">Livraison &amp; retours</a></span></div></li>
   </ul>`;
 }
 
@@ -151,7 +151,7 @@ ${env.CF_BEACON_TOKEN && store ? `<script defer src="https://static.cloudflarein
 <header class="top">
   <a href="/" class="brand crop crop-sm" aria-label="TECHMARE, accueil"><span class="wordmark">TECHMARE<i aria-hidden="true"></i></span></a>
   ${!store ? `<a class="signout" href="/">View store</a>` : `<nav class="top-nav" aria-label="Navigation principale"><a href="/boutique">Matériel</a><a href="/occasion">Occasion</a><a href="/guides">Notes</a><a href="/faq">Aide</a></nav>
-  <form class="top-search search" id="recherche" action="/" method="get" role="search"><label for="tq" class="annot">Rech.</label><input id="tq" type="search" name="q" placeholder="Un modèle, une marque, une monture" enterkeyhint="search" data-suggest autocomplete="off"></form>
+  <form class="top-search search" id="recherche" action="/" method="get" role="search"><label for="tq" class="annot">Rech.</label><input id="tq" type="search" name="q" aria-label="Rechercher un produit" placeholder="Un modèle, une marque, une monture" enterkeyhint="search" data-suggest autocomplete="off"></form>
   <a class="top-find" href="#recherche" aria-label="Rechercher"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></a>
   <a class="top-cart" href="/panier" aria-label="Panier"><span class="top-cart-l">Panier </span><span class="top-cart-n">(<span class="cart-count"><!--CARTN--></span>)</span></a>
   <a class="top-menu" href="#menu" aria-controls="menu">Menu</a>`}
@@ -522,7 +522,7 @@ export function listingPage(env, products, c) {
     url: c.canonical ? `${origin}${c.canonical}` : "",
     jsonld: [crumbsLd(crumbs, origin)],
     body: `${crumbsHtml(crumbs)}
-<header class="list-intro"><h1>${esc(c.h1)}</h1>${c.intro ? `<p>${esc(c.intro)}</p>` : ""}</header>
+<header class="list-intro"><p class="eh-plate"><span>Rayon — ${esc(c.h1)}</span><span>${products.filter((p) => p.stock > 0).length} en stock</span></p><div class="li-grid"><h1>${esc(c.h1)}</h1>${c.intro ? `<p>${esc(c.intro)}</p>` : ""}</div></header>
 ${c.sections || ""}
 ${c.noList ? "" : listSection(env, products, { ...c, title: c.listTitle || "Tous les articles" })}
 ${c.sold && c.sold.length ? `<section class="sold-row"><h2>Récemment vendus</h2><p class="muted">Écrivez-nous si vous cherchez le même.</p><div class="grid small">${productCards(c.sold).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`,
@@ -708,7 +708,7 @@ function editorialHome(env, h, { rules = null } = {}) {
   const ring = (cls = "") => PICK_RING.replace('class="pick-ring"', `class="pick-ring draw${cls ? " " + cls : ""}"`);
   const head = (num, title, id, text) => `<div class="eh-head"><p class="eh-num">${num} — ${esc(title.split("|")[0])}</p><h2 id="${id}">${title.split("|")[1]}</h2>${text ? `<p class="eh-intro">${text}</p>` : ""}</div>`;
   const name = (p) => (p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? `${p.brand} ${p.name}` : p.name);
-  const delay = env.DELIVERY_DELAY || "24 à 72 h";
+  const delay = env.DELIVERY_DELAY || "24 à 48 h";
   const wn = warrantyNew(env), wu = warrantyUsed(env);
   const fee = rules && rules.default != null ? rules.default : null;
   const out = [];
@@ -1057,7 +1057,8 @@ ${crumbsHtml(crumbs)}
 ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/panier">Voir le panier</a></div>` : ""}
 <article class="product">
   <div class="media">
-    <div class="vf-frame">${realPhotos ? `<span class="photo-real">📷 Photos réelles de l'article</span>` : ""}<div class="gallery" tabindex="0" aria-label="Photos du produit — touchez pour agrandir">${gallery}</div></div>
+    <div class="vf-frame crop">${realPhotos ? `<span class="photo-real">📷 Photos réelles de l'article</span>` : ""}<div class="gallery" tabindex="0" aria-label="Photos du produit — touchez pour agrandir">${gallery}</div></div>
+    <p class="frame-id p-frame"><span>${esc(p.condition === "occasion" ? invRef(p) : "01A")}</span><span>${esc(p.brand ? `${p.brand} ${p.name}` : p.name)}</span><span>${fmt(p.price)} DH</span></p>
     ${!realPhotos ? `<p class="photo-note">Photo d'illustration. <a href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, pouvez-vous m'envoyer des photos de l'article réel : ${p.name} ?\n${origin}/p/${p.slug}`)}" target="_blank" rel="noopener">Demandez des photos de l'article sur WhatsApp</a></p>` : ""}
     ${p.credits && p.credits.length ? `<p class="credits">${p.credits.map((c) => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.credit)}</a>`).join("<br>")}</p>` : ""}
     ${p.images.length > 1 ? `<nav class="thumbs" aria-label="Choisir une photo">${p.images.map((id, i) => `<a href="#photo-${i + 1}" aria-label="Photo ${i + 1}"><img src="/img/${id}/t" width="480" height="480" alt="" loading="lazy" decoding="async"></a>`).join("")}</nav>` : ""}
@@ -1065,9 +1066,10 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
   <div class="details">
     <div class="p-head">
       <div class="badges inline"><span class="badge ${p.condition === "occasion" ? "occasion" : "neuf"}">${p.condition === "occasion" ? `Occasion vérifiée${GRADES[p.grade] ? ` · ${esc(GRADES[p.grade].label)}` : ""}` : "Neuf"}</span>${badges(p)}</div>
-      ${p.brand ? `<a class="brand-name" href="/marque/${esc(brandSlug(p.brand))}">${esc(p.brand)}</a>` : ""}
+      ${p.brand ? `<a class="brand-name annot" href="/marque/${esc(brandSlug(p.brand))}">${esc(p.brand)}</a>` : ""}
       <h1>${esc(p.name)}${p.category === "objectif" && p.mount ? ` <span class="h1-mount">Monture ${esc(MOUNTS[p.mount].label)}</span>` : ""}</h1>
       ${kind ? `<p class="p-kind">${esc(kind)}</p>` : ""}
+      ${String(p.description || "").split("\n")[0].trim() ? `<p class="serif it p-lead">${esc(String(p.description).split("\n")[0].trim())}</p>` : ""}
       ${summary.count ? `<a class="mini-score" href="#avis-title">${stars(summary.avg)} <span>${summary.count} avis</span></a>` : ""}
     </div>
     <div class="pricebox">
@@ -1083,7 +1085,7 @@ ${added ? `<div class="added" role="status">✓ Ajouté au panier. <a href="/pan
       ${favBtn(p, "fav fav-lg")}
     </div>
     <section class="qa" aria-labelledby="qa-ess"><h2 id="qa-ess">L'essentiel</h2>
-      <ul class="facts">${facts.map(([k, v]) => `<li${k === "Déclenchements" || (k === "État" && p.condition === "occasion" && !facts.some(([x]) => x === "Déclenchements")) ? ' class="acc"' : ""}><b>${esc(v)}</b><span>${esc(k)}</span></li>`).join("")}</ul>
+      <dl class="facts spec-rows">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd${k === "Déclenchements" ? ' class="num"' : ""}>${esc(v)}</dd>`).join("")}</dl>
     </section>
     ${p.condition === "occasion" ? conditionReport(env, p, { lens, included, realPhotos, specSheet }) : ""}
     ${compatHtml || kit.length ? `<section class="qa" aria-labelledby="qa-compat"><h2 id="qa-compat">Compatibilité</h2>
@@ -1165,7 +1167,7 @@ ${items.length
   <ul class="cart-reassure">
     <li>${ICONS.cash}Rien à payer maintenant : vous payez le livreur, en espèces.</li>
     <li>${ICONS.eye}Vous ouvrez et testez le colis avant de payer.</li>
-    <li>${ICONS.shield}Garantie ${esc(warrantySummary(env))}, retour possible sous 7 jours.</li>
+    <li>${ICONS.shield}Garantie ${esc(warrantySummary(env))}, test avant paiement.</li>
   </ul>
   <p class="fine left"><a href="/boutique">← Continuer mes achats</a></p>
   </div>
@@ -1332,7 +1334,7 @@ export function setupPage(env, error = "") {
 }
 
 export function adminPage(env, user, csrf) {
-  const config = { user, csrf, shop: env.SHOP_NAME || "TECHMARE", delay: env.DELIVERY_DELAY || "24 à 72 h", checklists: CHECKLISTS, results: RESULTS };
+  const config = { user, csrf, shop: env.SHOP_NAME || "TECHMARE", delay: env.DELIVERY_DELAY || "24 à 48 h", checklists: CHECKLISTS, results: RESULTS };
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

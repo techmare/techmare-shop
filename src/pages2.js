@@ -17,7 +17,7 @@ export function faqPage(env, origin, rules) {
   };
   return layout(env, {
     title: "Questions fréquentes",
-    description: "Commande, paiement à la livraison, délais, garantie, occasion, retours : toutes les réponses.",
+    description: "Commande, paiement à la livraison, délais, garantie, occasion : toutes les réponses.",
     url: `${origin}/faq`,
     jsonld,
     body: `<article class="info-page">
@@ -60,7 +60,7 @@ export function trackPage(env, { order = null, error = "", ref = "", phone = "" 
   ${cancelled
     ? `<p class="notice">Cette commande a été annulée. Une question ? <a href="${waLink(env, `Bonjour, à propos de ma commande ${order.ref}`)}" target="_blank" rel="noopener">Écrivez-nous</a>.</p>`
     : `<div class="track-progress" role="img" aria-label="Avancement : étape ${idx + 1} sur ${STEPS.length}"><span class="tp${Math.max(idx, 0)}"></span></div>
-  <p class="track-now"><b>${esc(STEPS[idx]?.[1] || order.status)}</b> · ${esc(STEPS[idx]?.[2] || "")}${order.status === "expédiée" ? ` Livraison en général sous ${esc(env.DELIVERY_DELAY || "24 à 72 h")}. Gardez votre téléphone allumé : le livreur vous appelle.` : ""}</p>
+  <p class="track-now"><b>${esc(STEPS[idx]?.[1] || order.status)}</b> · ${esc(STEPS[idx]?.[2] || "")}${order.status === "expédiée" ? ` Livraison en général sous ${esc(env.DELIVERY_DELAY || "24 à 48 h")}. Gardez votre téléphone allumé : le livreur vous appelle.` : ""}</p>
   <ol class="timeline">${STEPS.map(([k, label, hint], i) => `<li class="${i < idx ? "done" : i === idx ? "now" : ""}"><b>${label}</b>${i === idx ? `<span>${hint}</span>` : ""}</li>`).join("")}</ol>`}
   <div class="recap">
     ${order.items.map((i) => `<div><span>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ""}</span><b>${fmt(i.price * i.qty)} DH</b></div>`).join("")}

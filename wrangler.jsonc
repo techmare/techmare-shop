@@ -16,7 +16,7 @@
     "WHATSAPP": "212780899022",
     // Shown on product pages and info pages. Change here or in Cloudflare → Settings → Variables.
     "WARRANTY_USED_MONTHS": "12",
-    "DELIVERY_DELAY": "24 à 72 h",
+    "DELIVERY_DELAY": "24 à 48 h",
     "TIKTOK_URL": "https://www.tiktok.com/@techmarema",
     "INSTAGRAM_URL": "https://www.instagram.com/"
   },
