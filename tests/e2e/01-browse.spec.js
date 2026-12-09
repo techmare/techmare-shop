@@ -2,23 +2,29 @@
 import { test, expect } from "@playwright/test";
 import { adminApi } from "./helpers.js";
 
-test("home page renders the counter (search + intents), the stock grid and the rayons", async ({ page }) => {
+test("home page renders the contact sheet: hero, index, a buyable selection, the closing sheet", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const r = await page.goto("/");
   expect(r.status()).toBe(200);
-  await expect(page.locator(".comptoir h1")).toContainText("Que cherchez");
-  await expect(page.locator(".comptoir input[name=q]")).toBeVisible();
-  await expect(page.locator(".intents a").first()).toBeVisible();
-  await expect(page.locator(".grid .card-wrap").first()).toBeVisible();
-  await expect(page.locator(".rayons .ray-top").first()).toBeVisible();
+  await expect(page.locator(".eh-hero h1")).toContainText(/Tools for/i);
+  await expect(page.locator(".top-search input[name=q]")).toBeVisible();
+  await expect(page.locator(".eh-hero .btn.buy")).toHaveAttribute("href", "/boutique");
+  await expect(page.locator(".eh-index a").first()).toBeVisible();
+  await expect(page.locator('.feature form[action="/panier"] button[type=submit]')).toBeVisible();
+  await expect(page.locator(".sec-label")).toHaveCount(7);
+  await expect(page.locator(".eh-strip .pick-ring")).toHaveCount(1);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("every rayon count on the home page matches its category page", async ({ page }) => {
+// Index counts: the number at the end of each department's annotation ("01 · 6", "3 →").
+const indexCounts = (page) => page.locator(".eh-index a[href^='/']:not([href='/systeme'])").evaluateAll((as) =>
+  as.map((a) => ({ href: a.getAttribute("href"), n: +((a.querySelector(".annot.strong")?.textContent || "").match(/(\d+)\D*$/) || [])[1] })));
+
+test("every department count on the home page matches its category page", async ({ page }) => {
   await page.goto("/");
-  const links = await page.locator(".rayons .ray-top").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href"), n: +a.querySelector("small").textContent.replace(/\D/g, "") })));
+  const links = await indexCounts(page);
   expect(links.length).toBeGreaterThan(3);
   for (const { href, n } of links) {
     await page.goto(href);
@@ -88,14 +94,14 @@ test("old addresses redirect and unknown products return 404", async ({ request 
   expect(missing.status()).toBe(404);
 });
 
-test("homepage: guides and FAQ are one block of links; a question link opens its answer", async ({ page }) => {
+test("homepage notes lead to the real guides; a FAQ link opens its answer", async ({ page }) => {
   await page.goto("/");
-  const block = page.locator(".help-links");
-  await expect(block.locator('a[href^="/guides/"]')).not.toHaveCount(0);
-  await expect(page.locator(".guide-card")).toHaveCount(0);
-  const q = block.locator('a[href^="/faq#q-"]').first();
-  const id = (await q.getAttribute("href")).split("#")[1];
-  await q.click();
-  await expect(page).toHaveURL(new RegExp(`/faq#${id}$`));
+  const notes = page.locator('.eh-notes a[href^="/guides/"]');
+  await expect(notes).not.toHaveCount(0);
+  await notes.first().click();
+  await expect(page).toHaveURL(/\/guides\//);
+  await page.goto("/faq");
+  const id = await page.locator("details[id^=q-]").first().getAttribute("id");
+  await page.goto(`/faq#${id}`);
   await expect(page.locator(`details#${id}`)).toHaveAttribute("open", "");
 });

@@ -1,27 +1,29 @@
-// "Le Comptoir" (Dec 2026): intents built from the stock, compare, intent pages, no dead ends.
+// Homepage index and featured product (Dec 2026), compare, intent pages, no dead ends.
 import { test, expect } from "@playwright/test";
 import { adminApi } from "./helpers.js";
 
 const live = async () => (await adminApi("GET", "/products")).data.filter((p) => p.active && p.stock > 0);
 
-test("the counter's intents show live counts and lead to real stock", async ({ page }) => {
+test("the home index shows live counts and leads to real stock", async ({ page }) => {
   const stock = await live();
   const cams = stock.filter((p) => p.category === "boitier");
-  const used = stock.filter((p) => p.condition === "occasion");
   await page.goto("/");
-  const first = page.locator('.intents a[href="/pour/premier-appareil"]');
-  await expect(first).toContainText(`${cams.length} appareil`);
-  await expect(page.locator('.intents a[href="/occasion"]')).toContainText(`${used.length} exemplaire`);
-  await first.click();
-  await expect(page.locator('.grid[aria-label="Produits"] .card-wrap')).toHaveCount(cams.length);
-  const prices = (await page.locator('.grid[aria-label="Produits"] .card .price').allTextContents()).map((t) => +t.replace(/\D/g, ""));
-  expect(prices).toEqual([...prices].sort((a, b) => a - b));
+  const dept = page.locator('.eh-index a[href="/appareils-photo"]');
+  await expect(dept.locator(".annot.strong")).toContainText(` ${cams.length}`);
+  await dept.click();
+  await expect(page.locator(".grid .card:not(.is-sold)")).toHaveCount(cams.length);
 });
 
-test("'Je connais le modèle' puts the cursor in the search field", async ({ page }) => {
+test("the featured product on the home page adds itself to the basket", async ({ page }) => {
   await page.goto("/");
-  await page.locator('.intents a[href="#q"]').click();
-  await expect(page.locator("#q")).toBeFocused();
+  const feature = page.locator(".feature");
+  await expect(feature.locator(".price")).toBeVisible();
+  await expect(feature.locator(".avail")).toBeVisible();
+  await feature.locator('button[type=submit]').click();
+  await expect(page).toHaveURL(/\/p\/.+ajoute=1/);
+  await expect(page.locator(".cart-count:not(.fav-count)").first()).toHaveText("1");
+  // Empty the basket for the next tests.
+  await page.context().clearCookies();
 });
 
 test("setup vidéo groups only what is in stock, step by step", async ({ page }) => {

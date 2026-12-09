@@ -634,43 +634,7 @@ function promoBlock(promo, img) {
 </section>`;
 }
 
-// ---------- Homepage: "Le Comptoir" ----------
-// The page opens on a question, not a banner: search first, then five things people come here to do.
-// Every count, price and name comes from the live catalogue.
 const FAM_ICON = { boitier: "cam_boitier", objectif: "cam_objectif", audio: "cam_audio", eclairage: "cam_eclairage", support: "cam_support", accessoire: "cam_accessoire" };
-const VIDEO_CATS = ["audio", "eclairage", "support"];
-
-function comptoir(env, h, showPromise) {
-  const list = h.list || [];
-  const cams = list.filter((p) => p.category === "boitier");
-  const minCam = cams.length ? Math.min(...cams.map((p) => p.price)) : 0;
-  const mounts = Object.keys(h.mounts || {}).filter((m) => MOUNTS[m]).map((m) => MOUNTS[m].label);
-  const video = list.filter((p) => VIDEO_CATS.includes(p.category) || p.type === "action").length;
-  const intents = [
-    cams.length && ["/pour/premier-appareil", "cam_boitier", "Mon premier appareil", `${cams.length} appareil${cams.length > 1 ? "s" : ""} dès ${fmt(minCam)} DH`, ""],
-    mounts.length && ["/systeme", "cam_systeme", "Un objectif pour mon boîtier", mounts.slice(0, 3).join(" · "), ""],
-    video && ["/pour/video", "cam_video", "Un setup vidéo", "Son, lumière, stabilisation", ""],
-    h.occ && ["/occasion", "cam_occasion", "Une occasion sans risque", `${h.occ} exemplaire${h.occ > 1 ? "s" : ""} testé${h.occ > 1 ? "s" : ""} et garanti${h.occ > 1 ? "s" : ""}`, "i-occ"],
-    ["#q", "search", "Je connais le modèle", "Tapez-le : « a7iv », « 24-70 »…", "i-find"],
-  ].filter(Boolean);
-  const months = warrantyNew(env) === warrantyUsed(env) ? `Garantie ${warrantyNew(env)} mois` : `Garantie jusqu'à ${Math.max(+warrantyNew(env), +warrantyUsed(env))} mois`;
-  return `<section class="comptoir" aria-labelledby="q-title">
-  <div>
-    <p class="kicker">Techmare · matériel photo &amp; vidéo · Maroc</p>
-    <h1 id="q-title">Que cherchez-vous&nbsp;?</h1>
-    <p class="lead">Neuf ou occasion vérifiée. Vous testez à la livraison, vous payez seulement si ça vous va.</p>
-  </div>
-  <div>
-    <form class="search big-search" action="/" method="get" role="search">
-      ${ICONS.search}<input id="q" type="search" name="q" placeholder="Modèle, marque ou monture" aria-label="Rechercher un produit" enterkeyhint="search" data-suggest autocomplete="off">
-      <button type="submit" class="btn">Chercher</button>
-    </form>
-    ${POPULAR.length ? `<p class="try"><span>Par exemple :</span>${POPULAR.slice(0, 4).map((t) => `<a href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</p>` : ""}
-  </div>
-  <ul class="intents">${intents.map(([href, icon, title, sub, cls]) => `<li><a href="${href}"${cls ? ` class="${cls}"` : ""}>${ICONS[icon]}<div><b>${esc(title)}</b><span>${esc(sub)}</span></div></a></li>`).join("")}</ul>
-  ${showPromise ? `<ul class="promise"><li>${ICONS.cash}Paiement à la livraison</li><li>${ICONS.eye}Testez avant de payer</li><li>${ICONS.shield}${esc(months)}</li><li>${ICONS.truck}Livré partout au Maroc</li></ul>` : ""}
-</section>`;
-}
 
 function stockSection(h) {
   if (!h.fresh.length) return "";
@@ -743,6 +707,117 @@ function systemsSection(h) {
 </section>`;
 }
 
+// ---------- Homepage: "La planche contact" (Phase 4, the approved Phase 2 concept) ----------
+// Seven numbered frames. Every product, price, count and guide is live data; empty frames hide themselves.
+function editorialHome(env, h, { rules = null, on = [], reviewsHtml = "", promoHtml = "" } = {}) {
+  const list = h.list || [];
+  const withCover = list.filter((p) => p.cover);
+  const hero = h.hero?.product || withCover.find((p) => p.condition === "occasion") || withCover[0] || null;
+  const pick = (h.picks || []).find((p) => p.stock > 0) || null;
+  const feature = pick || list.find((p) => p.condition === "occasion" && p.cover && (!hero || p.id !== hero.id)) || list.find((p) => p.condition === "occasion") || null;
+  const fams = h.fams || [];
+  const famCover = (k) => list.find((p) => p.category === k && p.cover && p.id !== hero?.id)?.cover || list.find((p) => p.category === k && p.cover)?.cover;
+  const n = (k) => h.famSnap?.[k]?.n || 0;
+  const imgTag = (id, alt, sizes, cls = "") => `<img${cls ? ` class="${cls}"` : ""} src="/img/${id}/m" srcset="/img/${id}/m 800w, /img/${id} 1400w" sizes="${sizes}" width="800" height="800" alt="${esc(alt)}" loading="lazy" decoding="async">`;
+  const used = hero && hero.condition === "occasion";
+  const out = [];
+
+  // 01 — the hero: one headline, one photo, one action.
+  out.push(`<section class="eh-hero" aria-labelledby="eh-h1">
+  ${secLabel(1, "Matériel photo & vidéo", "Maroc · neuf & occasion")}
+  <div class="eh-hero-grid">
+    <div class="eh-hero-text">
+      <h1 id="eh-h1" class="display" lang="en"><span>Tools for</span> <span>those who see</span> <span>differently.</span></h1>
+      <p class="lead">Du matériel photo et vidéo choisi avec soin, neuf ou d'occasion, pour la photographie, le cinéma et tout ce qu'il y a entre les deux.</p>
+      <p class="eh-cta"><a class="btn buy" href="/boutique">Explorer le matériel</a><span class="annot">${h.total} article${h.total > 1 ? "s" : ""} en stock</span></p>
+    </div>
+    ${hero ? `<figure class="eh-hero-media"><a class="crop" href="/p/${esc(hero.slug)}" tabindex="-1" aria-hidden="true">${imgTag(hero.cover, "", "(min-width: 900px) 34vw, 100vw")}${PICK_RING.replace('class="pick-ring"', 'class="pick-ring draw eh-ring"')}</a>
+      <figcaption class="frame-id"><span>${esc(frameRef(hero, 1))}</span><a href="/p/${esc(hero.slug)}">${esc(hero.brand ? `${hero.brand} ${hero.name}` : hero.name)} · ${used ? "Occasion" : "Neuf"}</a><span>${fmt(hero.price)} DH</span></figcaption></figure>` : ""}
+  </div>
+</section>`);
+
+  // 02 — the index: two framed departments, the rest as a numbered list.
+  if (on.includes("categories") && fams.length) {
+    const big = fams.slice(0, 2), rest = fams.slice(2);
+    const subOf = (k) => Object.entries(h.famSnap?.[k]?.types || {}).filter(([t]) => TYPES[t]).slice(0, 3).map(([t]) => TYPES[t].label).join(", ");
+    out.push(`<section class="eh-sec" aria-labelledby="eh-index">
+  ${secLabel(2, "Index", "Stock réel, mis à jour à chaque vente")}
+  <div class="eh-head"><h2 id="eh-index">L'univers du matériel</h2><p>Six rayons, rangés par usage. Les chiffres sont le stock du moment.</p></div>
+  <div class="eh-index">
+    ${big.map((k, i) => `<a class="eh-dept eh-dept-${i + 1}" href="${familyUrl(k)}"><span class="crop eh-dept-img">${famCover(k) ? imgTag(famCover(k), "", "(min-width: 900px) 30vw, 50vw") : ""}</span>
+      <span class="eh-dept-name"><b>${esc(FAMILIES[k].label)}</b><span class="annot strong">${String(i + 1).padStart(2, "0")} · ${n(k)}</span></span>${subOf(k) ? `<span class="eh-dept-sub">${esc(subOf(k))}.</span>` : ""}</a>`).join("")}
+    <nav class="eh-list" aria-label="Autres rayons">
+      ${rest.map((k, i) => `<a href="${familyUrl(k)}"><span class="annot">${String(i + 3).padStart(2, "0")}</span><b>${esc(FAMILIES[k].label)}</b><span class="annot strong">${n(k)} →</span></a>`).join("")}
+      ${Object.keys(h.mounts || {}).length ? `<p>Vous savez quel boîtier vous avez ? <a href="/systeme">Voir par monture</a></p>` : ""}
+    </nav>
+  </div>
+</section>`);
+  }
+
+  // 03 — the selection: one product, editorial but buyable; then the latest arrivals as a register.
+  if ((on.includes("used") || on.includes("best") || on.includes("new")) && (feature || list.length)) {
+    const rows = (h.fresh || []).filter((p) => !feature || p.id !== feature.id).slice(0, 5);
+    out.push(`<section class="eh-sec eh-white" aria-labelledby="eh-sel"><div class="eh-inner">
+  ${secLabel(3, "Sélection", pick ? "Choix éditorial" : "Occasion en stock")}
+  <div class="eh-head"><h2 id="eh-sel">${pick ? "Le choix de la rédaction" : "Un exemplaire, sa fiche"}</h2><p>${pick ? "Choisi par TECHMARE, pas un classement des ventes." : "Un appareil d'occasion en stock, avec sa référence et son état."}</p></div>
+  ${feature ? featuredProduct(env, feature, { label: pick ? "Choix de la rédaction" : "", headingLevel: 3, alt: ["/occasion", "Voir les occasions disponibles"] }) : ""}
+  ${on.includes("new") && rows.length ? `<div class="eh-register">
+    <div class="eh-register-head"><h3>Arrivages récents</h3><a class="link" href="/nouveautes">Tout le stock</a></div>
+    <table><thead><tr><th scope="col">Réf.</th><th scope="col">Article</th><th scope="col" class="eh-hide-s">Détail</th><th scope="col">État</th><th scope="col" class="eh-num">Prix</th></tr></thead>
+    <tbody>${rows.map((p) => { enrich(p); return `<tr><td class="annot strong">${p.condition === "occasion" ? esc(invRef(p)) : "—"}</td><td><a href="/p/${esc(p.slug)}">${p.brand ? `<b>${esc(p.brand)}</b> ` : ""}${esc(p.name)}</a></td><td class="eh-hide-s muted">${esc(specLine(p) || "")}</td><td>${esc(condText(p))}</td><td class="eh-num">${fmt(p.price)} DH</td></tr>`; }).join("")}</tbody></table>
+  </div>` : ""}
+</div></section>`);
+  }
+
+  // 04 — notes: the real buying guides, as a small publication.
+  const gs = h.guideList || [];
+  if (on.includes("guides") && gs.length) {
+    const [lead, ...more] = gs;
+    out.push(`<section class="eh-sec" aria-labelledby="eh-notes">
+  ${secLabel(4, "Notes", "Guides d'achat")}
+  <div class="eh-head"><h2 id="eh-notes">Notes d'équipement</h2><p>Des guides pour choisir sans se tromper. Écrits pour être utiles.</p></div>
+  <div class="eh-notes">
+    <a class="eh-note-lead" href="/guides/${esc(lead.slug)}"><span class="annot">Guide d'achat · N° 01</span><span class="note-title">${esc(lead.title)}</span>${lead.description ? `<span class="eh-note-desc">${esc(lead.description)}</span>` : ""}<span class="eh-more">Lire la note →</span></a>
+    <div class="eh-note-list">${more.map((g, i) => `<a href="/guides/${esc(g.slug)}"><span class="annot">N° ${String(i + 2).padStart(2, "0")}</span><span class="serif">${esc(g.title)}</span></a>`).join("")}<a class="link" href="/guides">Toutes les notes</a></div>
+  </div>
+</section>`);
+  }
+
+  // 05 — terrain: reserved for real photos of the gear in use. Words only until they exist.
+  out.push(`<section class="eh-sec" aria-labelledby="eh-field">
+  ${secLabel(5, "Terrain")}
+  <div class="eh-field">
+    <h2 id="eh-field">Du matériel, entre de vraies mains.</h2>
+    <p>Ici viendront des images réelles : notre matériel sur de vrais tournages, chez des photographes et des vidéastes au Maroc. Rien de mis en scène, rien d'inventé. Vous tournez avec du matériel TECHMARE ? <a href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">Montrez-nous votre travail</a>.</p>
+  </div>
+</section>`);
+
+  if (reviewsHtml) out.push(reviewsHtml);
+  if (promoHtml) out.push(promoHtml);
+
+  // 06 — service: only what the settings back (docs/commercial-claims.md).
+  if (on.includes("trust") || on.includes("faq")) out.push(`<section class="eh-sec" aria-labelledby="eh-service">
+  ${secLabel(6, "Service")}
+  <div class="eh-service"><h2 id="eh-service">Fiche technique du service</h2><div>${serviceSheet(env, rules)}<p class="eh-service-more"><a class="link" href="/faq">Questions fréquentes</a> <a class="link" href="/suivi">Suivre ma commande</a></p></div></div>
+</section>`);
+
+  // 07 — the contact sheet: six real frames, one circled. The brand's closing statement.
+  // The circled frame is the product chosen in 03 (or the hero), set third on the strip like a pick on a real sheet.
+  const chosen = (feature && feature.cover ? feature : null) || hero;
+  const frames = withCover.filter((p) => !chosen || p.id !== chosen.id).slice(0, chosen ? 5 : 6);
+  if (chosen) frames.splice(Math.min(2, frames.length), 0, chosen);
+  const circled = chosen ? chosen.id : null;
+  out.push(`<section class="eh-close inverse" aria-labelledby="eh-close"><div class="eh-inner">
+  ${secLabel(7, "Planche contact", "TECHMARE · sélection")}
+  ${frames.length >= 3 ? `<ol class="eh-strip">${frames.map((p, i) => `<li${p.id === circled ? ' class="on"' : ""}><a class="crop" href="/p/${esc(p.slug)}">${imgTag(p.cover, `${p.brand ? p.brand + " " : ""}${p.name}`, "(min-width: 900px) 15vw, 30vw")}</a>${p.id === circled ? PICK_RING.replace('class="pick-ring"', 'class="pick-ring draw"') : ""}<span class="annot">${String(i + 7).padStart(2, "0")}A${p.id === circled ? " — choisie" : ""}</span></li>`).join("")}</ol>` : ""}
+  <div class="eh-close-grid">
+    <h2 id="eh-close" class="display" lang="en">Choose with confidence. <span class="serif it">Create without compromise.</span></h2>
+    <div><p>Choisir en confiance. Créer sans compromis. Sur une planche contact, on entoure l'image qui compte. Chez TECHMARE, on fait pareil avec le matériel.</p><a class="btn ghost" href="/boutique">Continuer l'exploration</a></div>
+  </div>
+</div></section>`);
+  return out.join("\n");
+}
+
 export function homePage(env, products, f, origin = "", { reviews = [], summary = { count: 0 }, sold = [], partial = false, photos = [], facets = {}, live = [], seen = [], searchNote = "", total = 0, rules = null, home = null } = {}) {
   const { q } = f;
   const filtered = !!(q || f.brand || f.price || f.grade || f.cond || f.mount || f.type || f.sensor || (f.sort && f.sort !== "recent"));
@@ -769,11 +844,7 @@ export function homePage(env, products, f, origin = "", { reviews = [], summary 
       faq: helpBlock,
       reviews: () => (photos.length >= MIN_PHOTOS_SHOWN ? photoWall(photos) : "") + (showReviews ? reviewsSection(reviews, summary, { title: "Ils nous ont fait confiance", more: summary.count > reviews.length }) : ""),
     };
-    body = comptoir(env, h, on.includes("trust"))
-      // Stock first (people come for products); then the owner's order for everything else.
-      + (on.includes("new") ? blocks.new() : "")
-      + on.filter((k) => k !== "new").map((k) => (blocks[k] ? blocks[k]() : "")).join("\n")
-      + (sold.length ? `<section class="sold-row"><h2>Récemment vendus</h2><p class="muted">Ils ont déjà trouvé preneur. Écrivez-nous si vous cherchez le même.</p><div class="grid small">${productCards(sold).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : "");
+    body = editorialHome(env, h, { rules, on, reviewsHtml: on.includes("reviews") ? blocks.reviews() : "", promoHtml: on.includes("promo") ? blocks.promo() : "" });
   } else {
     body = `
 ${q ? `<h1 class="page-title">Résultats pour « <bdi>${esc(q)}</bdi> »</h1>` : `<h1 class="page-title">Sélection</h1>`}

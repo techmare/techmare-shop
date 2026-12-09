@@ -25,13 +25,13 @@ const contrastOf = (loc) => loc.evaluate((el) => {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 });
 
-test("text on coloured surfaces (counter, used-gear block, buy button) reaches 4.5:1", async ({ page }) => {
+test("text on paper, white and carbon surfaces (home, buy button) reaches 4.5:1", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   for (const scheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.goto("/");
-    for (const sel of [".comptoir .lead", ".comptoir .kicker", ".intents .i-occ span", ".intents a span", ".proof .lead", ".proof-steps span", ".fiche dt", ".card .mount", ".card .avail", ".promise li"]) expect(await contrastOf(page.locator(sel).first()), `${scheme} ${sel}`).toBeGreaterThanOrEqual(4.5);
+    for (const sel of [".eh-hero .lead", ".sec-label span", ".eh-head p", ".frame-id span", ".feature .spec-rows dt", ".feature .avail", ".eh-list .annot", ".eh-close-grid p", ".eh-close .annot"]) expect(await contrastOf(page.locator(sel).first()), `${scheme} ${sel}`).toBeGreaterThanOrEqual(4.5);
   }
   const { data } = await adminApi("GET", "/products");
   await page.goto(`/p/${data.find((x) => x.stock > 0 && x.active).slug}`);
