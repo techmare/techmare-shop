@@ -149,11 +149,23 @@ function go(target) {
   const sub = SUB[page];
   const t = TABS.find((x) => x[0] === page) || (sub ? TABS.find((x) => x[0] === sub[0]) : null) || TABS[0];
   tabsEl.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t[0]));
+  setMenu(false, t[1]);
   window.scrollTo(0, 0);
   history.replaceState(null, "", "#" + (sub || page === t[0] ? target : t[0]));
   app.innerHTML = `<p class="empty">Loading…</p>`;
   (sub && page !== t[0] ? sub[1](arg) : t[2]()).catch((e) => (app.innerHTML = `<p class="error">${esc(e.message)}</p>`));
 }
+
+// Phones: the menu is one button showing the current page; it opens the full grouped list.
+const side = tabsEl.closest(".ops-side"), menuBtn = document.getElementById("menubtn");
+function setMenu(open, label) {
+  side.classList.toggle("open", open);
+  menuBtn.setAttribute("aria-expanded", String(open));
+  if (label) document.getElementById("menucur").textContent = label;
+  document.body.classList.toggle("menu-open", open);
+}
+menuBtn.onclick = () => setMenu(!side.classList.contains("open"));
+addEventListener("keydown", (e) => { if (e.key === "Escape" && side.classList.contains("open")) { setMenu(false); menuBtn.focus(); } });
 
 if (user.must_change) {
   tabsEl.closest(".ops-side").hidden = true;
@@ -185,6 +197,10 @@ async function refreshBadges(t) {
     set("buyins", t.buyins);
     set("inventory", t.alerts);
     set("units", t.usedNoPhotos + t.notInspected);
+    // The phone menu button shows the total of what needs someone.
+    const total = [...tabsEl.querySelectorAll(".badge")].reduce((a, b) => a + (b.hidden ? 0 : +b.textContent || 0), 0);
+    const mb = document.getElementById("menubadge");
+    if (mb) { mb.textContent = total; mb.hidden = !total; }
   } catch {}
 }
 

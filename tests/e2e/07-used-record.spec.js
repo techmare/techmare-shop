@@ -79,7 +79,9 @@ test("the backoffice warns when a used item has only illustration photos, and sh
   }));
   const page = await context.newPage();
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Products", exact: true }).click();
+  // On a phone the pages are behind the « Menu » button.
+  if (await page.locator("#menubtn").isVisible()) await page.locator("#menubtn").click();
+  await page.locator('#tabs [data-tab="products"]').click();
   const link = page.locator(`button.prod[data-id="${p.id}"]`);
   await expect(page.locator("tr", { has: link })).toContainText("No own photos");
   await link.click();
