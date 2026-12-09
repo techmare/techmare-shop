@@ -1461,25 +1461,33 @@ export function adminPage(env, user, csrf) {
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${CSS_URL}">
-<link rel="stylesheet" href="/admin.css?v=23">
+<link rel="stylesheet" href="/admin.css?v=24">
 </head><body class="admin ops">
 <div class="ops-shell">
 <aside class="ops-side" aria-label="Operations">
   <a href="/" class="ops-brand" aria-label="View the store"><b>TECHMARE</b><span class="ops-dot" aria-hidden="true"></span></a>
   <p class="ops-sub">Operations</p>
-  <nav id="tabs"></nav>
+  <button type="button" class="ops-menu" id="menubtn" aria-expanded="false" aria-controls="opsnav"><span id="menucur">Menu</span><span class="badge" id="menubadge" hidden></span><span class="ops-burger" aria-hidden="true"></span></button>
+  <div class="ops-nav" id="opsnav">
+    <nav id="tabs" aria-label="Backoffice"></nav>
+    <div class="ops-navfoot">
+      <p class="ops-who">${esc(user.name || user.email)} · ${esc(roleLabel(user.role))}</p>
+      <a class="ops-link" href="/" target="_blank" rel="noopener">View store ↗</a>
+      <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="signout" type="submit">Sign out</button></form>
+    </div>
+  </div>
 </aside>
 <div class="ops-main">
 <header class="ops-top">
   <form class="ops-search" id="gsearch" role="search"><label class="sr-only" for="gq">Search everything</label><input id="gq" type="search" placeholder="Search orders, products, TM-U refs, customers…" autocomplete="off"><kbd>/</kbd></form>
-  <a class="ops-link" href="/" target="_blank" rel="noopener">View store ↗</a>
-  <span class="ops-user">${esc(user.name || user.email)} · ${user.role === "owner" ? "Owner" : "Staff"}</span>
-  <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="signout" type="submit">Sign out</button></form>
+  <a class="ops-link ops-top-link" href="/" target="_blank" rel="noopener">View store ↗</a>
+  <span class="ops-user">${esc(user.name || user.email)} · ${esc(roleLabel(user.role))}</span>
+  <form class="ops-out" method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="signout" type="submit">Sign out</button></form>
 </header>
 <main id="app"><p class="empty">Loading…</p></main>
 </div></div>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=28" type="module"></script>
+<script src="/admin.js?v=29" type="module"></script>
 </body></html>`;
 }
 

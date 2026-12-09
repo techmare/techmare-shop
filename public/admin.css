@@ -304,11 +304,8 @@ body.ops main#app > * { margin: 0; }
 
 /* Phone: the sidebar becomes a scrolling strip under the brand; tables scroll sideways */
 @media (max-width: 819px) {
-  .ops-side { flex-basis: 100%; padding: 10px 10px 8px; position: sticky; top: 0; z-index: 20; }
-  .ops-sub, .ops-side .ng { display: none; }
-  .ops-side nav { display: flex; overflow-x: auto; gap: 2px; scrollbar-width: none; }
-  .ops-side nav::-webkit-scrollbar { display: none; }
-  .ops-side nav button { width: auto; flex: none; white-space: nowrap; min-height: 40px; }
+  .ops-side { flex-basis: 100%; padding: 8px 12px; position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .ops-sub { display: none; }
   .ops-top { padding: 8px 12px; }
   .ops-user, .ops-search kbd { display: none; }
   body.ops main#app { padding: 14px 12px 40px; }
@@ -414,3 +411,35 @@ body.ops .ops-dot { border-radius: 50% !important; }
   .ops .t td.tdempty{display:none}
   .ops .t td.tdfirst{flex-direction:column;align-items:flex-start;gap:2px}
 }
+
+/* Phone menu: brand + one « Menu » button; the full list opens under it */
+.ops-menu, .ops-navfoot { display: none; }
+@media (max-width: 819px) {
+  .ops-brand { padding: 6px 0; }
+  .ops-menu { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; background: #2E3236; color: #fff; border: 0; font: 600 15px Archivo, sans-serif; cursor: pointer; }
+  .ops-burger { width: 18px; height: 12px; border-top: 2px solid #fff; border-bottom: 2px solid #fff; position: relative; box-sizing: border-box; }
+  .ops-burger::after { content: ""; position: absolute; left: 0; right: 0; top: 3px; border-top: 2px solid #fff; }
+  .ops-side.open .ops-burger { border: 0; }
+  .ops-side.open .ops-burger::before, .ops-side.open .ops-burger::after { content: ""; position: absolute; left: 0; right: 0; top: 5px; border-top: 2px solid #fff; transform: rotate(45deg); }
+  .ops-side.open .ops-burger::after { transform: rotate(-45deg); }
+  .ops-nav { display: none; flex-basis: 100%; max-height: calc(100dvh - 64px); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
+  .ops-side.open .ops-nav { display: block; }
+  .ops-side nav { display: grid; }
+  .ops-side .ng { display: block; margin: 14px 4px 4px; }
+  .ops-side nav button { min-height: 48px; padding: 0 12px; font-size: 16px; }
+  .ops-navfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 14px; padding: 14px 4px 0; border-top: 1px solid #3A3F43; }
+  .ops-navfoot .ops-who { flex-basis: 100%; margin: 0; color: #8C9397; font: 500 12px "IBM Plex Mono", monospace; }
+  .ops-navfoot .ops-link { color: #fff; }
+  .ops-navfoot .signout { min-height: 44px; padding: 0 16px; background: transparent; color: #fff; border: 1px solid #5A6064; font: 600 14px Archivo, sans-serif; }
+  body.menu-open { overflow: hidden; }
+  /* The top bar keeps only search on phones (the rest is in the menu) */
+  .ops-top-link, .ops-out, .ops-user { display: none; }
+  .ops-top .ops-search { flex: 1 1 100%; }
+}
+
+/* Buttons and fields keep their own colours when the phone is in dark mode */
+.ops { color-scheme: light; }
+/* zero specificity: beats the browser's own (dark) button colours, never another rule here */
+:where(.ops) :where(button, input, select, textarea) { color: inherit; }
+.ops .seg button { color: var(--carbon); }
+.ops .seg button.on { color: #fff; }
