@@ -379,3 +379,38 @@ body.ops .ops-dot { border-radius: 50% !important; }
 .ops .mcard figcaption{display:grid;gap:4px;padding:8px 10px;font-size:13px}
 .ops .mcard .c{justify-self:start}
 .ops ul.tight{margin:0 0 12px;padding-left:18px;display:grid;gap:4px}
+
+/* Screen check fixes (phone + computer) */
+/* Older forms (security, commerce, homepage) in the same card style as the rest */
+.ops .order{background:#fff;border:1px solid var(--mist);border-radius:0;box-shadow:none;padding:16px 18px;max-width:920px}
+.ops .order h2{font:700 16px/1.3 Archivo,sans-serif;letter-spacing:0;margin:0 0 4px;text-transform:none}
+.ops .order h2 .tag{vertical-align:2px;margin-left:6px}
+.ops .bar h2{font:700 24px/1.2 Archivo,sans-serif;margin:0}
+/* Reports: two equal columns, one on phones */
+.ops .split>.k{flex:1 1 320px;max-width:none}
+/* Phones */
+@media (max-width:819px){
+  .ops-shell{align-content:flex-start}
+  .ops-main,.ops main#app{min-width:0}
+}
+@media (max-width:700px){
+  .ops .tw{overflow:visible}
+  .ops table.t,.ops .t tbody{display:block;width:100%}
+  .ops .t thead{display:none}
+  .ops .t tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:12px 14px;border-bottom:1px solid var(--mist)}
+  .ops .t td{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex:1 1 100%;padding:0;border:0;text-align:right;min-width:0}
+  .ops .t td>*{text-align:right}
+  .ops .t td[data-label]::before{content:attr(data-label);flex:none;font:500 11px/1.6 "IBM Plex Mono",monospace;letter-spacing:.04em;text-transform:uppercase;color:#6B7378;text-align:left}
+  .ops .t td:not([data-label]){flex:0 0 auto;text-align:left}
+  .ops .t td.r{text-align:right}
+  .ops .mgrid{grid-template-columns:1fr 1fr;gap:8px}
+  .ops .mcard figcaption{font-size:12px;padding:6px 8px}
+  .ops .ph{flex-wrap:wrap}
+  .ops .ph-act{flex-wrap:wrap}
+}
+@media (max-width:700px){
+  .ops .t .tdv{min-width:0;text-align:right;overflow-wrap:anywhere}
+  .ops .t td.tdfirst .tdv{text-align:left}
+  .ops .t td.tdempty{display:none}
+  .ops .t td.tdfirst{flex-direction:column;align-items:flex-start;gap:2px}
+}

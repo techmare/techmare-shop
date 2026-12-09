@@ -112,6 +112,25 @@ function exportPanel(kind, label, dated) {
 }
 const daysAgo = (n) => isoDay(new Date(Date.now() - n * 864e5));
 
+// Phone layout: tables become stacked cards; each cell gets its column name (CSS shows it on small screens).
+new MutationObserver(() => {
+  app.querySelectorAll("table.t:not([data-l])").forEach((t) => {
+    t.dataset.l = "1";
+    const heads = [...t.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+    t.querySelectorAll("tbody tr").forEach((row) => [...row.children].forEach((td, i) => {
+      if (!heads[i]) return;
+      td.dataset.label = heads[i];
+      if (!row.querySelector(".tdfirst")) td.classList.add("tdfirst"); // the row's title on phones
+      // One box for the value, so a name and its sub-line stay together next to the label.
+      const v = document.createElement("div");
+      v.className = "tdv";
+      v.append(...td.childNodes);
+      td.append(v);
+      if (!v.textContent.trim() && !v.querySelector("img,input,select,button")) td.classList.add("tdempty");
+    }));
+  });
+}).observe(app, { childList: true, subtree: true });
+
 // ---------- Navigation: sidebar groups; #page or #page/id in the address ----------
 const NAV = [
   ["", [["today", "Today", showToday, may("orders") || may("products") || may("units")]]],
@@ -212,7 +231,7 @@ async function showToday() {
   </div>
   <div class="g3">
     <section class="k"><div class="kh"><h2>Stock to watch</h2><span class="m">New items, 2 or fewer</span></div>${t.lowStock.length ? tbl(["Product", "Left"], t.lowStock.map((p) => tr([`<a href="#" data-prod="${p.id}">${esc(p.brand ? p.brand + " " : "")}${esc(p.name)}</a>`, `<b class="${p.stock ? "wa" : "ba"}">${p.stock}</b>`], [1]))) : `<p class="empty">Nothing low.</p>`}</section>
-    ${t.recent.length ? `<section class="k"><div class="kh"><h2>Recent activity</h2>${may("audit") ? `<button class="linkbtn m" data-go="audit">Full log →</button>` : ""}</div><ul class="feed">${t.recent.map((r) => `<li><span class="m n">${when(r.created_at).split(", ")[1] || ""}</span><b>${esc((r.user_email || "store").split("@")[0])}</b><span>${esc(r.action)}${r.detail ? ` · ${esc(r.detail).slice(0, 90)}` : ""}</span></li>`).join("")}</ul></section>` : ""}
+    ${t.recent.length ? `<section class="k"><div class="kh"><h2>Recent activity</h2>${may("audit") ? `<button class="linkbtn m" data-go="audit">Full log →</button>` : ""}</div><ul class="feed">${t.recent.map((r) => `<li><span class="m n">${when(r.created_at).split(", ")[1] || ""}</span><b>${esc((r.user_email || "store").split("@")[0])}</b><span>${esc(ACTIONS[r.action] || r.action)}${r.detail ? ` · ${esc(niceDetail(r.detail)).slice(0, 90)}` : ""}</span></li>`).join("")}</ul></section>` : ""}
   </div>`;
   // Bar heights through the DOM (inline style attributes are blocked by the CSP).
   app.querySelectorAll(".bars [data-h]").forEach((el) => (el.style.height = el.dataset.h + "px"));
