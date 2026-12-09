@@ -26,27 +26,40 @@ export function deliveryFeesText(rules) {
 
 export function faqItems(env, rules) {
   const delay = env.DELIVERY_DELAY || "24 à 48 h";
+  // Grouped by what the customer wants to do (the question texts are kept: the homepage links to their anchors).
+  const excl = env.SITE?.warrantyExcl || [];
   return [
-    ["Commande & paiement", [
+    ["Commander", [
       ["Comment passer commande ?", "Ajoutez vos articles au panier, puis indiquez votre nom, votre téléphone et votre ville. C'est tout : pas de compte à créer. On vous appelle ensuite pour confirmer la commande avant l'envoi."],
+      ["Puis-je modifier ou annuler ma commande ?", "Oui, tant qu'elle n'est pas expédiée. Écrivez-nous sur WhatsApp avec votre numéro de commande."],
+      ["Comment suivre ma commande ?", "Sur la page « Suivre ma commande », avec votre numéro de commande (ex : TM-AB12C) et votre téléphone."],
+    ]],
+    ["Payer", [
       ["Dois-je payer en ligne ?", "Non. Vous payez en espèces au livreur, à la réception du colis. Aucune carte bancaire n'est demandée sur le site."],
       ["Puis-je tester le matériel avant de payer ?", "Oui. À la livraison, ouvrez le colis devant le livreur et essayez le matériel. S'il ne vous convient pas, vous pouvez refuser le colis sans rien payer."],
-      ["Puis-je modifier ou annuler ma commande ?", "Oui, tant qu'elle n'est pas expédiée. Écrivez-nous sur WhatsApp avec votre numéro de commande."],
     ]],
     ["Livraison", [
       ["Livrez-vous dans ma ville ?", "Oui, nous livrons partout au Maroc."],
       ["Quels sont les délais ?", `En général ${delay} après la confirmation de votre commande par téléphone.`],
       ["Combien coûte la livraison ?", deliveryFeesText(rules)],
-      ["Comment suivre ma commande ?", "Sur la page « Suivre ma commande », avec votre numéro de commande (ex : TM-AB12C) et votre téléphone."],
+    ]],
+    ["Retours", [
+      ["Puis-je retourner un article ?", env.SITE?.returns || ""],
+    ]],
+    ["Garantie", [
+      ["Mon appareil tombe en panne, que faire ?", "Écrivez-nous sur WhatsApp avec votre numéro de commande et une vidéo du problème. On examine le problème et on vous répond avec la solution prévue par la garantie."],
+      ...(excl.length ? [["Qu'est-ce que la garantie ne couvre pas ?", excl.map((x) => x.replace(/\.$/, "")).join(" ; ") + "."]] : []),
+    ]],
+    ["Matériel neuf", [
+      ["Le matériel neuf est-il garanti ?", `Oui : ${warrantyNew(env)} mois à partir de la livraison.`],
     ]],
     ["Matériel d'occasion", [
       ["Comment savoir si un appareil d'occasion est en bon état ?", "Chaque appareil est contrôlé avant la mise en vente : capteur, autofocus, écran, boutons, batterie et nombre de déclenchements. Les éventuels défauts sont écrits dans le rapport d'état de l'annonce, et on vous envoie des photos réelles sur WhatsApp si vous le souhaitez."],
       ["Qu'est-ce que le nombre de déclenchements ?", "C'est le nombre de photos prises par l'appareil, comme le kilométrage d'une voiture. Plus il est bas, moins l'obturateur est usé. Nous l'indiquons pour chaque boîtier d'occasion."],
       ["L'occasion est-elle garantie ?", `Oui : ${warrantyUsed(env)} mois de garantie à partir de la livraison. Le matériel neuf est garanti ${warrantyNew(env)} mois.`],
     ]],
-    ["Retours & garantie", [
-      ["Puis-je retourner un article ?", env.SITE?.returns || ""],
-      ["Mon appareil tombe en panne, que faire ?", "Écrivez-nous sur WhatsApp avec votre numéro de commande et une vidéo du problème. On examine le problème et on vous répond avec la solution prévue par la garantie."],
+    ["Conseil", [
+      ["Pouvez-vous m'aider à choisir ?", "Oui. Écrivez-nous sur WhatsApp ce que vous voulez photographier ou filmer et votre budget. Nos Notes répondent aussi aux questions les plus fréquentes."],
     ]],
     ["Vendre ou échanger", [
       ["Rachetez-vous du matériel ?", "Oui. Décrivez votre appareil sur la page « Vendez votre matériel » et on vous fait une proposition, sans engagement."],

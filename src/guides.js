@@ -14,14 +14,14 @@ export function guideCards(list = GUIDES) {
 }
 
 export function guidesIndex(env, origin) {
-  const c = [["Accueil", "/"], ["Guides d'achat", "/guides"]];
+  const c = [["Accueil", "/"], ["Notes", "/guides"]];
   return layout(env, {
-    title: "Guides d'achat photo et vidéo",
+    title: "Notes — guides d'achat photo et vidéo",
     description: "Nos guides pour bien choisir son appareil photo, acheter d'occasion et monter son kit vidéo.",
     url: `${origin}/guides`,
     jsonld: [crumbsLd(c, origin)],
     body: `${crumbs(c)}
-<header class="list-intro"><h1>Guides d'achat</h1><p>Des conseils simples pour choisir le bon matériel, neuf ou d'occasion.</p></header>
+<header class="list-intro"><p class="kicker">Guides d'achat</p><h1>Notes</h1><p>Des guides pour choisir le bon matériel, neuf ou d'occasion. Écrits pour être utiles, pas pour vendre plus.</p></header>
 <div class="guide-grid">${guideCards(notesOf(env))}</div>`,
   });
 }
@@ -29,7 +29,7 @@ export function guidesIndex(env, origin) {
 export function guidePage(env, origin, slug) {
   const g = notesOf(env).find((x) => x.slug === slug);
   if (!g) return null;
-  const c = [["Accueil", "/"], ["Guides d'achat", "/guides"], [g.title, `/guides/${g.slug}`]];
+  const c = [["Accueil", "/"], ["Notes", "/guides"], [g.title, `/guides/${g.slug}`]];
   return layout(env, {
     title: g.title,
     description: g.description,

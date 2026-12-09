@@ -10,6 +10,7 @@ import { can, permsOf, roleLabel, needs2fa, hidePrivate, ROLES, PERMS } from "./
 import * as cart from "./cart.js";
 import { loadDemo, removeDemo } from "./demo.js";
 import { faqPage, trackPage, sellPage, searchPage } from "./pages2.js";
+import { helpHome } from "./help.js";
 import { rank } from "./search.js";
 import { flatFee } from "./policy.js";
 import { enrich, FAMILIES, TYPES, MOUNTS, SENSORS, familyBySlug, typeBySlug, familyUrl, typeUrl, brandSlug, shownCover } from "./catalog.js";
@@ -289,6 +290,8 @@ async function route(request, env, ctx) {
     }
 
     if (INFO_PAGES.includes(path) && method === "GET") return html(infoPage(env, url.origin, path, db.deliveryRules(await db.getSettings(env.DB))));
+    if (path === "/aide" && method === "GET") return html(helpHome(env, url.origin));
+    if (path === "/contact" || path === "/support") return Response.redirect(`${url.origin}/aide`, 301);
     if (path === "/faq" && method === "GET") return html(faqPage(env, url.origin, db.deliveryRules(await db.getSettings(env.DB))));
     if (path === "/recherche" && method === "GET") return html(searchPage(env));
     if (path === "/guides" && method === "GET") return html(guidesIndex(env, url.origin));
@@ -345,13 +348,13 @@ async function route(request, env, ctx) {
         if (await auth.rateLimited(env.DB, `track:${auth.clientIp(request)}`, 15, 3600))
           return html(trackPage(env, { ref, phone, error: "Trop de recherches. Réessayez dans une heure ou écrivez-nous sur WhatsApp." }), 429, NO_STORE);
         const order = await db.trackOrder(env.DB, ref, phone);
-        if (!order) return html(trackPage(env, { ref, phone, error: "Aucune commande trouvée avec ce numéro et ce téléphone." }), 404, NO_STORE);
+        if (!order) return html(trackPage(env, { ref, phone, notFound: true, error: "Aucune commande trouvée avec ce numéro et ce téléphone." }), 404, NO_STORE);
         return html(trackPage(env, { order, ref, phone }), 200, NO_STORE);
       }
     }
 
     if (path === "/vendre") {
-      if (method === "GET") return html(sellPage(env));
+      if (method === "GET") return html(sellPage(env, {}, url.origin));
       if (method === "POST") {
         if (!auth.sameOrigin(request)) return new Response("Forbidden", { status: 403 });
         const f = await request.formData();
@@ -363,9 +366,9 @@ async function route(request, env, ctx) {
         };
         const digits = form.phone.replace(/\D/g, "");
         if (!form.name || !form.city || !form.model || !(/^0[5-7]\d{8}$/.test(digits) || /^212[5-7]\d{8}$/.test(digits)))
-          return html(sellPage(env, { form, error: "Vérifiez le modèle, votre nom, votre ville et votre téléphone (ex : 06 12 34 56 78)." }), 400, NO_STORE);
+          return html(sellPage(env, { form, error: "Vérifiez le modèle, votre nom, votre ville et votre téléphone (ex : 06 12 34 56 78)." }, url.origin), 400, NO_STORE);
         if (await auth.rateLimited(env.DB, `sell:${auth.clientIp(request)}`, 5, 3600))
-          return html(sellPage(env, { form, error: "Trop de demandes. Écrivez-nous directement sur WhatsApp." }), 429, NO_STORE);
+          return html(sellPage(env, { form, error: "Trop de demandes. Écrivez-nous directement sur WhatsApp." }, url.origin), 429, NO_STORE);
         const ref = await db.createSellRequest(env.DB, form);
         const { sendTelegram } = await import("./notify.js");
         ctx.waitUntil(sendTelegram(env, `📷 New buy-in request ${ref}\n${form.model} (${form.condition})${form.asking_price ? ` — asks ${form.asking_price} DH` : ""}\n👤 ${form.name} · ${form.phone} · ${form.city}\nBackoffice: ${url.origin}/admin#buyins`, "buyin"));

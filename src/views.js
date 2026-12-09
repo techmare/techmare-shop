@@ -117,6 +117,9 @@ function trustBlock(env, p) {
   </ul>`;
 }
 
+// "212780899022" → "07 80 89 90 22"
+const waNum = (n) => { const d = String(n || "").replace(/\D/g, "").replace(/^212/, "0"); return d.length === 10 ? d.replace(/(\d{2})(?=\d)/g, "$1 ").trim() : d; };
+
 export function layout(env, { title, description = "", image = "", body, url = "", noindex = false, jsonld = null, preload = "", lang = "fr", tabs = true }) {
   const shop = env.SHOP_NAME || "TECHMARE";
   const fullTitle = title ? `${title} — ${shop}` : `${shop} — Matériel photo & vidéo, neuf et occasion, au Maroc`;
@@ -153,7 +156,7 @@ ${env.CF_BEACON_TOKEN && store ? `<script defer src="https://static.cloudflarein
 <body>
 <header class="top">
   <a href="/" class="brand crop crop-sm" aria-label="TECHMARE, accueil"><span class="wordmark">TECHMARE<i aria-hidden="true"></i></span></a>
-  ${!store ? `<a class="signout" href="/">View store</a>` : `<nav class="top-nav" aria-label="Navigation principale"><a href="/boutique">Matériel</a><a href="/occasion">Occasion</a><a href="/guides">Notes</a><a href="/faq">Aide</a></nav>
+  ${!store ? `<a class="signout" href="/">View store</a>` : `<nav class="top-nav" aria-label="Navigation principale"><a href="/boutique">Matériel</a><a href="/occasion">Occasion</a><a href="/guides">Notes</a><a href="/aide">Aide</a></nav>
   <form class="top-search search" id="recherche" action="/" method="get" role="search"><label for="tq" class="annot">Rech.</label><input id="tq" type="search" name="q" aria-label="Rechercher un produit" placeholder="Un modèle, une marque, une monture" enterkeyhint="search" data-suggest autocomplete="off"></form>
   <a class="top-find" href="#recherche" aria-label="Rechercher"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></a>
   <a class="top-cart" href="/panier" aria-label="Panier"><span class="top-cart-l">Panier </span><span class="top-cart-n">(<span class="cart-count"><!--CARTN--></span>)</span></a>
@@ -164,10 +167,15 @@ ${store ? "<!--DRAWER-->" : ""}
 ${!store ? "" : `<footer class="foot">
   <div class="foot-row">
     <div><a href="/" class="brand crop crop-sm" aria-label="TECHMARE, accueil"><span class="wordmark">TECHMARE<i aria-hidden="true"></i></span></a><p class="descriptor">Creative Equipment. Considered Expertise.</p></div>
-    <nav class="foot-nav" aria-label="Pied de page"><div><a href="/boutique">Matériel</a><a href="/occasion">Occasion</a><a href="/guides">Notes</a></div><div><a href="/suivi">Suivi de commande</a><a href="/garantie">Garantie</a><a href="/vendre">Vendre son matériel</a></div></nav>
+    <nav class="foot-nav" aria-label="Pied de page">
+      <div><p class="foot-h">Boutique</p><a href="/boutique">Matériel</a><a href="/neuf">Neuf</a><a href="/occasion">Occasion</a><a href="/guides">Notes</a></div>
+      <div><p class="foot-h">Aide</p><a href="/aide">Aide &amp; contact</a><a href="/faq">Questions fréquentes</a><a href="/suivi">Suivre ma commande</a><a href="/livraison-retours">Livraison &amp; retours</a><a href="/garantie">Garantie</a></div>
+      <div><p class="foot-h">TECHMARE</p><a href="/a-propos">À propos</a><a href="/vendre">Vendre mon matériel</a>${env.SITE?.instagram ? `<a href="${esc(env.SITE.instagram)}" target="_blank" rel="noopener">Instagram</a>` : ""}${env.SITE?.tiktok ? `<a href="${esc(env.SITE.tiktok)}" target="_blank" rel="noopener">TikTok</a>` : ""}</div>
+      <div><p class="foot-h">Contact</p><a href="${wa}" target="_blank" rel="noopener">WhatsApp ${esc(waNum(env.WHATSAPP))}</a>${env.SITE?.waHours ? `<span class="foot-note">${esc(env.SITE.waHours)}</span>` : ""}<span class="foot-note">Paiement à la livraison, après essai.</span></div>
+    </nav>
   </div>
 </footer>`}
-${!store ? "" : `<script src="/ui.js?v=13" defer></script>
+${!store ? "" : `<script src="/ui.js?v=14" defer></script>
 <script src="/search.js?v=4" defer></script>`}
 </body>
 </html>`;
@@ -187,7 +195,7 @@ export function navHtml(snap, { path = "/", wa = "", site = null } = {}) {
   const brands = Object.entries(snap.brands || {}).sort((a, b) => rankOf(a[0]) - rankOf(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
   const brandLinks = brands.map(([b, n]) => `<a href="/marque/${esc(brandSlug(b))}">${esc(b)}${cnt(n)}</a>`).join("");
   const sysLinks = Object.entries(snap.mounts).map(([m, n]) => `<a href="/systeme/${m}">${MOUNTS[m].label}${cnt(n)}</a>`).join("");
-  const helpLinks = `<a href="/suivi">Suivre ma commande</a><a href="/livraison-retours">Livraison &amp; retours</a><a href="/garantie">Garantie</a><a href="/faq">Questions fréquentes</a><a href="/vendre">Vendre mon matériel</a>`;
+  const helpLinks = `<a href="/aide">Aide &amp; contact</a><a href="/suivi">Suivre ma commande</a><a href="/livraison-retours">Livraison &amp; retours</a><a href="/garantie">Garantie</a><a href="/faq">Questions fréquentes</a><a href="/vendre">Vendre mon matériel</a>`;
   // Collections: verified used gear, newest arrivals, best deals.
   const occPanel = `<div class="mn-panel"><div class="mn-cols">
     ${snap.occ ? `<div><b>Occasion vérifiée</b><a href="/occasion">Tout l'occasion${cnt(snap.occ)}</a>${Object.entries(snap.occFam).map(([k, n]) => `<a href="/occasion/${FAMILIES[k].slug}">${FAMILIES[k].label}${cnt(n)}</a>`).join("")}</div>` : ""}
@@ -222,7 +230,7 @@ export function navHtml(snap, { path = "/", wa = "", site = null } = {}) {
     </div>
     <div class="mn-right">
       <div class="mn-item"><a class="mn-top" href="/guides"${cur("/guides")}>Notes &amp; guides</a></div>
-      <div class="mn-item"><a class="mn-top" href="/faq"${curAny("/faq", "/suivi", "/livraison-retours", "/garantie", "/vendre")}>Aide</a>${helpPanel}</div>
+      <div class="mn-item"><a class="mn-top" href="/aide"${curAny("/aide", "/faq", "/suivi", "/livraison-retours", "/garantie", "/vendre")}>Aide</a>${helpPanel}</div>
     </div>
   </nav>`;
   const drawer = `<div class="drawer" id="menu">
@@ -419,6 +427,22 @@ export function featuredProduct(env, p, { frame = "", label = "Choix de la réda
 }
 
 // Service sheet: only facts backed by settings (docs/commercial-claims.md). A row without a value is dropped.
+// From choosing to after-sales, as the shop works today. Fee, delay and warranty come from the settings.
+export function serviceJourney(env, rules) {
+  const delay = env.DELIVERY_DELAY || "24 à 48 h";
+  const wn = warrantyNew(env), wu = warrantyUsed(env);
+  const fee = deliveryShort(rules);
+  return [
+    ["Vous choisissez", "Neuf ou occasion : chaque occasion a sa référence et son état écrit."],
+    ["Vous commandez", "Nom, téléphone, ville. Sans compte, sans carte."],
+    ["On vous appelle", "Pour confirmer la commande et la livraison."],
+    ["Livraison", `${fee}. En général ${delay} après la confirmation.`],
+    ["Vous testez", "Devant le livreur, avant de payer."],
+    ["Vous payez, ou vous refusez", "En espèces si tout va bien ; sinon vous refusez le colis."],
+    ["Après-vente", `Sur WhatsApp. Garantie ${wn === wu ? `${wn} mois` : `${wn} mois (neuf), ${wu} mois (occasion)`} à partir de la livraison.`],
+  ];
+}
+
 export function serviceSheet(env, rules) {
   const r = rules || {};
   const wn = warrantyNew(env), wu = warrantyUsed(env);
@@ -509,7 +533,7 @@ ${products.length
   : `<div class="empty">${c.empty || `Aucun produit ne correspond. <a href="${esc(base)}">Voir tout</a>`}</div>`}`;
 }
 
-function crumbsHtml(crumbs) {
+export function crumbsHtml(crumbs) {
   return `<nav class="crumbs" aria-label="Fil d'Ariane"><ol>${crumbs.map(([label, href], i) => `<li>${i < crumbs.length - 1 ? `<a href="${esc(href)}">${esc(label)}</a>` : `<span aria-current="page">${esc(label)}</span>`}</li>`).join("")}</ol></nav>`;
 }
 const crumbsLd = (crumbs, origin) => ({
@@ -812,15 +836,17 @@ function editorialHome(env, h, { rules = null } = {}) {
   // 06 — service: one fact per row, the same title as on phones; delivery words come from the settings (policy.js).
   const svc = [
     ["Paiement", "En espèces, à la livraison. Ni carte, ni compte."],
-    ["Essai", "Vous testez devant le livreur et ne payez que si tout va bien."],
     ["Livraison", `${deliveryShort(rules)}. ${delay.charAt(0).toUpperCase() + delay.slice(1)} après confirmation.`],
     ["Garantie", wn === wu ? `${wn} mois, sur le neuf comme sur l'occasion.` : `${wn} mois sur le neuf, ${wu} mois sur l'occasion.`],
-    ["Occasion", "Chaque exemplaire a sa référence, son état écrit et ses photos réelles."],
-    ["Retours", "Pas de retour après acceptation du colis : tout se vérifie avant de payer."],
-  ];
+    ["Retours", env.SITE?.returns || ""],
+  ].filter(([, v]) => v);
+  // The customer's path, step by step (only the steps the shop actually follows).
+  const journey = serviceJourney(env, rules);
   out.push(`<section class="eh-band" aria-labelledby="eh-service"><div class="eh-in eh-service">
   <p class="eh-num">06 — Service</p>
   <h2 id="eh-service">Comment on vend</h2>
+  <ol class="eh-journey">${journey.map(([t, d], i) => `<li><span class="annot">${String(i + 1).padStart(2, "0")}</span><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join("")}</ol>
+  <p class="eh-service-k">Livraison, paiement, retours, garantie : ce qui s'applique à chaque commande.</p>
   <dl>${svc.map(([k, v]) => `<div><dt class="annot">${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
   <a class="eh-service-more" href="/livraison-retours">Livraison, retours et garantie : tout le détail →</a>
 </div></section>`);
@@ -915,8 +941,7 @@ function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, rin
 </section>`);
 
   // 08 — how we sell: four facts from the settings, no photo.
-  const facts = [["Paiement", "À la livraison"], ["Essai", "Avant de payer"], ["Livraison", ff !== null ? `${ff ? `${fmt(ff)} DH` : "Offerte"}, ${delay}` : `${delay}, selon la ville`], ["Garantie", wn === wu ? `${wn} mois` : `${wn} / ${wu} mois`]];
-  out.push(`<section class="pm-band">${lab("08", "Comment on vend")}<dl class="pm-facts">${facts.map(([k, v]) => `<div><dt class="pm-annot">${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><a class="pm-more" href="/livraison-retours">Livraison, retours et garantie →</a></section>`);
+  out.push(`<section class="pm-band">${lab("08", "Comment on vend")}<ol class="pm-journey">${serviceJourney(env, rules).map(([t, d], i) => `<li><span class="pm-annot">${String(i + 1).padStart(2, "0")}</span><div><b>${esc(t)}</b><span>${esc(d)}</span></div></li>`).join("")}</ol><a class="pm-more" href="/livraison-retours">Livraison, retours et garantie →</a></section>`);
 
   // 09 — planche contact: real stock, the chosen frame circled.
   // The circled frame second, so it is in view before any swipe.

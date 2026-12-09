@@ -1095,6 +1095,8 @@ export async function trackOrder(db, ref, phone) {
   const digits = (p) => String(p).replace(/\D/g, "").replace(/^212/, "0");
   if (digits(o.phone) !== digits(phone)) return null;
   o.items = await orderItems(db, o);
+  // Only the status changes and their dates (never staff notes or who did it).
+  o.events = (await db.prepare(`SELECT to_status, MAX(created_at) AS created_at FROM order_events WHERE order_id = ? AND to_status IS NOT NULL GROUP BY to_status`).bind(o.id).all()).results;
   return o;
 }
 

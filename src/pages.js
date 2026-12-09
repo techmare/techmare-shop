@@ -1,6 +1,7 @@
 // Info pages: À propos, Livraison & retours, Garantie.
 // Warranty comes from Backoffice → Storefront (site.js); delivery delay from wrangler.jsonc "vars".
-import { layout, esc } from "./views.js";
+import { esc } from "./views.js";
+import { helpPage } from "./help.js";
 import { warrantyUsed, warrantyNew, warrantySummary } from "./site.js";
 import { GRADES } from "./db.js";
 import { deliveryFeesText } from "./policy.js";
@@ -8,18 +9,7 @@ import { deliveryFeesText } from "./policy.js";
 export const INFO_PAGES = ["/a-propos", "/livraison-retours", "/garantie"];
 
 function page(env, origin, path, { title, description, body }) {
-  return layout(env, {
-    title,
-    description,
-    url: `${origin}${path}`,
-    body: `<article class="info-page">${body}
-  <aside class="info-cta">
-    <b>Une question ?</b>
-    <span>On répond vite sur WhatsApp${env.SITE?.waHours ? ` (${esc(env.SITE.waHours)})` : ""}.</span>
-    <a class="btn wa" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>
-  </aside>
-</article>`,
-  });
+  return helpPage(env, origin, { path, title, description, body, section: path !== "/a-propos" });
 }
 
 export function infoPage(env, origin, path, rules) {
@@ -82,7 +72,7 @@ ${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
 <h2>À la réception : testez avant de payer</h2>
 <p>Ouvrez le colis devant le livreur, vérifiez que tout est complet et essayez le matériel. Si quelque chose ne va pas, vous pouvez refuser le colis sans rien payer.</p>
 
-<h2>Retours</h2>
+<h2 id="retours">Retours</h2>
 <p>${esc(env.SITE.returns)}</p>
 <p>Ensuite, si l'appareil tombe en panne, c'est la <a href="/garantie">garantie</a> qui s'applique : écrivez-nous sur WhatsApp avec votre <b>numéro de commande</b> (ex : TM-AB12C).</p>`,
     });
@@ -97,12 +87,12 @@ ${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
 
 <div class="cards2">
   <div class="infocard">
-    <span class="badge occasion">Occasion</span>
+    <span class="cond occasion">Occasion</span>
     <b>${wUsed} mois de garantie</b>
     <p>À partir de la date de livraison. Chaque article est testé et vérifié avant l'envoi.</p>
   </div>
   <div class="infocard">
-    <span class="badge neuf">Neuf</span>
+    <span class="cond neuf">Neuf</span>
     <b>${wNew} mois de garantie</b>
     <p>À partir de la date de livraison. Matériel neuf, vérifié avant l'envoi.</p>
   </div>

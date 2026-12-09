@@ -31,7 +31,7 @@ test("text on paper, white and carbon surfaces (home, buy button) reaches 4.5:1"
   for (const scheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.goto("/");
-    for (const sel of [".pm-lead", ".pm-lab span", ".pm-annot", ".pm-small", ".pm-facts dt", ".pm-tag", ".pm-door.dark .cond", ".pm-close .pm-lab span", ".pm-close h2 span"]) expect(await contrastOf(page.locator(sel).first()), `phone ${scheme} ${sel}`).toBeGreaterThanOrEqual(4.5);
+    for (const sel of [".pm-lead", ".pm-lab span", ".pm-annot", ".pm-small", ".pm-journey .pm-annot", ".pm-journey li span:not(.pm-annot)", ".pm-tag", ".pm-door.dark .cond", ".pm-close .pm-lab span", ".pm-close h2 span"]) expect(await contrastOf(page.locator(sel).first()), `phone ${scheme} ${sel}`).toBeGreaterThanOrEqual(4.5);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
     for (const sel of [".eh-lead", ".eh-plate span", ".eh-cap a", ".eh-pick .spec-rows dt", ".eh-list .annot", ".eh-service dt", ".eh-close-grid p", ".eh-close .eh-plate span"]) expect(await contrastOf(page.locator(sel).first()), `${scheme} ${sel}`).toBeGreaterThanOrEqual(4.5);
