@@ -118,6 +118,7 @@ export function readSite(st, env, { preview = false } = {}) {
     warrantyExcl: text(st, "com_warranty_excl").split("\n").filter(Boolean),
     delay: st.com_delay || env.DELIVERY_DELAY || "24 à 48 h",
     notes: readNotes(st, { preview }),
+    alertsOff: String(st.alerts_off || "").split(",").filter(Boolean),
   };
 }
 

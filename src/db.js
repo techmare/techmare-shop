@@ -163,6 +163,17 @@ const SCHEMA = [
     created_at TEXT DEFAULT (datetime('now'))
   )`,
   `CREATE INDEX IF NOT EXISTS idx_stock_moves ON stock_moves(product_id, id)`,
+  // Bulk product changes, with the values before, so they can be undone (src/ops4.js).
+  `CREATE TABLE IF NOT EXISTS bulk_ops (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    action TEXT NOT NULL,
+    value TEXT,
+    items TEXT NOT NULL,
+    user_email TEXT,
+    created_at TEXT DEFAULT (datetime('now')),
+    undone_at TEXT,
+    undone_by TEXT
+  )`,
   // Published versions of the homepage, notes and pages, to see who published what and restore an older one.
   `CREATE TABLE IF NOT EXISTS revisions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -192,7 +203,7 @@ export const IMAGE_MIMES = ["image/webp", "image/jpeg", "image/png"];
 let ready = false;
 // Bump SCHEMA_VERSION whenever the setup below changes (new table, column, index or one-time migration).
 // A database already at this version skips the whole setup: one query on a fresh instance instead of ~25.
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 let setup = null;
 export function ensureSchema(db) {
   if (ready) return Promise.resolve();

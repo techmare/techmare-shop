@@ -80,9 +80,9 @@ test("the backoffice warns when a used item has only illustration photos, and sh
   const page = await context.newPage();
   await page.goto("/admin");
   await page.getByRole("button", { name: "Products", exact: true }).click();
-  const row = page.locator(`button.prod[data-id="${p.id}"]`);
-  await expect(row).toContainText("No own photos");
-  await row.click();
+  const link = page.locator(`button.prod[data-id="${p.id}"]`);
+  await expect(page.locator("tr", { has: link })).toContainText("No own photos");
+  await link.click();
   await expect(page.locator("#photo-warn")).toBeVisible();
   await expect(page.locator("#insp")).toContainText(ref(p));
   await expect(page.locator("#insp [data-ck]").first()).toBeVisible();
