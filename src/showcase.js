@@ -22,11 +22,7 @@ const COLORS = [
 
 // Claims not yet confirmed (docs/commercial-claims.md): shown here, never on customer pages as promises.
 const TO_CONFIRM = [
-  ["Livraison partout au Maroc", "Partiel", "Couverture réelle du transporteur"],
-  ["Délai 24 à 72 h", "Partiel", "Valeur de configuration, à confirmer comme engagement"],
-  ["Tester avant de payer, refus sans frais", "Partiel", "Le transporteur autorise-t-il l'ouverture ? Qui paie le retour ?"],
-  ["Retour sous 7 jours, remboursement sous 15 jours", "Non vérifié", "Délai, conditions et mode de remboursement réels"],
-  ["Panne : réparation, échange ou remboursement", "Non vérifié", "Procédure après-vente réelle"],
+  ["Panne sous garantie : réparation, échange ou remboursement", "Non vérifié", "Procédure après-vente réelle"],
 ];
 
 export function designShowcase(env, { products = [], rules = null } = {}) {

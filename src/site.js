@@ -78,7 +78,7 @@ export function readSite(st, env) {
     // Default announcement = facts the store already promises everywhere (COD, delivery, test before paying).
     announce: st.site_announce === "none" ? "" : st.site_announce || `Livraison partout au Maroc · Paiement à la livraison · Testez avant de payer`,
     heroTitle: st.site_hero_title || "Matériel photo et vidéo, testé avant de payer.",
-    heroText: st.site_hero_text || `Neuf et occasion vérifiée, livré partout au Maroc en ${env.DELIVERY_DELAY || "24 à 72 h"}. Vous payez à la livraison, après avoir essayé.`,
+    heroText: st.site_hero_text || `Neuf et occasion vérifiée, livré partout au Maroc en ${env.DELIVERY_DELAY || "24 à 48 h"}. Vous payez à la livraison, après avoir essayé.`,
     heroProduct: int(st.site_hero_product),
     featured: ids(st.site_featured),
     sections: order,

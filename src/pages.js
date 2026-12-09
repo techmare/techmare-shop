@@ -24,7 +24,7 @@ function page(env, origin, path, { title, description, body }) {
 
 export function infoPage(env, origin, path, rules) {
   const wUsed = warrantyUsed(env), wNew = warrantyNew(env);
-  const delay = esc(env.DELIVERY_DELAY || "24 à 72 h");
+  const delay = esc(env.DELIVERY_DELAY || "24 à 48 h");
 
   if (path === "/a-propos")
     return page(env, origin, path, {
@@ -66,7 +66,7 @@ ${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
   if (path === "/livraison-retours")
     return page(env, origin, path, {
       title: "Livraison & retours",
-      description: `Livraison partout au Maroc en ${env.DELIVERY_DELAY || "24 à 72 h"}, paiement à la livraison, test avant paiement et retours sous 7 jours.`,
+      description: `Livraison partout au Maroc en ${env.DELIVERY_DELAY || "24 à 48 h"}, paiement à la livraison, test avant paiement.`,
       body: `
 <p class="kicker">Aide</p>
 <h1>Livraison &amp; retours</h1>
@@ -83,25 +83,14 @@ ${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
 <p>Ouvrez le colis devant le livreur, vérifiez que tout est complet et essayez le matériel. Si quelque chose ne va pas, vous pouvez refuser le colis sans rien payer.</p>
 
 <h2>Retours</h2>
-<ul class="points">
-  <li><b>7 jours pour changer d'avis</b> après la réception.</li>
-  <li>L'article doit être retourné <b>complet et dans l'état où vous l'avez reçu</b> (accessoires, boîte, câbles).</li>
-  <li><b>Remboursement sous 15 jours</b> maximum après la réception du retour.</li>
-  <li>Si l'article est défectueux ou ne correspond pas à l'annonce, le retour est à notre charge.</li>
-</ul>
-
-<h2>Comment faire un retour</h2>
-<ol class="steps-list">
-  <li>Écrivez-nous sur WhatsApp avec votre <b>numéro de commande</b> (ex : TM-AB12C).</li>
-  <li>Expliquez la raison du retour, avec une photo ou une vidéo si possible.</li>
-  <li>On vous indique comment nous renvoyer l'article.</li>
-</ol>`,
+<p>Comme vous testez le matériel avant de payer, nous ne reprenons pas un article une fois le colis accepté et payé. Prenez le temps de tout vérifier devant le livreur.</p>
+<p>Ensuite, si l'appareil tombe en panne, c'est la <a href="/garantie">garantie</a> qui s'applique : écrivez-nous sur WhatsApp avec votre <b>numéro de commande</b> (ex : TM-AB12C).</p>`,
     });
 
   if (path === "/garantie")
     return page(env, origin, path, {
       title: "Garantie",
-      description: `Garantie ${warrantySummary(env)}. Matériel photo testé, retour sous 7 jours.`,
+      description: `Garantie ${warrantySummary(env)}. Matériel photo testé avant de payer.`,
       body: `
 <p class="kicker">Aide</p>
 <h1>Garantie</h1>
@@ -138,7 +127,7 @@ ${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
 <ol class="steps-list">
   <li>Écrivez-nous sur WhatsApp avec votre <b>numéro de commande</b>.</li>
   <li>Décrivez le problème, avec une vidéo si possible.</li>
-  <li>Après diagnostic, on <b>répare</b>, on <b>remplace</b> l'article, ou on vous <b>rembourse</b> s'il ne peut pas être réparé.</li>
+  <li>On examine le problème et on vous répond avec la solution prévue par la garantie.</li>
 </ol>
 <p class="note">Gardez votre numéro de commande : il sert de preuve d'achat.</p>`,
     });

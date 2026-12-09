@@ -110,7 +110,7 @@ function trustBlock(env, p) {
     <li>${ICONS.eye}<div><b>Testez avant de payer</b><span>Ouvrez et essayez le matériel devant le livreur. Vous payez seulement si tout vous convient.</span></div></li>
     <li>${ICONS.check}<div><b>Garantie ${esc(months)} mois</b><span>${p.condition === "occasion" ? "Testé et vérifié avant l'envoi." : "Matériel neuf, garanti à partir de la livraison."} <a href="/garantie">Détails</a></span></div></li>
     ${p.condition !== "occasion" && env.SITE?.newNote ? `<li>${ICONS.check}<div><b>Matériel neuf</b><span>${esc(env.SITE.newNote)}</span></div></li>` : ""}
-    <li>${ICONS.truck}<div><b>Livraison ${esc(env.DELIVERY_DELAY || "24 à 72 h")}</b><span>Partout au Maroc, paiement à la réception. <a href="/livraison-retours">Livraison &amp; retours</a></span></div></li>
+    <li>${ICONS.truck}<div><b>Livraison ${esc(env.DELIVERY_DELAY || "24 à 48 h")}</b><span>Partout au Maroc, paiement à la réception. <a href="/livraison-retours">Livraison &amp; retours</a></span></div></li>
   </ul>`;
 }
 
@@ -708,7 +708,7 @@ function editorialHome(env, h, { rules = null } = {}) {
   const ring = (cls = "") => PICK_RING.replace('class="pick-ring"', `class="pick-ring draw${cls ? " " + cls : ""}"`);
   const head = (num, title, id, text) => `<div class="eh-head"><p class="eh-num">${num} — ${esc(title.split("|")[0])}</p><h2 id="${id}">${title.split("|")[1]}</h2>${text ? `<p class="eh-intro">${text}</p>` : ""}</div>`;
   const name = (p) => (p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? `${p.brand} ${p.name}` : p.name);
-  const delay = env.DELIVERY_DELAY || "24 à 72 h";
+  const delay = env.DELIVERY_DELAY || "24 à 48 h";
   const wn = warrantyNew(env), wu = warrantyUsed(env);
   const fee = rules && rules.default != null ? rules.default : null;
   const out = [];
@@ -1165,7 +1165,7 @@ ${items.length
   <ul class="cart-reassure">
     <li>${ICONS.cash}Rien à payer maintenant : vous payez le livreur, en espèces.</li>
     <li>${ICONS.eye}Vous ouvrez et testez le colis avant de payer.</li>
-    <li>${ICONS.shield}Garantie ${esc(warrantySummary(env))}, retour possible sous 7 jours.</li>
+    <li>${ICONS.shield}Garantie ${esc(warrantySummary(env))}, test avant paiement.</li>
   </ul>
   <p class="fine left"><a href="/boutique">← Continuer mes achats</a></p>
   </div>
@@ -1332,7 +1332,7 @@ export function setupPage(env, error = "") {
 }
 
 export function adminPage(env, user, csrf) {
-  const config = { user, csrf, shop: env.SHOP_NAME || "TECHMARE", delay: env.DELIVERY_DELAY || "24 à 72 h", checklists: CHECKLISTS, results: RESULTS };
+  const config = { user, csrf, shop: env.SHOP_NAME || "TECHMARE", delay: env.DELIVERY_DELAY || "24 à 48 h", checklists: CHECKLISTS, results: RESULTS };
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

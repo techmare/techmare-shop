@@ -38,3 +38,13 @@ The current site already publishes claims 5–9 in the FAQ, the Livraison & reto
 - `src/views.js` `trustBlock` — product pages: 6, 7
 - `src/views.js` `layout` footer and default meta description: 1 (fine), 5
 - `src/site.js` default hero text: 5, 6, 7
+
+## Owner confirmation (9 Dec 2026)
+
+The owner confirmed:
+- **Delivery everywhere in Morocco**: verified. Safe to publish.
+- **Delivery in 24 to 48 h** (not 24–72 h): verified. `DELIVERY_DELAY` is now "24 à 48 h".
+- **Test before paying, refuse the parcel if it doesn't suit**: verified. Safe to publish.
+- **No 7-day return and no 15-day refund**: those promises were removed from the FAQ, the Livraison & retours page, the warranty page and meta descriptions. The site now says that, since customers test before paying, an accepted and paid parcel is not taken back; after that the warranty applies.
+
+Still unverified: what happens for a fault under warranty (repair, replacement or refund). The site now only says the shop examines the problem and answers with the solution the warranty provides.
