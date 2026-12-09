@@ -176,14 +176,14 @@ const SCHEMA = [
 
 // Only real image types are accepted and served (blocks uploading HTML/SVG disguised as a photo).
 import { FAMILIES, TYPES, MOUNTS as SYSTEMS, SENSORS } from "./catalog.js";
-import { cleanInspection } from "./inspection.js";
+import { cleanInspection, publishProblems, unitStage, inspectionStatus, invRef } from "./inspection.js";
 
 export const IMAGE_MIMES = ["image/webp", "image/jpeg", "image/png"];
 
 let ready = false;
 // Bump SCHEMA_VERSION whenever the setup below changes (new table, column, index or one-time migration).
 // A database already at this version skips the whole setup: one query on a fresh instance instead of ~25.
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 let setup = null;
 export function ensureSchema(db) {
   if (ready) return Promise.resolve();
@@ -233,6 +233,15 @@ async function runSetup(db) {
   await addColumn(db, "orders", "cash_received_at", "TEXT");
   await addColumn(db, "orders", "courier", "TEXT");
   await addColumn(db, "orders", "tracking", "TEXT");
+  // Operations, phase 2: a used unit's intake record (private fields never reach the store).
+  await addColumn(db, "products", "serial", "TEXT");
+  await addColumn(db, "products", "source", "TEXT");
+  await addColumn(db, "products", "buyin_id", "INTEGER");
+  await addColumn(db, "products", "acquired_at", "TEXT");
+  await addColumn(db, "products", "cost", "INTEGER");
+  await addColumn(db, "products", "accessories", "TEXT");
+  await addColumn(db, "products", "grade_reason", "TEXT");
+  await addColumn(db, "products", "unit_status", "TEXT");
   // Once: orders delivered before payment was tracked are counted as paid (that is how the dashboard counted them).
   const migPay = await db.prepare(`SELECT value FROM settings WHERE key = 'mig_payment'`).first();
   if (!migPay) {
@@ -508,9 +517,14 @@ export async function cacheVersion(db) {
   return r?.value || "0";
 }
 
+// Photos the shop uploaded for a product (credited Wikimedia photos and demo drawings don't count).
+const ownCount = (images) => (images || []).filter((i) => i && i.data).length;
+
 export async function createProduct(db, input) {
   const p = cleanProduct(input);
   validateImages(input.images);
+  // A used unit goes on the store only once inspected, graded and photographed: otherwise it is saved hidden.
+  if (p.condition === "occasion" && p.active && publishProblems({ ...p, demo: 0 }, ownCount(input.images)).length) p.active = 0;
   const slug = await uniqueSlug(db, slugify(`${p.brand} ${p.name}`));
   const row = await db
     .prepare(
@@ -529,13 +543,21 @@ export async function createProduct(db, input) {
 export async function updateProduct(db, id, input, who = "") {
   const p = cleanProduct(input);
   validateImages(input.images);
-  const before = await db.prepare(`SELECT stock, version FROM products WHERE id = ?`).bind(id).first();
+  const before = await db.prepare(`SELECT stock, version, active, demo, unit_status FROM products WHERE id = ?`).bind(id).first();
   if (!before) throw Object.assign(new Error("Product not found"), { status: 404 });
   // Save-conflict check: the screen sends the version it opened. Someone saved since → refuse, show theirs.
   if (input.version != null && input.version !== "" && +input.version !== (before.version || 0))
     throw Object.assign(new Error("Someone else saved this product while you were editing it. Reload to see their change; your edits are still on screen."), { status: 409, code: "conflict" });
   // The backoffice no longer sends stock with a product save (it changes through Adjust); Claude and older screens may.
   if (input.stock === undefined || input.stock === null || input.stock === "") p.stock = before.stock;
+  // Putting a used unit on the store: the same gate as Publish in Used units.
+  if (p.condition === "occasion" && p.active && !before.active) {
+    const { results: imgs } = await db.prepare(`SELECT id, credit FROM images WHERE product_id = ?`).bind(id).all();
+    const credited = new Set(imgs.filter((i) => i.credit).map((i) => i.id));
+    const own = Array.isArray(input.images) ? input.images.filter((i) => i && (i.data || (i.id && !credited.has(+i.id)))).length : imgs.length - credited.size;
+    const problems = publishProblems({ ...p, demo: before.demo, unit_status: before.unit_status }, own);
+    if (problems.length) throw Object.assign(new Error(`This used unit can't go on the store yet: ${problems.join(" · ")}.`), { status: 409 });
+  }
   // Back in stock (was sold out): remember when, for the "Retour en stock" tag.
   await db
     .prepare(
@@ -810,6 +832,104 @@ export async function orderDetail(db, id) {
   const { results } = await db.prepare(`SELECT id, ref, status, total, price, created_at FROM orders WHERE id != ? AND replace(replace(replace(replace(phone,' ',''),'.',''),'-',''),'+212','0') IN (?, ?) ORDER BY id DESC LIMIT 10`).bind(id, digits, "212" + digits.slice(1)).all();
   o.others = results;
   return o;
+}
+
+// ---------- Used units (Operations, phase 2) ----------
+// One product row per physical unit (condition « occasion », stock 1, TM-U reference) plus its intake record.
+const UNIT_COLS = `p.*, (SELECT COUNT(*) FROM images i WHERE i.product_id = p.id AND (i.credit IS NULL OR i.credit = '')) AS own_photos,
+  (SELECT id FROM images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS cover,
+  (SELECT COUNT(*) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.product_id = p.id AND o.status IN ('nouvelle','confirmée','expédiée','échec')) AS open_orders,
+  (SELECT o.ref FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.product_id = p.id AND o.status = 'livrée' ORDER BY o.id DESC LIMIT 1) AS sold_ref,
+  (SELECT COALESCE((SELECT MAX(e.created_at) FROM order_events e WHERE e.order_id = o.id AND e.to_status = 'livrée'), o.created_at) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.product_id = p.id AND o.status = 'livrée' ORDER BY o.id DESC LIMIT 1) AS delivered_at`;
+function unitOut(p, warrantyMonths = 12) {
+  p.ref = invRef(p);
+  p.stage = unitStage(p, p.own_photos);
+  p.problems = publishProblems(p, p.own_photos);
+  p.insp = inspectionStatus(p);
+  if (p.delivered_at) {
+    const d = new Date(p.delivered_at.replace(" ", "T") + "Z");
+    d.setUTCMonth(d.getUTCMonth() + warrantyMonths);
+    p.warranty_until = d.toISOString().slice(0, 10);
+  }
+  return p;
+}
+export async function listUnits(db, warrantyMonths) {
+  const { results } = await db.prepare(`SELECT ${UNIT_COLS} FROM products p WHERE p.condition = 'occasion' AND p.archived_at IS NULL ORDER BY p.id DESC LIMIT 500`).all();
+  return results.map((p) => unitOut(p, warrantyMonths));
+}
+export async function getUnit(db, id, warrantyMonths) {
+  const p = await db.prepare(`SELECT ${UNIT_COLS} FROM products p WHERE p.id = ? AND p.condition = 'occasion'`).bind(id).first();
+  if (!p) return null;
+  const [imgs, orders, buyin] = await Promise.all([
+    db.prepare(`SELECT id, credit FROM images WHERE product_id = ? ORDER BY position`).bind(id).all(),
+    db.prepare(`SELECT o.id, o.ref, o.status, o.customer_name, o.city, o.created_at FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.product_id = ? ORDER BY o.id DESC`).bind(id).all(),
+    p.buyin_id ? db.prepare(`SELECT * FROM sell_requests WHERE id = ?`).bind(p.buyin_id).first() : null,
+  ]);
+  p.images = imgs.results;
+  p.orders = orders.results;
+  p.buyin = buyin;
+  return unitOut(p, warrantyMonths);
+}
+// Intake: the unit gets its record and TM-U reference now; it stays off the store until published.
+export async function intakeUnit(db, input) {
+  const name = String(input.name || "").trim().slice(0, 120);
+  if (!name) throw new Error("Say what the unit is (model)");
+  if (!FAMILIES[input.category]) throw new Error("Choose a category");
+  const price = Math.round(+input.price || 0);
+  if (!(price > 0)) throw new Error("Give an asking price (you can change it later)");
+  const brand = String(input.brand || "").trim().slice(0, 40);
+  const slug = await uniqueSlug(db, slugify(`${brand} ${name} occasion`));
+  const int = (v) => (v === "" || v == null || isNaN(+v) ? null : Math.max(0, Math.round(+v)));
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(input.acquired_at || "") ? input.acquired_at : new Date().toISOString().slice(0, 10);
+  const row = await db.prepare(`INSERT INTO products (slug, name, brand, category, condition, price, description, stock, active, serial, source, buyin_id, acquired_at, cost, accessories, notes, shutter_count, updated_at, version)
+      VALUES (?, ?, ?, ?, 'occasion', ?, '', 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 0) RETURNING id`)
+    .bind(slug, name, brand, input.category, price, String(input.serial || "").trim().slice(0, 80) || null, String(input.source || "").trim().slice(0, 40) || null,
+      int(input.buyin_id), date, int(input.cost), String(input.accessories || "").trim().slice(0, 300) || null, String(input.note || "").trim().slice(0, 600) || null, int(input.shutter_count)).first();
+  await db.prepare(`INSERT INTO stock_moves (product_id, change, reason, note) VALUES (?, 1, 'received', 'Used unit taken in')`).bind(row.id).run();
+  if (input.buyin_id) await db.prepare(`UPDATE sell_requests SET status = 'bought' WHERE id = ?`).bind(+input.buyin_id).run();
+  await bump(db);
+  return row.id;
+}
+// Partial update from the unit page: only the fields sent change. The inspection is validated as in the editor.
+export async function updateUnit(db, id, input) {
+  const cur = await db.prepare(`SELECT * FROM products WHERE id = ? AND condition = 'occasion'`).bind(id).first();
+  if (!cur) throw Object.assign(new Error("Unit not found"), { status: 404 });
+  if (input.version != null && +input.version !== (cur.version || 0))
+    throw Object.assign(new Error("Someone else saved this unit while you were editing it. Reload to see their change."), { status: 409 });
+  const int = (v) => (v === "" || v == null || isNaN(+v) ? null : Math.max(0, Math.round(+v)));
+  const txt = (v, n) => String(v ?? "").trim().slice(0, n) || null;
+  const set = {};
+  if ("serial" in input) set.serial = txt(input.serial, 80);
+  if ("source" in input) set.source = txt(input.source, 40);
+  if ("acquired_at" in input) set.acquired_at = /^\d{4}-\d{2}-\d{2}$/.test(input.acquired_at || "") ? input.acquired_at : null;
+  if ("cost" in input) set.cost = int(input.cost);
+  if ("accessories" in input) set.accessories = txt(input.accessories, 300);
+  if ("grade" in input) { if (input.grade && !GRADES[input.grade]) throw new Error("Unknown grade"); set.grade = input.grade || null; }
+  if ("grade_reason" in input) set.grade_reason = txt(input.grade_reason, 300);
+  if ("price" in input) { const v = int(input.price); if (!(v > 0)) throw new Error("Price is required"); set.price = v; }
+  if ("new_price" in input) set.new_price = int(input.new_price);
+  if ("shutter_count" in input) set.shutter_count = int(input.shutter_count);
+  if ("notes" in input) set.notes = txt(input.notes, 600);
+  if ("repair" in input) set.unit_status = input.repair ? "repair" : null;
+  if ("inspection" in input) set.inspection = cleanInspection(input.inspection, cur.category, "occasion");
+  const keys = Object.keys(set);
+  if (!keys.length) return;
+  await db.prepare(`UPDATE products SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated_at = datetime('now'), version = COALESCE(version, 0) + 1 WHERE id = ?`).bind(...keys.map((k) => set[k]), id).run();
+  // A unit marked « needs repair » leaves the store.
+  if (set.unit_status === "repair") await db.prepare(`UPDATE products SET active = 0 WHERE id = ?`).bind(id).run();
+  await bump(db);
+}
+// Publish (or take off the store). Publishing is refused while anything in publishProblems is open.
+export async function publishUnit(db, id, on) {
+  const p = await db.prepare(`SELECT ${UNIT_COLS} FROM products p WHERE p.id = ? AND p.condition = 'occasion'`).bind(id).first();
+  if (!p) throw Object.assign(new Error("Unit not found"), { status: 404 });
+  if (on) {
+    if (p.stock <= 0) throw Object.assign(new Error("This unit is sold."), { status: 409 });
+    const problems = publishProblems(p, p.own_photos);
+    if (problems.length) throw Object.assign(new Error(`Not yet: ${problems.join(" · ")}.`), { status: 409 });
+  }
+  await db.prepare(`UPDATE products SET active = ?, updated_at = datetime('now'), version = COALESCE(version, 0) + 1 WHERE id = ?`).bind(on ? 1 : 0, id).run();
+  await bump(db);
 }
 
 // ---------- Stock ----------

@@ -84,14 +84,14 @@ function toast(msg, bad) {
 const NAV = [
   ["", [["today", "Today", showToday]]],
   ["Sell", [["orders", "Orders", showOrders], ["reviews", "Reviews", showReviews]]],
-  ["Stock", [["products", "Products", showProducts], ["inventory", "Inventory", showInventory], ["buyins", "Buy-ins", showBuyins]]],
+  ["Stock", [["products", "Products", showProducts], ["units", "Used units", showUnits], ["inventory", "Inventory", showInventory], ["buyins", "Buy-ins", showBuyins]]],
   ...(isOwner ? [["Storefront", [["storefront", "Homepage", showStorefront]]]] : []),
   ...(isOwner ? [["Insight", [["audit", "Activity log", showAudit]]]] : []),
   ["Settings", [...(isOwner ? [["settings", "Commerce", showSettings], ["team", "Team", showTeam]] : []), ["security", "My security", showSecurity]]],
 ];
 const TABS = NAV.flatMap(([, items]) => items);
 // Pages reached from another page (not in the sidebar): they light up their parent.
-const SUB = { order: ["orders", (id) => showOrderDetail(+id)], search: ["today", (q) => showSearch(decodeURIComponent(q || ""))], dashboard: ["today", () => showToday()] };
+const SUB = { order: ["orders", (id) => showOrderDetail(+id)], unit: ["units", (id) => showUnit(+id)], intake: ["units", () => showIntake()], search: ["today", (q) => showSearch(decodeURIComponent(q || ""))], dashboard: ["today", () => showToday()] };
 
 function go(target) {
   const [page, arg] = String(target || "today").split("/");
@@ -129,6 +129,7 @@ async function refreshBadges(t) {
     set("reviews", t.reviews);
     set("buyins", t.buyins);
     set("inventory", t.alerts);
+    set("units", t.usedNoPhotos + t.notInspected);
   } catch {}
 }
 
@@ -142,8 +143,8 @@ async function showToday() {
     n("nouvelle") && ["ac", "Now", `${n("nouvelle")} order${n("nouvelle") > 1 ? "s" : ""} to confirm by phone`, oldest ? `Oldest waiting ${ago(oldest.created_at)} · ${t.waiting.map((w) => w.ref).join(", ")}` : "", "Open", () => { orderFilter = { status: "nouvelle", q: "" }; go("orders"); }],
     n("échec") && ["ba", "Issue", `${n("échec")} failed deliver${n("échec") > 1 ? "ies" : "y"}`, "Retry the delivery or record the parcel coming back", "Decide", () => { orderFilter = { status: "échec", q: "" }; go("orders"); }],
     n("confirmée") && ["ac", "Now", `${n("confirmée")} confirmed order${n("confirmée") > 1 ? "s" : ""} to hand to the courier`, "", "Open", () => { orderFilter = { status: "confirmée", q: "" }; go("orders"); }],
-    t.usedNoPhotos && ["wa", "Blocked", `${t.usedNoPhotos} used unit${t.usedNoPhotos > 1 ? "s" : ""} can't be sold`, "No photos of the unit itself yet: hidden from the homepage, ordering blocked", "Add photos", () => { productFilter = { q: "", view: "photos" }; go("products"); }],
-    t.notInspected && ["wa", "Blocked", `${t.notInspected} used unit${t.notInspected > 1 ? "s" : ""} without an inspection`, "", "Open", () => { productFilter = { q: "", view: "uninspected" }; go("products"); }],
+    t.usedNoPhotos && ["wa", "Blocked", `${t.usedNoPhotos} used unit${t.usedNoPhotos > 1 ? "s" : ""} can't be sold`, "No photos of the unit itself yet: hidden from the homepage, ordering blocked", "Open", () => { unitFilter = "photos"; go("units"); }],
+    t.notInspected && ["wa", "Blocked", `${t.notInspected} used unit${t.notInspected > 1 ? "s" : ""} without an inspection`, "", "Inspect", () => { unitFilter = "awaiting"; go("units"); }],
     t.alerts && ["ne", "Later", `${t.alerts} customer${t.alerts > 1 ? "s" : ""} waiting for a restock`, "The item is back in stock: send the WhatsApp message", "Open", () => go("inventory")],
     t.buyins && ["ne", "Later", `${t.buyins} buy-in request${t.buyins > 1 ? "s" : ""}`, "Customers offering gear: reply with an offer or decline", "Review", () => go("buyins")],
     t.reviews && ["ne", "Later", `${t.reviews} review${t.reviews > 1 ? "s" : ""} to moderate`, "", "Moderate", () => go("reviews")],
@@ -561,7 +562,7 @@ function editProduct(p) {
       ${list.map(([k, en]) => {
         const [r, note] = insp.checks[k] || ["", ""];
         return `<div class="chk"><label><span>${esc(en)}</span><select data-ck="${k}">${opt({ "": "— not checked —", ...CFG.results }, r)}</select></label>
-          <input data-cn="${k}" maxlength="160" value="${esc(note || "")}" placeholder="${r === "defect" ? "Describe the defect, in French (required)" : "Note, in French (optional)"}"${!r || r === "na" ? " hidden" : ""}></div>`;
+          <input data-cn="${k}" maxlength="160" value="${esc(note || "")}" placeholder="${r === "defect" ? "Describe the defect, in French (required)" : r === "nt" ? "Why it was not tested (required)" : "Note, in French (optional)"}"${!r || r === "na" ? " hidden" : ""}></div>`;
       }).join("")}
       <p class="fine left">Only what you record here is shown to customers, in French. “Defect” needs a short description.</p>`;
     inspBox.querySelectorAll("[data-ck]").forEach((sel) => sel.addEventListener("change", () => { readInsp(); drawInsp(); }));
@@ -598,9 +599,9 @@ function editProduct(p) {
     body.active = body.active === "1";
     if (!isNew) body.version = p.version ?? 0;
     readInsp();
-    const missing = Object.entries(insp.checks).find(([, [r, n]]) => r === "defect" && !n);
+    const missing = Object.entries(insp.checks).find(([, [r, n]]) => (r === "defect" || r === "nt") && !n);
     if (body.condition === "occasion" && missing) {
-      toast("Describe each defect before saving", true);
+      toast("Describe each defect (and why a check was not tested) before saving", true);
       inspBox.querySelector(`[data-cn="${missing[0]}"]`)?.focus();
       btn.disabled = false; btn.textContent = isNew ? "Publish" : "Save";
       return;
@@ -608,8 +609,8 @@ function editProduct(p) {
     body.inspection = body.condition === "occasion" ? JSON.stringify({ date: insp.date, checks: insp.checks }) : "";
     body.images = images.map((i) => (i.id ? { id: i.id } : { data: i.data, thumb: i.thumb, mid: i.mid, mime: i.mime }));
     try {
-      await api(isNew ? "/products" : `/products/${p.id}`, { method: isNew ? "POST" : "PUT", body });
-      toast(isNew ? "Product published ✓" : "Saved ✓");
+      const saved = await api(isNew ? "/products" : `/products/${p.id}`, { method: isNew ? "POST" : "PUT", body });
+      toast(isNew && saved.condition === "occasion" && body.active && !saved.active ? "Saved hidden: finish inspection, grade and 3 unit photos, then publish it from Used units" : isNew ? "Product published ✓" : "Saved ✓", isNew && saved.condition === "occasion" && body.active && !saved.active);
       go("products");
     } catch (err) {
       if (err.status === 409) { app.querySelector("#conflict").hidden = false; window.scrollTo(0, 0); }
@@ -1143,4 +1144,129 @@ async function showAudit() {
   app.querySelectorAll("[data-sec]").forEach((b) => (b.onclick = () => { auditSec = b.dataset.sec === "1"; auditShown = 40; showAudit(); }));
   const m = app.querySelector("#moreaudit");
   if (m) m.onclick = () => { auditShown += 60; showAudit(); };
+}
+
+// ---------- Used units: intake → inspection → grade → price → unit photos → publish → sold → warranty ----------
+const STAGE_EN = { awaiting: "Awaiting inspection", inspecting: "Under inspection", repair: "Needs repair", photos: "Ready for photos", ready: "Ready to publish", live: "On the store", reserved: "Reserved in an order", sold: "Sold" };
+const STAGE_CLS = { awaiting: "wa", inspecting: "wa", repair: "ba", photos: "wa", ready: "ac", live: "ok", reserved: "ink", sold: "ne" };
+const STAGE_ORDER = ["awaiting", "inspecting", "repair", "photos", "ready", "live", "reserved", "sold"];
+let unitFilter = "";
+async function showUnits() {
+  const units = await api("/units");
+  const cnt = (k) => units.filter((u) => u.stage === k).length;
+  const list = unitFilter ? units.filter((u) => u.stage === unitFilter) : units.filter((u) => u.stage !== "sold");
+  app.innerHTML = `
+  ${head("Stock / Used units", "Used units", "One record per physical item. A unit goes on the store only once inspected, graded, priced and photographed.", `<button class="b p" id="intake">+ Take in a unit</button>`)}
+  <div class="pipe">${STAGE_ORDER.map((k) => `<button data-stage="${k}"${unitFilter === k ? ' class="on"' : ""}><span class="m">${STAGE_EN[k]}</span><b class="n ${cnt(k) ? STAGE_CLS[k] : ""}">${cnt(k)}</b></button>`).join("")}</div>
+  ${unitFilter ? `<p class="fine"><button class="linkbtn" id="allu">← All units (except sold)</button></p>` : ""}
+  ${list.length ? `<section class="k">${tbl(["Ref", "Unit", "Grade", "Price", "Stage", "Inspection", "Unit photos", "Received", ""], list.map((u) => tr([
+    `<a href="#unit/${u.id}" class="m strong">${u.ref}</a>`, esc(`${u.brand ? u.brand + " " : ""}${u.name}`), u.grade ? esc(grades[u.grade]) : `<span class="ne">—</span>`, `${fmt(u.price)} DH`,
+    chip(STAGE_EN[u.stage], STAGE_CLS[u.stage]), `${u.insp.recorded}/${u.insp.total}${u.insp.notTested ? ` <span class="wa">· ${u.insp.notTested} not tested</span>` : ""}${u.insp.defects ? ` <span class="ba">· ${u.insp.defects} defect${u.insp.defects > 1 ? "s" : ""}</span>` : ""}`,
+    `<span class="${u.demo || u.own_photos < 3 ? "wa" : "ok"}">${u.demo ? 0 : u.own_photos} / 3</span>`, esc(u.acquired_at || "—"), `<a class="b q sm" href="#unit/${u.id}">Open</a>`], [3], ` data-row="${u.id}"`)), [3])}</section>`
+    : `<p class="empty">${units.length ? "No unit at this stage." : "No used units yet. Take one in to start its record."}</p>`}`;
+  app.querySelector("#intake").onclick = () => go("intake");
+  app.querySelectorAll("[data-stage]").forEach((b) => (b.onclick = () => { unitFilter = unitFilter === b.dataset.stage ? "" : b.dataset.stage; showUnits(); }));
+  const allu = app.querySelector("#allu"); if (allu) allu.onclick = () => { unitFilter = ""; showUnits(); };
+  app.querySelectorAll("[data-row]").forEach((r) => (r.onclick = (e) => { if (!e.target.closest("a,button")) go("unit/" + r.dataset.row); }));
+}
+
+async function showIntake() {
+  const buyins = (await api("/sell")).filter((b) => b.status !== "declined" && b.status !== "bought");
+  const opt = (obj, val) => Object.entries(obj).map(([k, v]) => `<option value="${k}"${k === val ? " selected" : ""}>${v}</option>`).join("");
+  app.innerHTML = `
+  ${head("Stock / Used units / New", "Take in a used unit", "It gets its TM-U reference now and stays off the store until it is inspected, graded and photographed.", `<button class="b q" id="back">← Used units</button>`)}
+  <form class="order" id="intf">
+    <div class="two"><label class="f">Brand<input name="brand" maxlength="40" placeholder="Canon"></label><label class="f">Model<input name="name" required maxlength="120" placeholder="EOS R6"></label></div>
+    <div class="two"><label class="f">Category<select name="category" required>${opt({ "": "— choose —", ...categories }, "")}</select></label><label class="f">Serial number <small>private · for warranty</small><input name="serial" maxlength="80"></label></div>
+    <div class="two"><label class="f">Where it came from<select name="source">${opt({ "Walk-in seller": "Walk-in seller", "Buy-in request": "Buy-in request (from the website)", Supplier: "Supplier", "Trade-in": "Trade-in" }, "Walk-in seller")}</select></label>
+      <label class="f">Linked buy-in request <small>optional</small><select name="buyin_id"><option value="">—</option>${buyins.map((b) => `<option value="${b.id}">${esc(b.ref)} · ${esc(b.model)}${b.asking_price ? ` · asked ${fmt(b.asking_price)} DH` : ""}</option>`).join("")}</select></label></div>
+    <div class="two"><label class="f">Received on<input name="acquired_at" type="date" value="${new Date().toISOString().slice(0, 10)}"></label><label class="f">Cost (DH) <small>private · never on the store</small><input name="cost" type="number" min="0" inputmode="numeric"></label></div>
+    <div class="two"><label class="f">Asking price (DH)<input name="price" type="number" min="1" inputmode="numeric" required><small>You can change it after inspection</small></label><label class="f">Shutter count <small>cameras, if known</small><input name="shutter_count" type="number" min="0" inputmode="numeric"></label></div>
+    <label class="f">What came with it<input name="accessories" maxlength="300" placeholder="Battery, charger, strap, body cap"></label>
+    <label class="f">First look <small>internal · what you saw on arrival</small><textarea name="note" rows="3" maxlength="600" placeholder="Grip rubber slightly worn. Screen clean. Sensor to check."></textarea></label>
+    <div class="savebar"><button type="submit" id="save">Create unit and start inspection →</button></div>
+  </form>`;
+  app.querySelector("#back").onclick = () => go("units");
+  const f = app.querySelector("#intf");
+  f.querySelector("[name=buyin_id]").onchange = (e) => { if (e.target.value) f.querySelector("[name=source]").value = "Buy-in request"; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = app.querySelector("#save"); btn.disabled = true;
+    try { const r = await api("/units", { method: "POST", body: Object.fromEntries(new FormData(f)) }); toast(`TM-U${String(r.id).padStart(4, "0")} created ✓`); go("unit/" + r.id); }
+    catch (err) { toast(err.message, true); btn.disabled = false; }
+  };
+}
+
+async function showUnit(id) {
+  const u = await api(`/units/${id}`);
+  let insp = {};
+  try { insp = JSON.parse(u.inspection || "null") || {}; } catch {}
+  insp.checks = insp.checks || {};
+  const list = CFG.checklists[u.category] || [];
+  const life = ["Taken in", "Inspected", "Graded and priced", "Unit photos", "On the store", "Sold", "Under warranty"];
+  const done = [true, u.insp.complete, !!u.grade && u.price > 0, !u.demo && u.own_photos >= 3, ["live", "reserved", "sold"].includes(u.stage), u.stage === "sold", !!u.warranty_until];
+  const margin = u.cost ? u.price - u.cost : null;
+  const RES = { ok: ["OK", "ok"], defect: ["Defect", "ba"], na: ["N/A", "ne"], nt: ["Not tested", "wa"] };
+  app.innerHTML = `
+  ${head(`Stock / Used units / ${u.ref}`, `${u.ref} · ${esc(`${u.brand ? u.brand + " " : ""}${u.name}`)}`, `${chip(STAGE_EN[u.stage], STAGE_CLS[u.stage])} ${u.grade ? esc(grades[u.grade]) + " · " : ""}${fmt(u.price)} DH`,
+    `<button class="b q" id="back">← Used units</button>${u.slug ? `<a class="b q" href="/p/${esc(u.slug)}" target="_blank" rel="noopener">${u.active ? "View on store ↗" : "Preview ↗"}</a>` : ""}${u.stage === "live" ? `<button class="b q" id="unpub">Take off the store</button>` : u.stock > 0 ? `<button class="b p" id="pub"${u.problems.length ? " disabled" : ""}>Publish</button>` : ""}`)}
+  <ol class="steps-bar">${life.map((l, i) => `<li class="${done[i] ? "done" : ""}">${done[i] ? "✓ " : ""}${l}</li>`).join("")}</ol>
+  ${u.problems.length && u.stock > 0 && u.stage !== "live" ? `<p class="banner wa">! Can't be published yet: ${u.problems.map(esc).join(" · ")}.</p>` : ""}
+  <div class="split">
+    <div class="stack">
+      <form class="k" id="inspf"><div class="kh"><h2>Inspection · ${u.insp.recorded} of ${u.insp.total}</h2><label class="row m">Inspected on <input type="date" id="idate" value="${esc(insp.date || new Date().toISOString().slice(0, 10))}"></label></div>
+        <div class="tw"><table class="t insp-t"><thead><tr><th>Check</th><th>Result</th><th>Note <span class="ne">(required for Defect and Not tested · French, shown to customers)</span></th></tr></thead><tbody>
+        ${list.map(([k, en]) => { const [r, note] = insp.checks[k] || ["", ""]; return `<tr><td><b>${esc(en)}</b></td><td><div class="segr" role="radiogroup" aria-label="${esc(en)}">${Object.entries(RES).map(([v, [l]]) => `<label class="${r === v ? "on " + RES[v][1] : ""}"><input type="radio" name="ck-${k}" value="${v}"${r === v ? " checked" : ""}>${l}</label>`).join("")}</div></td><td><input data-note="${k}" maxlength="160" value="${esc(note || "")}" placeholder="${r === "defect" ? "Describe the defect" : r === "nt" ? "Why not tested" : "Optional"}"></td></tr>`; }).join("")}
+        </tbody></table></div>
+        <div class="kb row"><button class="b k" type="submit">Save inspection</button><span class="fine">« Not tested » keeps the unit off the store and is never shown to customers as checked.</span></div></form>
+      <section class="k"><div class="kh"><h2>Photos of this unit · ${u.demo ? 0 : u.own_photos} of 3 needed</h2><button class="b q sm" id="photos">Add or manage photos</button></div><div class="kb">
+        ${u.images.length ? `<div class="uthumbs">${u.images.map((im) => `<figure><img src="/img/${im.id}/t" alt="" loading="lazy"><figcaption class="m">${im.credit ? "Credited · not this unit" : u.demo ? "Demo drawing" : "Unit photo"}</figcaption></figure>`).join("")}</div>` : `<p class="muted">No photos yet.</p>`}
+        <p class="fine">Take them here, of this exact item: front, back, top, mount or sensor, screen, what's included. Credited model photos and demo drawings don't count and never show on a used unit's page.</p></div></section>
+      ${u.orders.length ? `<section class="k"><div class="kh"><h2>Orders</h2></div>${tbl(["Order", "Placed", "Customer", "Status"], u.orders.map((o) => tr([`<a href="#order/${o.id}" class="m strong">${esc(o.ref)}</a>`, when(o.created_at), esc(`${o.customer_name} · ${title(o.city)}`), chip(STATUS_EN[o.status] || o.status, STATUS_CLS[o.status])])))}</section>` : ""}
+    </div>
+    <aside class="stack rail">
+      <form class="k" id="gradef"><div class="kh"><h2>Grade and price</h2></div><div class="kb grid1">
+        <label class="f">Grade <small>shown to customers</small><select name="grade">${Object.entries(grades).map(([k, v]) => `<option value="${k}"${k === (u.grade || "") ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label class="f">Why this grade <small>internal</small><input name="grade_reason" maxlength="300" value="${esc(u.grade_reason || "")}"></label>
+        <div class="two"><label class="f">Price (DH)<input name="price" type="number" min="1" inputmode="numeric" value="${u.price ?? ""}"></label><label class="f">New price (DH)<input name="new_price" type="number" min="0" inputmode="numeric" value="${u.new_price ?? ""}"></label></div>
+        <div class="two"><label class="f">Cost (DH) · private<input name="cost" type="number" min="0" inputmode="numeric" value="${u.cost ?? ""}"></label><div class="f">Margin · private<b class="n">${margin != null ? `${fmt(margin)} DH · ${Math.round((margin / u.price) * 100)} %` : "—"}</b></div></div>
+        ${u.category === "boitier" ? `<label class="f">Shutter count<input name="shutter_count" type="number" min="0" inputmode="numeric" value="${u.shutter_count ?? ""}"></label>` : ""}
+        <label class="f">Notes on this unit <small>French, shown to customers</small><textarea name="notes" rows="2" maxlength="600">${esc(u.notes || "")}</textarea></label>
+        <button class="b k" type="submit">Save</button></div></form>
+      <form class="k" id="intakef"><div class="kh"><h2>Intake record</h2></div><div class="kb grid1">
+        <label class="f">Serial number · private<input name="serial" maxlength="80" value="${esc(u.serial || "")}"></label>
+        <div class="two"><label class="f">Source<input name="source" maxlength="40" value="${esc(u.source || "")}"></label><label class="f">Received on<input name="acquired_at" type="date" value="${esc(u.acquired_at || "")}"></label></div>
+        <label class="f">Came with<input name="accessories" maxlength="300" value="${esc(u.accessories || "")}"></label>
+        ${u.buyin ? `<p class="fine">From buy-in request <b>${esc(u.buyin.ref)}</b> · ${esc(u.buyin.model)}${u.buyin.asking_price ? ` · asked ${fmt(u.buyin.asking_price)} DH` : ""}</p>` : ""}
+        <button class="b q" type="submit">Save intake</button></div></form>
+      <section class="k"><div class="kh"><h2>Repair</h2></div><div class="kb"><p class="fine">A unit that needs repair leaves the store until it is fixed and re-inspected.</p><button class="b ${u.unit_status === "repair" ? "k" : "q"}" id="repair">${u.unit_status === "repair" ? "Repaired: back to inspection" : "Mark « needs repair »"}</button></div></section>
+      ${u.warranty_until ? `<section class="k"><div class="kh"><h2>Warranty</h2>${chip(new Date(u.warranty_until) > new Date() ? "Active" : "Ended", new Date(u.warranty_until) > new Date() ? "ok" : "ne")}</div><div class="kb"><p>Sold in <b>${esc(u.sold_ref)}</b>, delivered ${when(u.delivered_at).split(",")[0]}.<br>Covered until <b>${esc(u.warranty_until)}</b>${u.serial ? ` · serial ${esc(u.serial)}` : ""}.</p></div></section>` : ""}
+    </aside>
+  </div>`;
+  app.querySelector("#back").onclick = () => go("units");
+  const patch = async (body, msg = "Saved ✓") => { try { await api(`/units/${u.id}`, { method: "PATCH", body: { ...body, version: u.version ?? 0 } }); toast(msg); showUnit(u.id); } catch (e) { toast(e.message, true); } };
+  // Result buttons light up as they are picked; the note's hint follows the result.
+  app.querySelectorAll(".segr input").forEach((r) => (r.onchange = () => {
+    const g = r.closest(".segr"); g.querySelectorAll("label").forEach((l) => (l.className = l.querySelector("input").checked ? "on " + RES[l.querySelector("input").value][1] : ""));
+    const n = app.querySelector(`[data-note="${r.name.slice(3)}"]`); n.placeholder = r.value === "defect" ? "Describe the defect" : r.value === "nt" ? "Why not tested" : "Optional"; if (r.value === "defect" || r.value === "nt") n.focus();
+  }));
+  app.querySelector("#inspf").onsubmit = (e) => {
+    e.preventDefault();
+    const checks = {};
+    for (const [k, en] of list) {
+      const r = app.querySelector(`[name="ck-${k}"]:checked`)?.value, note = app.querySelector(`[data-note="${k}"]`).value.trim();
+      if (!r) continue;
+      if ((r === "defect" || r === "nt") && !note) { toast(`${en}: ${r === "defect" ? "describe the defect" : "say why it wasn't tested"}`, true); app.querySelector(`[data-note="${k}"]`).focus(); return; }
+      checks[k] = [r, r === "na" ? "" : note];
+    }
+    patch({ inspection: JSON.stringify({ date: app.querySelector("#idate").value, checks }) }, "Inspection saved ✓");
+  };
+  app.querySelector("#gradef").onsubmit = (e) => { e.preventDefault(); patch(Object.fromEntries(new FormData(e.target))); };
+  app.querySelector("#intakef").onsubmit = (e) => { e.preventDefault(); patch(Object.fromEntries(new FormData(e.target))); };
+  app.querySelector("#repair").onclick = () => patch({ repair: u.unit_status !== "repair" }, u.unit_status === "repair" ? "Back to inspection ✓" : "Marked « needs repair » · off the store");
+  app.querySelector("#photos").onclick = async () => editProduct(await api(`/products/${u.id}`));
+  const pub = app.querySelector("#pub");
+  if (pub) pub.onclick = async () => { if (!confirm(`Put ${u.ref} on the store at ${fmt(u.price)} DH?`)) return; try { await api(`/units/${u.id}/publish`, { method: "POST", body: { on: true } }); toast("On the store ✓"); showUnit(u.id); } catch (e) { toast(e.message, true); } };
+  const unpub = app.querySelector("#unpub");
+  if (unpub) unpub.onclick = async () => { try { await api(`/units/${u.id}/publish`, { method: "POST", body: { on: false } }); toast("Taken off the store"); showUnit(u.id); } catch (e) { toast(e.message, true); } };
 }
