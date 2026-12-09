@@ -126,6 +126,34 @@ export async function checkTotp(secret, code, lastStep = 0) {
   }
   return null;
 }
+// Recovery codes: 8 one-time codes shown once when two-step sign-in is turned on, for a lost phone.
+// Only their hashes are stored. Format: abcd-efgh.
+const RC = "abcdefghjkmnpqrstuvwxyz23456789";
+export async function newRecoveryCodes() {
+  const codes = Array.from({ length: 8 }, () => {
+    const b = crypto.getRandomValues(new Uint8Array(8));
+    const s = [...b].map((x) => RC[x % RC.length]).join("");
+    return `${s.slice(0, 4)}-${s.slice(4)}`;
+  });
+  return { codes, stored: JSON.stringify(await Promise.all(codes.map((c) => sha256(c)))) };
+}
+// The second factor: a code from the app (returns { step }) or an unused recovery code (used up here).
+export async function checkSecondFactor(db, user, code) {
+  const step = await checkTotp(user.totp_secret, code, user.totp_last_step);
+  if (step) return { step };
+  const c = String(code || "").trim().toLowerCase();
+  if (!/^[a-z0-9]{4}-[a-z0-9]{4}$/.test(c)) return null;
+  let list = [];
+  try { list = JSON.parse(user.recovery || "[]"); } catch {}
+  const h = await sha256(c);
+  if (!list.includes(h)) return null;
+  // Guarded update: two sign-ins racing with the same code can't both use it.
+  const r = await db.prepare(`UPDATE users SET recovery = ? WHERE id = ? AND recovery = ?`).bind(JSON.stringify(list.filter((x) => x !== h)), user.id, user.recovery).run();
+  if (!r.meta.changes) return null;
+  await audit(db, user, "2fa.recovery_used", `${list.length - 1} left`);
+  return { step: user.totp_last_step || 0, recovery: true };
+}
+
 export const totpUri = (secret, email, issuer) =>
   `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(email)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&digits=6&period=30`;
 
@@ -140,9 +168,11 @@ export async function createUser(db, { email, name, password, role, mustChange =
   const problem = passwordProblem(password);
   if (problem) throw new Error(problem);
   if (await db.prepare(`SELECT id FROM users WHERE email = ?`).bind(email).first()) throw new Error("This email is already in use.");
+  // New accounts get one of the five roles (src/roles.js); "staff" only remains on accounts made before roles existed.
+  if (!["owner", "admin", "inventory", "orders", "content"].includes(role)) throw new Error("Choose a role.");
   return db
     .prepare(`INSERT INTO users (email, name, role, pass_hash, must_change) VALUES (?, ?, ?, ?, ?) RETURNING id, email, name, role`)
-    .bind(email, String(name || "").trim().slice(0, 60) || email.split("@")[0], role === "owner" ? "owner" : "staff", await hashPassword(password), mustChange ? 1 : 0)
+    .bind(email, String(name || "").trim().slice(0, 60) || email.split("@")[0], role, await hashPassword(password), mustChange ? 1 : 0)
     .first();
 }
 
@@ -155,8 +185,9 @@ async function loginWithChallenge(db, challenge, code, ip) {
     return { error: "Login session expired. Please start again." };
   }
   const user = await db.prepare(`SELECT * FROM users WHERE id = ?`).bind(row.user_id).first();
-  const step = user && user.totp_enabled && (await checkTotp(user.totp_secret, code, user.totp_last_step));
-  if (!step) {
+  const f = user && user.totp_enabled && (await checkSecondFactor(db, user, code));
+  const step = f && f.step;
+  if (!f) {
     await db.prepare(`UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = ?`).bind(hash).run();
     if (user) await audit(db, user, "login.bad2fa", "", ip);
     return { error: "Incorrect 2FA code.", challenge, email: user?.email };
@@ -201,12 +232,12 @@ export async function login(db, { email, password, code, challenge }, ip, { sile
         .run();
       return { challenge: token, email: user.email };
     }
-    const step = await checkTotp(user.totp_secret, code, user.totp_last_step);
-    if (!step) {
+    const f = await checkSecondFactor(db, user, code);
+    if (!f) {
       await audit(db, user, "login.bad2fa", "", ip);
       return { error: "Incorrect 2FA code.", need2fa: true };
     }
-    await db.prepare(`UPDATE users SET totp_last_step = ? WHERE id = ?`).bind(step, user.id).run();
+    await db.prepare(`UPDATE users SET totp_last_step = ? WHERE id = ?`).bind(f.step, user.id).run();
   }
   await db.prepare(`UPDATE users SET failed_count = 0, locked_until = NULL${silent ? "" : ", last_login = datetime('now')"} WHERE id = ?`).bind(user.id).run();
   if (!silent) await audit(db, user, "login.ok", "", ip);

@@ -1267,3 +1267,7 @@ body:has(.eh-close) main { padding-bottom: 0; }
   .pm-car { scroll-behavior: auto; }
   .pm-bars .pm-bar.on i { animation: none !important; }
 }
+
+/* Backoffice preview of the homepage draft (only shown to signed-in staff with ?apercu=1). */
+.preview-bar{position:sticky;top:0;z-index:100;background:#A84B29;color:#fff;font:600 13px/1.4 system-ui,sans-serif;padding:8px 14px;text-align:center}
+.preview-bar a{color:#fff;text-decoration:underline;margin-left:8px}

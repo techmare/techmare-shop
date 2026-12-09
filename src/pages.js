@@ -15,7 +15,7 @@ function page(env, origin, path, { title, description, body }) {
     body: `<article class="info-page">${body}
   <aside class="info-cta">
     <b>Une question ?</b>
-    <span>On répond vite sur WhatsApp.</span>
+    <span>On répond vite sur WhatsApp${env.SITE?.waHours ? ` (${esc(env.SITE.waHours)})` : ""}.</span>
     <a class="btn wa" href="https://wa.me/${esc(env.WHATSAPP)}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>
   </aside>
 </article>`,
@@ -32,8 +32,8 @@ export function infoPage(env, origin, path, rules) {
       description: "TECHMARE, boutique 100&nbsp;% en ligne de matériel photo et vidéo au Maroc. Testez avant de payer, livraison partout au Maroc.",
       body: `
 <p class="kicker">À propos</p>
-<h1>Du matériel photo &amp; vidéo, sans prise de risque.</h1>
-<p class="intro">TECHMARE est une boutique 100&nbsp;% en ligne de matériel photo et vidéo au Maroc. Notre idée est simple : vous permettre d'acheter un appareil, neuf ou d'occasion, sans vous déplacer et sans mauvaise surprise.</p>
+<h1>${esc(env.SITE.about.title)}</h1>
+<p class="intro">${esc(env.SITE.about.intro).replace("100 %", "100&nbsp;%")}</p>
 
 <h2>Pourquoi nous faire confiance</h2>
 <ul class="points">
@@ -45,7 +45,7 @@ export function infoPage(env, origin, path, rules) {
 </ul>
 
 <h2>Ce que nous proposons</h2>
-<p>Boîtiers, objectifs, matériel vidéo et accessoires, neufs et d'occasion. Nous vendons uniquement du matériel : pas de prestation de tournage ou de photo.</p>
+<p>${esc(env.SITE.about.offer)}</p>
 
 <h2>Comment ça marche</h2>
 <ol class="steps-list">
@@ -83,7 +83,7 @@ ${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
 <p>Ouvrez le colis devant le livreur, vérifiez que tout est complet et essayez le matériel. Si quelque chose ne va pas, vous pouvez refuser le colis sans rien payer.</p>
 
 <h2>Retours</h2>
-<p>Comme vous testez le matériel avant de payer, nous ne reprenons pas un article une fois le colis accepté et payé. Prenez le temps de tout vérifier devant le livreur.</p>
+<p>${esc(env.SITE.returns)}</p>
 <p>Ensuite, si l'appareil tombe en panne, c'est la <a href="/garantie">garantie</a> qui s'applique : écrivez-nous sur WhatsApp avec votre <b>numéro de commande</b> (ex : TM-AB12C).</p>`,
     });
 
@@ -117,10 +117,7 @@ ${env.SITE?.tiktok || env.SITE?.instagram ? `<h2>Suivez-nous</h2>
 
 <h2>Ce qui n'est pas couvert</h2>
 <ul class="points">
-  <li>Les chutes, chocs et casses.</li>
-  <li>L'eau, l'humidité, le sable et l'oxydation.</li>
-  <li>Un appareil ouvert ou réparé par quelqu'un d'autre.</li>
-  <li>L'usure normale et les marques esthétiques déjà signalées dans l'annonce.</li>
+${env.SITE.warrantyExcl.map((x) => `  <li>${esc(x)}</li>`).join("\n")}
 </ul>
 
 <h2>Comment l'utiliser</h2>

@@ -338,3 +338,12 @@ body.ops .ops-dot { border-radius: 50% !important; }
 .uthumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .uthumbs figure { margin: 0; display: grid; gap: 4px; }
 .uthumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--mist); }
+
+/* Phase 3: draft bar, recovery codes, notes editor */
+.ops .draftbar .kh h2{font-size:15px;margin:0}
+.ops .draftbar details{margin-top:8px}
+.ops .draftbar summary{cursor:pointer;font-size:13px}
+.ops .codes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;padding-left:20px;margin:12px 0 16px}
+.ops .codes code{font-size:16px;letter-spacing:.06em}
+.ops #nf textarea[name=body]{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.55}
+.ops .t select{min-height:32px;font-size:13px}

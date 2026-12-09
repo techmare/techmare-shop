@@ -1,4 +1,5 @@
 import { POPULAR } from "./search.js";
+import { permsOf, roleLabel, needs2fa } from "./roles.js";
 import { warrantyOf, warrantyUsed, warrantyNew, warrantySummary } from "./site.js";
 import { CATEGORIES, CONDITIONS, SORTS, PRICE_RANGES, GRADES } from "./db.js";
 import { FAMILIES, TYPES, MOUNTS, SENSORS, enrich, familyUrl, typeUrl, mountLine, fullTitle, brandSlug, needsPhotos, shownCover } from "./catalog.js";
@@ -23,6 +24,8 @@ export const STORE_CSS_URL = `/s/${h2.toString(36)}.css`;
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// The founder's quote (Backoffice → Pages), with the last two words kept together so no word sits alone on a line.
+const quoteHtml = (env) => esc(env.SITE?.founder?.quote || "").replace(/ (\S+)$/, "&nbsp;$1");
 
 const LOGO = `<svg class="logo" viewBox="0 0 220 56" role="img" aria-label="techmare">
   <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
@@ -801,8 +804,8 @@ function editorialHome(env, h, { rules = null } = {}) {
   out.push(`<section class="eh-band" aria-labelledby="eh-founder"><div class="eh-in">
   ${head("05", "Le fondateur|Une boutique née à Casablanca.", "eh-founder", "")}
   <div class="eh-founder">
-    <blockquote><p>«&nbsp;J'ai voulu créer la boutique de matériel que j'aurais aimé&nbsp;trouver.&nbsp;»</p></blockquote>
-    <div><p>TECHMARE a été fondée à Casablanca par un jeune entrepreneur. Il voulait acheter du matériel autrement : savoir exactement ce qu'on reçoit, comprendre ce qu'on achète, et parler à quelqu'un qui connaît le sujet.</p><p>C'est la boutique qu'il a construite : l'état réel de chaque occasion, des réponses techniques précises, et un essai avant de payer.</p><a href="/a-propos">À propos de TECHMARE →</a></div>
+    <blockquote><p>«&nbsp;${quoteHtml(env)}&nbsp;»</p></blockquote>
+    <div>${String(env.SITE?.founder?.text || "").split(/\n\s*\n/).filter(Boolean).map((t) => `<p>${esc(t.trim())}</p>`).join("")}<a href="/a-propos">À propos de TECHMARE →</a></div>
   </div>
 </div></section>`);
 
@@ -834,12 +837,12 @@ function editorialHome(env, h, { rules = null } = {}) {
     <div><p>Choisir en confiance. Créer sans compromis.<span class="eh-d"> Sur une planche contact, on entoure l'image qui compte. Chez TECHMARE, on fait pareil avec le matériel.</span></p><a class="eh-btn-ghost" href="/boutique">Continuer l'exploration</a></div>
   </div>
 </div></section>`);
-  return `<div class="eh-desk">${out.join("\n")}</div>\n${phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, rules })}`;
+  return `<div class="eh-desk">${out.join("\n")}</div>\n${phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, rules, env })}`;
 }
 
 // Phone homepage v2 (concept page "Accueil mobile v2"): one photo at a time. Big photos are vertical and full
 // width, small ones sit in strips you swipe. Shown below 820 px only (store.css §19); public/ui.js runs the hero.
-function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, rules }) {
+function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, rules, env }) {
   // Phone images: the 800 px rendition only. A blank source above 820 px keeps desktops from downloading them.
   const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
   const pimg = (id, alt, { eager = false, sizes = "100vw" } = {}) => id ? `<picture><source media="(min-width: 820px)" srcset="${BLANK}"><img src="/img/${id}/m" sizes="${sizes}" width="800" height="800" alt="${esc(alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></picture>` : "";
@@ -906,8 +909,8 @@ function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, rin
   // 07 — the founder, in his own words.
   out.push(`<section class="pm-band">${lab("07", "Le fondateur")}
   <p class="pm-annot pm-city">Casablanca</p>
-  <blockquote class="pm-quote"><p>«&nbsp;J'ai voulu créer la boutique de matériel que j'aurais aimé&nbsp;trouver.&nbsp;»</p></blockquote>
-  <p class="pm-small">Fondée par un jeune entrepreneur qui voulait savoir exactement ce qu'il achetait. D'où l'état réel de chaque occasion, des réponses techniques précises et l'essai avant de payer.</p>
+  <blockquote class="pm-quote"><p>«&nbsp;${quoteHtml(env)}&nbsp;»</p></blockquote>
+  <p class="pm-small">${esc(env.SITE?.founder?.short || "")}</p>
   <a class="pm-more" href="/a-propos">À propos de TECHMARE →</a>
 </section>`);
 
@@ -1406,7 +1409,8 @@ export function codePage(env, { challenge, error = "" }) {
   <p class="fine left">Open your authenticator app and enter the 6-digit code.</p>
   ${error ? `<p class="error">${esc(error)}</p>` : ""}
   <input type="hidden" name="challenge" value="${esc(challenge)}">
-  <label>Code<input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" required autofocus></label>
+  <label>Code<input name="code" pattern="[0-9 ]{6,7}|[A-Za-z0-9]{4}-[A-Za-z0-9]{4}" maxlength="9" autocomplete="one-time-code" required autofocus></label>
+  <p class="fine left">Lost your phone? Type one of your recovery codes (abcd-efgh) instead.</p>
   <button type="submit">Verify</button>
   <a class="link" href="/admin">Cancel</a>
 </form>`,
@@ -1448,7 +1452,8 @@ export function setupPage(env, error = "") {
 }
 
 export function adminPage(env, user, csrf) {
-  const config = { user, csrf, shop: env.SHOP_NAME || "TECHMARE", delay: env.DELIVERY_DELAY || "24 à 48 h", checklists: CHECKLISTS, results: RESULTS };
+  // What this person's role allows (src/roles.js): the screens hide the rest; the server refuses it anyway.
+  const config = { user: { ...user, perms: permsOf(user), role_label: roleLabel(user.role), need_2fa: needs2fa(user, env) && !user.totp_enabled }, csrf, shop: env.SHOP_NAME || "TECHMARE", delay: env.DELIVERY_DELAY || "24 à 48 h", checklists: CHECKLISTS, results: RESULTS };
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1456,7 +1461,7 @@ export function adminPage(env, user, csrf) {
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${CSS_URL}">
-<link rel="stylesheet" href="/admin.css?v=19">
+<link rel="stylesheet" href="/admin.css?v=20">
 </head><body class="admin ops">
 <div class="ops-shell">
 <aside class="ops-side" aria-label="Operations">
@@ -1474,7 +1479,7 @@ export function adminPage(env, user, csrf) {
 <main id="app"><p class="empty">Loading…</p></main>
 </div></div>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=24" type="module"></script>
+<script src="/admin.js?v=25" type="module"></script>
 </body></html>`;
 }
 
