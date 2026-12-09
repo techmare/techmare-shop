@@ -69,7 +69,7 @@ const redirect = (to, headers = {}) => new Response(null, { status: 303, headers
 const NO_STORE = { "cache-control": "no-store" };
 const MAX_UNITS_PER_ORDER = 5;
 
-const STATUS_EN = { nouvelle: "New", "confirmée": "Confirmed", "expédiée": "Shipped", "livrée": "Delivered", "annulée": "Cancelled" };
+const STATUS_EN = { nouvelle: "New", "confirmée": "Confirmed", "expédiée": "Out for delivery", "livrée": "Delivered", "annulée": "Cancelled", "échec": "Delivery failed", "retournée": "Returned" };
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -1016,10 +1016,28 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
 
   // --- dashboard ---
   if (path === "/stats" && method === "GET") return json(await db.stats(DB));
+  if (path === "/today" && method === "GET") return json(await db.today(DB, +url.searchParams.get("days") || 30));
+
+  // --- stock ---
+  if (path === "/stock" && method === "GET") return json({ products: await db.stockView(DB), reasons: db.STOCK_REASONS });
+  if (path === "/stock/moves" && method === "GET") return json(await db.stockMoves(DB, +url.searchParams.get("product") || 0, Math.min(500, +url.searchParams.get("limit") || 100)));
+  if ((m = path.match(/^\/products\/(\d+)\/stock$/)) && method === "POST") {
+    NAV.at = 0;
+    const r = await db.adjustStock(DB, +m[1], body.change, body.reason, body.note, user.email);
+    await log("stock.adjusted", `${m[1]} · ${+body.change > 0 ? "+" : ""}${+body.change} · ${body.reason}${body.note ? ` · ${String(body.note).slice(0, 80)}` : ""}`);
+    return json(r);
+  }
+  if ((m = path.match(/^\/products\/(\d+)\/restore$/)) && method === "POST") {
+    ownerOnly();
+    NAV.at = 0;
+    await db.archiveProduct(DB, +m[1], false);
+    await log("product.restored", m[1]);
+    return json({ ok: true });
+  }
 
   // --- products ---
   if (path.startsWith("/products") && method !== "GET") NAV.at = 0;
-  if (path === "/products" && method === "GET") return json(await db.listProducts(DB, { all: true }));
+  if (path === "/products" && method === "GET") return json(await db.listProducts(DB, { all: true, archived: url.searchParams.get("archived") === "1" }));
   if (path === "/products" && method === "POST") {
     const p = await db.createProduct(DB, body);
     await log("product.created", `${p.id} ${p.name}`);
@@ -1034,7 +1052,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     }
     if (method === "PUT") {
       const before = await db.getProduct(DB, { id });
-      const p = await db.updateProduct(DB, id, body);
+      const p = await db.updateProduct(DB, id, body, user.email);
       if (before && before.stock <= 0 && p.stock > 0) {
         const waiting = (await db.listStockAlerts(DB, id)).filter((a) => !a.notified_at).length;
         if (waiting) {
@@ -1047,18 +1065,43 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     }
     if (method === "DELETE") {
       ownerOnly();
-      await db.deleteProduct(DB, id);
-      await log("product.deleted", String(id));
-      return json({ ok: true });
+      // Archive by default (restorable); a permanent delete only for a product that was never ordered.
+      if (url.searchParams.get("hard") === "1") {
+        await db.deleteProduct(DB, id);
+        await log("product.deleted", String(id));
+        return json({ ok: true, deleted: true });
+      }
+      await db.archiveProduct(DB, id, true);
+      await log("product.archived", String(id));
+      return json({ ok: true, archived: true });
     }
   }
 
   // --- orders ---
   if (path === "/orders" && method === "GET")
     return json(await db.listOrders(DB, { status: url.searchParams.get("status"), q: (url.searchParams.get("q") || "").slice(0, 40) }));
+  if ((m = path.match(/^\/orders\/(\d+)$/)) && method === "GET") {
+    const o = await db.orderDetail(DB, +m[1]);
+    if (!o) throw new HttpError(404, "Order not found");
+    return json(o);
+  }
   if ((m = path.match(/^\/orders\/(\d+)$/)) && method === "PATCH") {
-    await db.setOrderStatus(DB, +m[1], body.status);
-    await log("order.status", `#${m[1]} → ${STATUS_EN[body.status] || body.status}`);
+    if (body.status === "annulée" && body.expect && !String(body.reason || "").trim()) throw new HttpError(400, "Give a reason for the cancellation");
+    await db.setOrderStatus(DB, +m[1], body.status, { expect: body.expect || null, reason: body.reason, who: user.email });
+    await log("order.status", `#${m[1]} → ${STATUS_EN[body.status] || body.status}${body.reason ? ` · ${String(body.reason).slice(0, 80)}` : ""}`);
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/orders\/(\d+)\/payment$/)) && method === "PATCH") {
+    await db.setPayment(DB, +m[1], body.payment, user.email);
+    await log("order.payment", `#${m[1]} → ${body.payment}`);
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/orders\/(\d+)\/events$/)) && method === "POST") {
+    await db.addOrderEvent(DB, +m[1], body.kind, body.note, user.email);
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/orders\/(\d+)\/delivery$/)) && method === "PATCH") {
+    await db.setDelivery(DB, +m[1], body, user.email);
     return json({ ok: true });
   }
 

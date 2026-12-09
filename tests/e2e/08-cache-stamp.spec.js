@@ -24,5 +24,5 @@ test("a sale updates the menu counts at once", async ({ page }) => {
   await page.goto("/");
   expect(await menuCount(page, "Objectifs")).toBe(before - 1);
   // Put the unit back for the other tests.
-  await adminApi("PUT", `/products/${p.id}`, { ...p, images: undefined, stock: 1 });
+  await adminApi("PUT", `/products/${p.id}`, { ...p, images: undefined, version: undefined, stock: 1 });
 });

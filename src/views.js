@@ -1456,16 +1456,25 @@ export function adminPage(env, user, csrf) {
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${CSS_URL}">
-<link rel="stylesheet" href="/admin.css?v=18">
-</head><body class="admin">
-<header class="top">
-  <a href="/" class="brand" aria-label="View the store">${LOGO}<span class="sub">backoffice</span></a>
+<link rel="stylesheet" href="/admin.css?v=19">
+</head><body class="admin ops">
+<div class="ops-shell">
+<aside class="ops-side" aria-label="Operations">
+  <a href="/" class="ops-brand" aria-label="View the store"><b>TECHMARE</b><span class="ops-dot" aria-hidden="true"></span></a>
+  <p class="ops-sub">Operations</p>
+  <nav id="tabs"></nav>
+</aside>
+<div class="ops-main">
+<header class="ops-top">
+  <form class="ops-search" id="gsearch" role="search"><label class="sr-only" for="gq">Search everything</label><input id="gq" type="search" placeholder="Search orders, products, TM-U refs, customers…" autocomplete="off"><kbd>/</kbd></form>
+  <a class="ops-link" href="/" target="_blank" rel="noopener">View store ↗</a>
+  <span class="ops-user">${esc(user.name || user.email)} · ${user.role === "owner" ? "Owner" : "Staff"}</span>
   <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="signout" type="submit">Sign out</button></form>
 </header>
-<nav class="tabs" id="tabs"></nav>
 <main id="app"><p class="empty">Loading…</p></main>
+</div></div>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=23" type="module"></script>
+<script src="/admin.js?v=24" type="module"></script>
 </body></html>`;
 }
 

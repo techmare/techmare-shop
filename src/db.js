@@ -140,6 +140,29 @@ const SCHEMA = [
   )`,
   `CREATE TABLE IF NOT EXISTS rate_limits (key TEXT NOT NULL, ts INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_rl ON rate_limits(key, ts)`,
+  // Operations (Dec 2026): what happened to an order (status moves, calls, notes, payment) and every stock change.
+  `CREATE TABLE IF NOT EXISTS order_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    from_status TEXT,
+    to_status TEXT,
+    note TEXT,
+    user_email TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_order_events ON order_events(order_id, id)`,
+  `CREATE TABLE IF NOT EXISTS stock_moves (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL,
+    change INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    ref TEXT,
+    note TEXT,
+    user_email TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_stock_moves ON stock_moves(product_id, id)`,
   `CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER,
@@ -160,7 +183,7 @@ export const IMAGE_MIMES = ["image/webp", "image/jpeg", "image/png"];
 let ready = false;
 // Bump SCHEMA_VERSION whenever the setup below changes (new table, column, index or one-time migration).
 // A database already at this version skips the whole setup: one query on a fresh instance instead of ~25.
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 let setup = null;
 export function ensureSchema(db) {
   if (ready) return Promise.resolve();
@@ -202,6 +225,22 @@ async function runSetup(db) {
   // Used items: what was checked on this unit (see inspection.js).
   await addColumn(db, "products", "inspection", "TEXT");
   await db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_token ON orders(submit_token)`).run();
+  // Operations, phase 1: save-conflict check and archive on products; cash-on-delivery payment and delivery on orders.
+  await addColumn(db, "products", "updated_at", "TEXT");
+  await addColumn(db, "products", "version", "INTEGER DEFAULT 0");
+  await addColumn(db, "products", "archived_at", "TEXT");
+  await addColumn(db, "orders", "payment_status", "TEXT DEFAULT 'attente'");
+  await addColumn(db, "orders", "cash_received_at", "TEXT");
+  await addColumn(db, "orders", "courier", "TEXT");
+  await addColumn(db, "orders", "tracking", "TEXT");
+  // Once: orders delivered before payment was tracked are counted as paid (that is how the dashboard counted them).
+  const migPay = await db.prepare(`SELECT value FROM settings WHERE key = 'mig_payment'`).first();
+  if (!migPay) {
+    await db.batch([
+      db.prepare(`UPDATE orders SET payment_status = 'reçu', cash_received_at = created_at WHERE status = 'livrée'`),
+      db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('mig_payment', '1')`),
+    ]);
+  }
   // New menu (once): "Vidéo" is split between action cameras and stabilisers, tripods move to Supports.
   const mig = await db.prepare(`SELECT value FROM settings WHERE key = 'mig_families'`).first();
   if (!mig) {
@@ -235,7 +274,23 @@ export const GRADES = {
   use: { label: "Traces d'usure", desc: "Usure bien visible (marques, peinture usée), mais entièrement fonctionnel et testé. Le meilleur prix." },
 };
 export const CONDITIONS = { neuf: "Neuf", occasion: "Occasion" };
-export const ORDER_STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "annulée"];
+export const ORDER_STATUSES = ["nouvelle", "confirmée", "expédiée", "livrée", "annulée", "échec", "retournée"];
+// Allowed moves. No packing step: a confirmed order goes to the courier. « échec » = delivery failed (no answer,
+// refused at the door, wrong address): retry, or the parcel comes back (« retournée », stock back).
+// The backward moves correct a click made by mistake.
+export const ORDER_MOVES = {
+  nouvelle: ["confirmée", "annulée"],
+  "confirmée": ["expédiée", "annulée", "nouvelle"],
+  "expédiée": ["livrée", "échec", "confirmée"],
+  "échec": ["expédiée", "retournée"],
+  "livrée": ["expédiée"],
+  "annulée": ["nouvelle"],
+  "retournée": [],
+};
+// Orders still holding stock (items not yet delivered, cancelled or back on the shelf).
+export const OPEN_STATUSES = ["nouvelle", "confirmée", "expédiée", "échec"];
+// Cash on delivery: not paid until the courier's cash reaches the shop.
+export const PAYMENT_STATUSES = ["attente", "coursier", "reçu"];
 
 export function slugify(s) {
   return (
@@ -268,10 +323,11 @@ export async function listBrands(db) {
   return results.map((r) => r.brand);
 }
 
-export async function listProducts(db, { cat, cond, q, all, brand, price, sort, inStock, grade } = {}) {
+export async function listProducts(db, { cat, cond, q, all, brand, price, sort, inStock, grade, archived = false } = {}) {
   const where = [];
   const args = [];
   if (!all) where.push("p.active = 1");
+  where.push(archived ? "p.archived_at IS NOT NULL" : "p.archived_at IS NULL");
   if (inStock) where.push("p.stock > 0");
   if (brand) { where.push("p.brand = ?"); args.push(brand); }
   const range = PRICE_RANGES[price];
@@ -464,29 +520,52 @@ export async function createProduct(db, input) {
     .bind(slug, p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.stock, p.active, p.grade, p.notes, p.new_price, p.specs, p.type, p.mount, p.sensor, p.compat, p.inspection)
     .first();
   await saveImages(db, row.id, input.images);
+  await db.prepare(`UPDATE products SET updated_at = datetime('now'), version = 0 WHERE id = ?`).bind(row.id).run();
+  if (p.stock > 0) await db.prepare(`INSERT INTO stock_moves (product_id, change, reason, note) VALUES (?, ?, 'received', 'Product created')`).bind(row.id, p.stock).run();
   await bump(db);
   return getProduct(db, { id: row.id });
 }
 
-export async function updateProduct(db, id, input) {
+export async function updateProduct(db, id, input, who = "") {
   const p = cleanProduct(input);
   validateImages(input.images);
+  const before = await db.prepare(`SELECT stock, version FROM products WHERE id = ?`).bind(id).first();
+  if (!before) throw Object.assign(new Error("Product not found"), { status: 404 });
+  // Save-conflict check: the screen sends the version it opened. Someone saved since → refuse, show theirs.
+  if (input.version != null && input.version !== "" && +input.version !== (before.version || 0))
+    throw Object.assign(new Error("Someone else saved this product while you were editing it. Reload to see their change; your edits are still on screen."), { status: 409, code: "conflict" });
+  // The backoffice no longer sends stock with a product save (it changes through Adjust); Claude and older screens may.
+  if (input.stock === undefined || input.stock === null || input.stock === "") p.stock = before.stock;
   // Back in stock (was sold out): remember when, for the "Retour en stock" tag.
   await db
     .prepare(
       `UPDATE products SET name=?, brand=?, category=?, condition=?, shutter_count=?, price=?, old_price=?, description=?, active=?, grade=?, notes=?, new_price=?, specs=?,
        type=?, mount=?, sensor=?, compat=?, inspection=?,
-       restocked_at = CASE WHEN stock <= 0 AND ? > 0 THEN datetime('now') ELSE restocked_at END, stock=? WHERE id=?`
+       restocked_at = CASE WHEN stock <= 0 AND ? > 0 THEN datetime('now') ELSE restocked_at END, stock=?,
+       updated_at = datetime('now'), version = COALESCE(version, 0) + 1 WHERE id=?`
     )
     .bind(p.name, p.brand, p.category, p.condition, p.shutter_count, p.price, p.old_price, p.description, p.active, p.grade, p.notes, p.new_price, p.specs, p.type, p.mount, p.sensor, p.compat, p.inspection, p.stock, p.stock, id)
     .run();
+  if (p.stock !== before.stock)
+    await db.prepare(`INSERT INTO stock_moves (product_id, change, reason, note, user_email) VALUES (?, ?, 'edit', 'Changed in the product form', ?)`).bind(id, p.stock - before.stock, who || null).run();
   await saveImages(db, id, input.images);
   await bump(db);
   return getProduct(db, { id });
 }
 
+// Archive: off the store and out of the product list, restorable. Nothing is lost.
+export async function archiveProduct(db, id, archived = true) {
+  await db.prepare(archived ? `UPDATE products SET archived_at = datetime('now'), active = 0, updated_at = datetime('now'), version = COALESCE(version, 0) + 1 WHERE id = ?`
+    : `UPDATE products SET archived_at = NULL, updated_at = datetime('now'), version = COALESCE(version, 0) + 1 WHERE id = ?`).bind(id).run();
+  await bump(db);
+}
+// Permanent delete, only for a product that was never ordered (orders keep their own copy of names and prices,
+// but its stock history and photos would be lost).
 export async function deleteProduct(db, id) {
+  const used = await db.prepare(`SELECT COUNT(*) AS n FROM order_items WHERE product_id = ?`).bind(id).first();
+  if (used.n) throw Object.assign(new Error("This product is in orders: archive it instead."), { status: 409 });
   await db.batch([
+    db.prepare(`DELETE FROM stock_moves WHERE product_id = ?`).bind(id),
     db.prepare(`DELETE FROM images WHERE product_id = ?`).bind(id),
     db.prepare(`DELETE FROM products WHERE id = ?`).bind(id),
   ]);
@@ -529,7 +608,9 @@ export async function createOrder(db, items, form, deliveryFee = null, token = n
       db.prepare(`INSERT INTO order_items (order_id, product_id, name, price, qty) SELECT id, ?, ?, ?, ? FROM orders WHERE ref = ?`)
         .bind(product.id, product.name, product.price, qty, ref)
     );
+    stmts.push(db.prepare(`INSERT INTO stock_moves (product_id, change, reason, ref, user_email) VALUES (?, ?, 'order', ?, 'store')`).bind(product.id, -qty, ref));
   }
+  stmts.push(db.prepare(`INSERT INTO order_events (order_id, kind, to_status, note, user_email) SELECT id, 'created', 'nouvelle', 'Placed on the website', 'store' FROM orders WHERE ref = ?`).bind(ref));
   try {
     await db.batch(stmts);
   } catch (e) {
@@ -552,7 +633,8 @@ export async function getOrder(db, ref) {
 
 export async function listOrders(db, { status, q } = {}) {
   const where = [], args = [];
-  if (status && ORDER_STATUSES.includes(status)) { where.push("status = ?"); args.push(status); }
+  const list = String(status || "") === "open" ? OPEN_STATUSES : String(status || "").split(",").filter((x) => ORDER_STATUSES.includes(x));
+  if (list.length) { where.push(`status IN (${list.map(() => "?").join(",")})`); args.push(...list); }
   if (q) { where.push("(ref LIKE ? OR customer_name LIKE ? OR phone LIKE ? OR city LIKE ?)"); args.push(...Array(4).fill(`%${q}%`)); }
   const { results } = await db
     .prepare(`SELECT * FROM orders ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY id DESC LIMIT 300`)
@@ -597,14 +679,59 @@ export async function stats(db) {
   };
 }
 
-export async function setOrderStatus(db, id, status) {
+// Moves an order. `expect` (the status the screen showed) stops a double click or a second person from applying
+// a move twice; `who` and `reason` go to the order's timeline. Stock follows: cancelling or a parcel coming back
+// puts the items back; re-opening a cancelled order takes them again, refused if a unit was sold in between.
+// Today page: what needs someone now, the order pipeline, and sales with stated definitions.
+// days = sales window. Cash collected counts only orders whose cash reached the shop (payment « reçu »).
+export async function today(db, days = 30) {
+  const d = Math.max(1, Math.min(366, +days || 30));
+  const [byStatus, waiting, sales, perDay, placed, cancelled, lowStock, usedNoPhotos, notInspected, alerts, buyins, reviews, recent, delivered7] = await db.batch([
+    db.prepare(`SELECT status, COUNT(*) AS n FROM orders GROUP BY status`),
+    db.prepare(`SELECT ref, created_at FROM orders WHERE status = 'nouvelle' ORDER BY id LIMIT 5`),
+    db.prepare(`SELECT COALESCE(SUM(COALESCE(total, price)),0) AS cash, COUNT(*) AS n FROM orders WHERE payment_status = 'reçu' AND cash_received_at >= datetime('now', ?)`).bind(`-${d} days`),
+    db.prepare(`SELECT date(cash_received_at) AS day, COALESCE(SUM(COALESCE(total, price)),0) AS cash FROM orders WHERE payment_status = 'reçu' AND cash_received_at >= datetime('now', '-30 days') GROUP BY day ORDER BY day`),
+    db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE created_at >= datetime('now', ?)`).bind(`-${d} days`),
+    db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'annulée' AND created_at >= datetime('now', ?)`).bind(`-${d} days`),
+    db.prepare(`SELECT id, brand, name, stock FROM products WHERE active = 1 AND archived_at IS NULL AND condition != 'occasion' AND stock <= 2 ORDER BY stock, name LIMIT 8`),
+    db.prepare(`SELECT COUNT(*) AS n FROM products p WHERE p.archived_at IS NULL AND p.condition = 'occasion' AND p.stock > 0 AND (p.demo = 1 OR (SELECT COUNT(*) FROM images i WHERE i.product_id = p.id AND (i.credit IS NULL OR i.credit = '')) = 0)`),
+    db.prepare(`SELECT COUNT(*) AS n FROM products WHERE archived_at IS NULL AND condition = 'occasion' AND stock > 0 AND (inspection IS NULL OR inspection = '')`),
+    db.prepare(`SELECT COUNT(*) AS n FROM stock_alerts a JOIN products p ON p.id = a.product_id WHERE a.notified_at IS NULL AND p.stock > 0`),
+    db.prepare(`SELECT COUNT(*) AS n FROM sell_requests WHERE status = 'new'`),
+    db.prepare(`SELECT COUNT(*) AS n FROM reviews WHERE status = 'pending'`),
+    db.prepare(`SELECT created_at, user_email, action, detail FROM audit_log ORDER BY id DESC LIMIT 8`),
+    db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'livrée' AND id IN (SELECT order_id FROM order_events WHERE to_status = 'livrée' AND created_at >= datetime('now','-7 days'))`),
+  ]);
+  const first = (r) => r.results[0] || {};
+  return {
+    byStatus: Object.fromEntries(byStatus.results.map((r) => [r.status, r.n])),
+    waiting: waiting.results,
+    days: d,
+    sales: { cash: first(sales).cash, delivered: first(sales).n, placed: first(placed).n, cancelled: first(cancelled).n },
+    perDay: perDay.results,
+    lowStock: lowStock.results,
+    usedNoPhotos: first(usedNoPhotos).n,
+    notInspected: first(notInspected).n,
+    alerts: first(alerts).n,
+    buyins: first(buyins).n,
+    reviews: first(reviews).n,
+    recent: recent.results,
+    delivered7: first(delivered7).n,
+  };
+}
+
+export async function setOrderStatus(db, id, status, { expect = null, reason = "", who = "" } = {}) {
   if (!ORDER_STATUSES.includes(status)) throw new Error("Unknown status");
   const order = await db.prepare(`SELECT * FROM orders WHERE id = ?`).bind(id).first();
   if (!order) throw new Error("Order not found");
+  if (expect && expect !== order.status)
+    throw Object.assign(new Error(`This order is already « ${order.status} » (someone changed it). Reload to see it.`), { status: 409 });
+  if (status === order.status) return;
+  if (!(ORDER_MOVES[order.status] || []).includes(status))
+    throw Object.assign(new Error(`An order can't go from « ${order.status} » to « ${status} ».`), { status: 409 });
   const items = await orderItems(db, order);
-  const reopening = status !== "annulée" && order.status === "annulée";
-  // Re-opening a cancelled order takes its items out of stock again. If one was sold since,
-  // re-opening would put two live orders on one unit (a unique used item sold twice): refuse.
+  const reopening = order.status === "annulée";
+  const giveBack = status === "annulée" || status === "retournée";
   if (reopening) {
     for (const it of items) {
       if (!it.product_id) continue;
@@ -613,28 +740,112 @@ export async function setOrderStatus(db, id, status) {
         throw Object.assign(new Error(`Can't reopen this order: "${it.name}" is no longer in stock (it was sold again after the cancellation).`), { status: 409 });
     }
   }
-  const stmts = [db.prepare(`UPDATE orders SET status = ? WHERE id = ?`).bind(status, id)];
-  // Give items back to stock when cancelling (and take them again if un-cancelled).
+  // The status only changes if it is still what we read (two people moving the same order at once).
+  const stmts = [db.prepare(`UPDATE orders SET status = ? WHERE id = ? AND status = ?`).bind(status, id, order.status), db.prepare(`INSERT INTO guard (x) SELECT NULL WHERE changes() = 0`)];
   for (const it of items) {
     if (!it.product_id) continue;
-    if (status === "annulée" && order.status !== "annulée")
+    if (giveBack) {
       stmts.push(db.prepare(`UPDATE products SET stock = stock + ? WHERE id = ?`).bind(it.qty, it.product_id));
+      stmts.push(db.prepare(`INSERT INTO stock_moves (product_id, change, reason, ref, user_email) VALUES (?, ?, ?, ?, ?)`).bind(it.product_id, it.qty, status === "annulée" ? "cancelled" : "returned", order.ref, who || null));
+    }
     if (reopening) {
       // Same guard as checkout: if the stock ran out in between, the whole batch fails and nothing changes.
       stmts.push(db.prepare(`UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?`).bind(it.qty, it.product_id, it.qty));
       stmts.push(db.prepare(`INSERT INTO guard (x) SELECT NULL WHERE changes() = 0`));
+      stmts.push(db.prepare(`INSERT INTO stock_moves (product_id, change, reason, ref, user_email) VALUES (?, ?, 'reopened', ?, ?)`).bind(it.product_id, -it.qty, order.ref, who || null));
     }
   }
+  stmts.push(db.prepare(`INSERT INTO order_events (order_id, kind, from_status, to_status, note, user_email) VALUES (?, 'status', ?, ?, ?, ?)`).bind(id, order.status, status, String(reason || "").slice(0, 300) || null, who || null));
   // A delivered order gets a private link the customer can use to leave a review.
   if (status === "livrée" && !order.review_token)
     stmts.push(db.prepare(`UPDATE orders SET review_token = ? WHERE id = ?`).bind(reviewToken(), id));
   try {
     await db.batch(stmts);
   } catch (e) {
-    if (reopening) throw Object.assign(new Error("Can't reopen this order: an item went out of stock while saving. Nothing was changed."), { status: 409 });
+    if (/NOT NULL|constraint/i.test(String(e.message || e)))
+      throw Object.assign(new Error(reopening ? "Can't reopen this order: an item went out of stock while saving. Nothing was changed." : "This order changed while saving. Reload to see it; nothing was changed."), { status: 409 });
     throw e;
   }
   await bump(db);
+}
+
+// Cash on delivery: pending → collected by the courier → received by the shop. Only for a delivered order.
+export async function setPayment(db, id, payment, who = "") {
+  if (!PAYMENT_STATUSES.includes(payment)) throw new Error("Unknown payment status");
+  const order = await db.prepare(`SELECT * FROM orders WHERE id = ?`).bind(id).first();
+  if (!order) throw new Error("Order not found");
+  if (payment !== "attente" && order.status !== "livrée") throw Object.assign(new Error("Record the cash once the order is delivered."), { status: 409 });
+  if ((order.payment_status || "attente") === payment) return;
+  await db.batch([
+    db.prepare(`UPDATE orders SET payment_status = ?, cash_received_at = CASE WHEN ? = 'reçu' THEN datetime('now') ELSE NULL END WHERE id = ?`).bind(payment, payment, id),
+    db.prepare(`INSERT INTO order_events (order_id, kind, from_status, to_status, user_email) VALUES (?, 'payment', ?, ?, ?)`).bind(id, order.payment_status || "attente", payment, who || null),
+  ]);
+}
+
+// A call, an internal note, or the courier and tracking number.
+export async function addOrderEvent(db, id, kind, note, who = "") {
+  if (!["note", "call"].includes(kind)) throw new Error("Unknown event");
+  const text = String(note || "").trim().slice(0, 500);
+  if (!text) throw new Error("Write something first");
+  await db.prepare(`INSERT INTO order_events (order_id, kind, note, user_email) VALUES (?, ?, ?, ?)`).bind(id, kind, text, who || null).run();
+}
+export async function setDelivery(db, id, { courier = "", tracking = "" }, who = "") {
+  const c = String(courier || "").trim().slice(0, 60), t = String(tracking || "").trim().slice(0, 80);
+  await db.batch([
+    db.prepare(`UPDATE orders SET courier = ?, tracking = ? WHERE id = ?`).bind(c || null, t || null, id),
+    db.prepare(`INSERT INTO order_events (order_id, kind, note, user_email) VALUES (?, 'delivery', ?, ?)`).bind(id, [c && `Courier: ${c}`, t && `Tracking: ${t}`].filter(Boolean).join(" · ") || "Courier cleared", who || null),
+  ]);
+}
+export async function orderDetail(db, id) {
+  const o = await db.prepare(`SELECT * FROM orders WHERE id = ?`).bind(id).first();
+  if (!o) return null;
+  const [items, events] = await Promise.all([
+    orderItems(db, o),
+    db.prepare(`SELECT * FROM order_events WHERE order_id = ? ORDER BY id`).bind(id).all(),
+  ]);
+  o.items = items;
+  o.events = events.results;
+  // Same phone, other orders: a double order, or a customer with history.
+  const digits = String(o.phone || "").replace(/\D/g, "").replace(/^212/, "0");
+  const { results } = await db.prepare(`SELECT id, ref, status, total, price, created_at FROM orders WHERE id != ? AND replace(replace(replace(replace(phone,' ',''),'.',''),'-',''),'+212','0') IN (?, ?) ORDER BY id DESC LIMIT 10`).bind(id, digits, "212" + digits.slice(1)).all();
+  o.others = results;
+  return o;
+}
+
+// ---------- Stock ----------
+// Every stock change has a reason and a row in stock_moves. Stock can't go below zero.
+export const STOCK_REASONS = { received: "Received", correction: "Count correction", damaged: "Damaged or lost", return: "Back to stock" };
+export async function adjustStock(db, id, change, reason, note = "", who = "") {
+  change = Math.trunc(+change);
+  if (!change) throw new Error("Enter a change, e.g. +5 or -1");
+  if (!STOCK_REASONS[reason]) throw new Error("Choose a reason");
+  const p = await db.prepare(`SELECT stock FROM products WHERE id = ?`).bind(id).first();
+  if (!p) throw new Error("Product not found");
+  try {
+    await db.batch([
+      db.prepare(`UPDATE products SET stock = stock + ?, updated_at = datetime('now'), version = COALESCE(version, 0) + 1,
+        restocked_at = CASE WHEN stock <= 0 AND stock + ? > 0 THEN datetime('now') ELSE restocked_at END WHERE id = ? AND stock + ? >= 0`).bind(change, change, id, change),
+      db.prepare(`INSERT INTO guard (x) SELECT NULL WHERE changes() = 0`),
+      db.prepare(`INSERT INTO stock_moves (product_id, change, reason, note, user_email) VALUES (?, ?, ?, ?, ?)`).bind(id, change, reason, String(note || "").slice(0, 200) || null, who || null),
+    ]);
+  } catch (e) {
+    if (/NOT NULL|constraint/i.test(String(e.message || e))) throw Object.assign(new Error(`Stock can't go below zero (${p.stock} available).`), { status: 409 });
+    throw e;
+  }
+  await bump(db);
+  return db.prepare(`SELECT stock FROM products WHERE id = ?`).bind(id).first();
+}
+export async function stockView(db) {
+  const { results } = await db.prepare(`SELECT p.id, p.name, p.brand, p.condition, p.category, p.stock, p.active, p.price, p.archived_at,
+      (SELECT COALESCE(SUM(oi.qty), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.product_id = p.id AND o.status IN ('nouvelle','confirmée','expédiée','échec')) AS in_orders,
+      (SELECT COUNT(*) FROM stock_alerts a WHERE a.product_id = p.id AND a.notified_at IS NULL) AS waiting
+    FROM products p WHERE p.archived_at IS NULL ORDER BY p.active DESC, p.stock ASC, p.name`).all();
+  return results;
+}
+export async function stockMoves(db, productId = 0, limit = 100) {
+  const { results } = await db.prepare(`SELECT m.*, p.name, p.brand FROM stock_moves m LEFT JOIN products p ON p.id = m.product_id ${productId ? "WHERE m.product_id = ?" : ""} ORDER BY m.id DESC LIMIT ?`)
+    .bind(...(productId ? [productId, limit] : [limit])).all();
+  return results;
 }
 
 function reviewToken() {

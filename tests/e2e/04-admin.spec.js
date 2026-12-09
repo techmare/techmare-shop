@@ -5,7 +5,7 @@ import { adminApi, productBySlug, priceRe } from "./helpers.js";
 const SLUG = "godox-panneau-led-sl60w";
 
 async function save(p, changes) {
-  const r = await adminApi("PUT", `/products/${p.id}`, { ...p, ...changes, images: undefined });
+  const r = await adminApi("PUT", `/products/${p.id}`, { ...p, ...changes, version: undefined, images: undefined });
   expect(r.status, JSON.stringify(r.data)).toBe(200);
   return r.data;
 }

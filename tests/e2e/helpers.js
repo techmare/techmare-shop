@@ -54,3 +54,20 @@ export const priceRe = (n) => new RegExp(String(n).replace(/\B(?=(\d{3})+(?!\d))
 // A fresh phone per order keeps the store's "2 open orders per phone" rule out of the way.
 let n = 0;
 export const freshPhone = () => `06${String(Date.now() % 1e6).padStart(6, "0")}${String(++n % 100).padStart(2, "0")}`;
+
+// The order row for a reference, from the backoffice API.
+export async function orderByRef(ref) {
+  const { data } = await adminApi("GET", `/orders?q=${ref}`);
+  return data.find((o) => o.ref === ref);
+}
+
+// A browser page signed in to the backoffice as the owner.
+export async function adminPage(browser) {
+  const { cookie } = adminState();
+  const context = await browser.newContext({ baseURL: BASE });
+  await context.addCookies(cookie.split(/;\s*/).map((c) => {
+    const i = c.indexOf("=");
+    return { name: c.slice(0, i), value: c.slice(i + 1), url: BASE.replace("http:", "https:") + "/", secure: true };
+  }));
+  return { context, page: await context.newPage() };
+}

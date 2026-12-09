@@ -8,7 +8,7 @@ async function usedProduct(category) {
   if (!p) throw new Error(`No used ${category || ""} product in the demo catalogue`);
   return p;
 }
-const save = (p, changes) => adminApi("PUT", `/products/${p.id}`, { ...p, ...changes, images: undefined });
+const save = (p, changes) => adminApi("PUT", `/products/${p.id}`, { ...p, ...changes, version: undefined, images: undefined });
 const ref = (p) => `TM-U${String(p.id).padStart(4, "0")}`;
 
 test("an inspection saved in the backoffice shows on the product page, defects included", async ({ page }) => {
