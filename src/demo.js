@@ -81,7 +81,7 @@ export async function loadDemo(env, origin, batch = 2) {
     for (const key of d.imgs) {
       images.push({ data: await asset(env, origin, `/demo/${key}.webp`), thumb: await asset(env, origin, `/demo/${key}-t.webp`), mid: await asset(env, origin, `/demo/${key}-m.webp`), mime: "image/webp" });
     }
-    const p = await createProduct(env.DB, { ...d, stock: d.stock ?? 1, active: true, images });
+    const p = await createProduct(env.DB, { ...d, stock: d.stock ?? 1, active: true, images }, { gate: false });
     await env.DB.prepare(`UPDATE products SET demo = 1 WHERE id = ?`).bind(p.id).run();
     added++;
   }

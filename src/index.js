@@ -1018,6 +1018,33 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   if (path === "/stats" && method === "GET") return json(await db.stats(DB));
   if (path === "/today" && method === "GET") return json(await db.today(DB, +url.searchParams.get("days") || 30));
 
+  // --- used units ---
+  const wUsed = +(env.WARRANTY_USED_MONTHS || 12) || 12;
+  if (path === "/units" && method === "GET") return json(await db.listUnits(DB, wUsed));
+  if (path === "/units" && method === "POST") {
+    NAV.at = 0;
+    const id = await db.intakeUnit(DB, body);
+    await log("unit.intake", `TM-U${String(id).padStart(4, "0")} ${String(body.brand || "")} ${String(body.name || "")}`.slice(0, 200));
+    return json({ id });
+  }
+  if ((m = path.match(/^\/units\/(\d+)$/)) && method === "GET") {
+    const u = await db.getUnit(DB, +m[1], wUsed);
+    if (!u) throw new HttpError(404, "Unit not found");
+    return json(u);
+  }
+  if ((m = path.match(/^\/units\/(\d+)$/)) && method === "PATCH") {
+    NAV.at = 0;
+    await db.updateUnit(DB, +m[1], body);
+    await log("unit.updated", `TM-U${String(m[1]).padStart(4, "0")} · ${Object.keys(body).filter((k) => k !== "version").join(", ")}`);
+    return json(await db.getUnit(DB, +m[1], wUsed));
+  }
+  if ((m = path.match(/^\/units\/(\d+)\/publish$/)) && method === "POST") {
+    NAV.at = 0;
+    await db.publishUnit(DB, +m[1], !!body.on);
+    await log(body.on ? "unit.published" : "unit.unpublished", `TM-U${String(m[1]).padStart(4, "0")}`);
+    return json(await db.getUnit(DB, +m[1], wUsed));
+  }
+
   // --- stock ---
   if (path === "/stock" && method === "GET") return json({ products: await db.stockView(DB), reasons: db.STOCK_REASONS });
   if (path === "/stock/moves" && method === "GET") return json(await db.stockMoves(DB, +url.searchParams.get("product") || 0, Math.min(500, +url.searchParams.get("limit") || 100)));
