@@ -149,7 +149,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .notice, .error, .added { padding: var(--s3) var(--s4); margin: var(--s3) 0; font-size: var(--t-small); }
 .notice { background: var(--surface); border: 1px solid var(--rule-faint); }
 .error { background: var(--danger-bg); color: var(--danger); font-weight: 600; }
-.added { background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+.added { background: var(--ok-bg); color: var(--fg); border-left: 3px solid var(--ok); font-weight: 600; }
 .added a { color: inherit; }
 .empty { padding: var(--s7) var(--s4); text-align: center; color: var(--fg-muted); }
 .center { text-align: center; justify-content: center; }
@@ -649,12 +649,6 @@ form.buy { display: grid; grid-template-columns: 1fr 1.3fr; gap: var(--s2); }
 /* Answers, one section per question */
 .qa { display: grid; gap: var(--s3); padding-top: var(--s4); border-top: 1px solid var(--line); }
 .qa > h2 { font-size: var(--fs-xs); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
-.facts li { display: grid; gap: 2px; padding: var(--s3); border-radius: var(--r-s); background: var(--sheet); border: 1px solid var(--line); }
-.facts b { order: -1; font-size: var(--fs-l); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
-.facts span { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
-.facts li.acc b { color: var(--verified); }
-@media (min-width: 560px) { .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .compat { margin: 0; padding: var(--s3) var(--s4); border-radius: var(--r); background: var(--sheet); border: 1px solid var(--line); font-size: var(--fs-s); }
 .compat small { display: block; color: var(--muted); margin-top: 4px; }
 .cond-report { background: var(--surface); border: 1px solid var(--rule); overflow: hidden; }
@@ -1026,6 +1020,85 @@ body:has(.eh-close) main { padding-bottom: 0; }
   .eh-close-grid p { margin-top: 20px; font-size: 16px; }
   .eh-btn-ghost { display: flex; justify-content: center; margin-top: 24px; }
 }
+
+/* ---------- 18. Shopping pages in the contact-sheet language (Phase 5) ---------- */
+/* Listing pages: a plate, then the title and its note on the 12-column grid */
+.list-intro { padding: var(--s6) 0 var(--s5); }
+.list-intro .eh-plate { margin: 0 0 var(--s6); max-width: none; font-size: var(--t-annot); color: var(--fg-muted); }
+.li-grid { display: grid; gap: var(--s3) 24px; align-items: baseline; }
+.list-intro h1 { font-size: clamp(34px, 4.4vw, 56px); font-stretch: 112%; font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+.list-intro .li-grid p, .list-intro > p { margin: 0; color: var(--fg-muted); font-size: 15px; line-height: 1.5; max-width: 46ch; }
+@media (min-width: 820px) { .li-grid { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); } }
+.list-head { border-bottom-color: var(--rule); }
+.list-title { font-family: var(--f-mono); font-size: var(--t-annot) !important; font-weight: 400; letter-spacing: var(--ls-annot); text-transform: uppercase; color: var(--fg-muted); }
+.filters-form label { font-family: var(--f-mono); font-weight: 400; }
+.filters-form select { font-family: var(--f-sans); }
+.filters-panel summary { border-radius: 0; border-width: 1px; }
+.list-head .filters-panel[open] .filters-form { border-radius: 0; }
+.sold-row > h2, .similar > h2, .rail-sec h2, .sys-group-head h2 { font-size: var(--t-h3); }
+.sold-row, .similar { padding-top: var(--s4); border-top: 1px solid var(--rule); }
+
+/* Product page: framed photo with its frame id, numbered answers */
+@media (min-width: 900px) {
+  .product .media { padding: var(--crop-off); }
+  .p-frame { margin-top: calc(var(--crop-off) + var(--s3)); }
+}
+@media (max-width: 899px) { .vf-frame.crop::after { display: none; } .p-frame { margin: var(--s3) var(--s4) 0; } }
+.vf-frame .gallery { border-radius: 0; }
+.p-head { gap: var(--s2); }
+.brand-name.annot { text-decoration: none; color: var(--fg-muted); }
+.details h1 { font-size: clamp(30px, 3.4vw, 44px); font-stretch: 112%; font-weight: 700; letter-spacing: -.02em; line-height: 1.02; }
+.h1-mount { font-family: var(--f-mono); font-size: var(--t-annot); font-weight: 400; letter-spacing: var(--ls-annot); text-transform: uppercase; font-stretch: 100%; }
+.p-lead { margin: var(--s2) 0 0; }
+.pricebox { border-top-color: var(--rule); border-bottom-color: var(--rule-soft); }
+.row.big .price { font-size: var(--t-price); font-weight: 700; }
+.details { counter-reset: qa; }
+.qa { border-top: var(--hair) solid var(--rule); padding-top: var(--s3); gap: var(--s4); }
+.qa > h2, .cond-report > h2 { font-family: var(--f-mono); font-size: var(--t-annot) !important; font-weight: 400; letter-spacing: var(--ls-annot); text-transform: uppercase; color: var(--fg); font-stretch: 100%; }
+.qa > h2::before, .cond-report > h2::after { counter-increment: qa; content: counter(qa, decimal-leading-zero) " — "; }
+.cond-report > h2::after { order: -1; }
+.cond-report > h2 { color: var(--fg-inverse); }
+.facts.spec-rows { margin: 0; }
+.trust svg { color: var(--fg); }
+.trust b { font-weight: 600; }
+.wa-ask, .compat, .trade-in, .sold-box, .spec-sheet, .desc .incl { border-radius: 0; }
+.spec-sheet summary { font-family: var(--f-mono); font-size: var(--t-annot); font-weight: 400; letter-spacing: var(--ls-annot); text-transform: uppercase; }
+.spec-sheet th { font-family: var(--f-mono); font-size: var(--t-annot); font-weight: 400; letter-spacing: var(--ls-annot); text-transform: uppercase; }
+.kit-img, .thumbs a, .line-img, .s-img, .cmp-prod img { border-radius: 0; }
+.kit form button, .quick-add button, .stepper, .line-qty button:not(.link), .sheet-close, .drawer-x { border-radius: 0; }
+.buybar { background: var(--bg); border-top: var(--hair) solid var(--rule); backdrop-filter: none; }
+
+/* Compare */
+.cmp-table thead th { border-bottom: 1px solid var(--rule); }
+.cmp-table tbody th { font-family: var(--f-mono); font-size: var(--t-annot); font-weight: 400; letter-spacing: var(--ls-annot); text-transform: uppercase; }
+.cmp-tray { border-radius: 0; }
+.cmp-tray a { border-radius: 0; }
+
+/* Basket and checkout: numbered steps, a white order sheet */
+.step-h { font-size: var(--t-h3); }
+.step-h::before { content: attr(data-n) " —"; width: auto; height: auto; border-radius: 0; background: none; color: var(--fg); font-family: var(--f-mono); font-size: var(--t-annot); font-weight: 400; letter-spacing: var(--ls-annot); }
+.order { border-radius: 0; background: var(--surface); border: 1px solid var(--rule); }
+.order > button[type=submit] { flex-direction: column; }
+.lines { border-top: 1px solid var(--rule); }
+.line { border-bottom-color: var(--rule-soft); }
+.cart-reassure svg { color: var(--fg); }
+.ref-box, .recap, .thanks .check { border-radius: 0; }
+.ref-box b { font-family: var(--f-mono); font-weight: 400; letter-spacing: .04em; }
+.empty-cart p { font-family: var(--f-serif); font-style: italic; font-size: var(--t-serif); color: var(--fg); }
+
+/* Info pages, FAQ, notes (guides) */
+.info-page h1 { font-stretch: 112%; font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+.info-page h2 { padding-top: var(--s3); border-top: 1px solid var(--rule); font-size: var(--t-h3); }
+.info-page.guide h1 { font-family: var(--f-serif); font-weight: 400; font-stretch: 100%; letter-spacing: 0; font-size: clamp(40px, 5vw, 64px); line-height: 1.02; }
+.info-page .intro { font-size: var(--t-lead); color: var(--fg); }
+
+.faq details { border-bottom-color: var(--rule-soft); }
+.faq summary { font-weight: 600; }
+.faq h2, .faq-cat { font-family: var(--f-mono); }
+.guide-card, .infocard, .grades, .info-cta, .search-end, .intent-note, .notice, .promo, .review, .sys-tile { border-radius: 0; }
+.guide-card b { font-family: var(--f-serif); font-weight: 400; font-size: 28px; line-height: 1.1; }
+.track-now { color: var(--fg); }
+.search.big input { border-radius: 0; }
 
 /* ---------- 16. Internal design-system showcase (/admin/design) ---------- */
 .ds { display: grid; gap: var(--s8); padding: var(--s7) 0; }
