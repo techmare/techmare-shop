@@ -163,6 +163,15 @@ const SCHEMA = [
     created_at TEXT DEFAULT (datetime('now'))
   )`,
   `CREATE INDEX IF NOT EXISTS idx_stock_moves ON stock_moves(product_id, id)`,
+  // Published versions of the homepage, notes and pages, to see who published what and restore an older one.
+  `CREATE TABLE IF NOT EXISTS revisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    data TEXT NOT NULL,
+    user_email TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_revisions ON revisions(kind, id)`,
   `CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER,
@@ -183,7 +192,7 @@ export const IMAGE_MIMES = ["image/webp", "image/jpeg", "image/png"];
 let ready = false;
 // Bump SCHEMA_VERSION whenever the setup below changes (new table, column, index or one-time migration).
 // A database already at this version skips the whole setup: one query on a fresh instance instead of ~25.
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 let setup = null;
 export function ensureSchema(db) {
   if (ready) return Promise.resolve();
@@ -242,6 +251,7 @@ async function runSetup(db) {
   await addColumn(db, "products", "accessories", "TEXT");
   await addColumn(db, "products", "grade_reason", "TEXT");
   await addColumn(db, "products", "unit_status", "TEXT");
+  await addColumn(db, "users", "recovery", "TEXT");
   // Once: orders delivered before payment was tracked are counted as paid (that is how the dashboard counted them).
   const migPay = await db.prepare(`SELECT value FROM settings WHERE key = 'mig_payment'`).first();
   if (!migPay) {

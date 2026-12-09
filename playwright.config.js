@@ -23,7 +23,7 @@ export default defineConfig({
   ],
   webServer: {
     // Fresh state every run: the persisted database lives in .wrangler/e2e and is wiped first.
-    command: `rm -rf .wrangler/e2e && npx wrangler dev --local --port ${PORT} --persist-to .wrangler/e2e --var SETUP_KEY:${SETUP_KEY} --show-interactive-dev-session=false`,
+    command: `rm -rf .wrangler/e2e && npx wrangler dev --local --port ${PORT} --persist-to .wrangler/e2e --var SETUP_KEY:${SETUP_KEY} --var REQUIRE_2FA:admin --show-interactive-dev-session=false`,
     url: `${BASE}/robots.txt`,
     timeout: 120_000,
     reuseExistingServer: false,

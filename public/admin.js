@@ -42,7 +42,9 @@ let auditShown = 40, auditSec = false;
 let todayDays = 30;
 let stockPick = 0;
 const tabsEl = document.getElementById("tabs");
-const isOwner = user.role === "owner";
+// What this role may do (src/roles.js). The server checks every call; this only hides what can't be used.
+const PERM = new Set(user.perms || []);
+const may = (p) => PERM.has(p);
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (n) => (n == null ? "" : Number(n).toLocaleString("en-US"));
@@ -82,19 +84,19 @@ function toast(msg, bad) {
 
 // ---------- Navigation: sidebar groups; #page or #page/id in the address ----------
 const NAV = [
-  ["", [["today", "Today", showToday]]],
-  ["Sell", [["orders", "Orders", showOrders], ["reviews", "Reviews", showReviews]]],
-  ["Stock", [["products", "Products", showProducts], ["units", "Used units", showUnits], ["inventory", "Inventory", showInventory], ["buyins", "Buy-ins", showBuyins]]],
-  ...(isOwner ? [["Storefront", [["storefront", "Homepage", showStorefront]]]] : []),
-  ...(isOwner ? [["Insight", [["audit", "Activity log", showAudit]]]] : []),
-  ["Settings", [...(isOwner ? [["settings", "Commerce", showSettings], ["team", "Team", showTeam]] : []), ["security", "My security", showSecurity]]],
-];
+  ["", [["today", "Today", showToday, may("orders") || may("products") || may("units")]]],
+  ["Sell", [["orders", "Orders", showOrders, may("orders")], ["reviews", "Reviews", showReviews, may("reviews")]]],
+  ["Stock", [["products", "Products", showProducts, may("products")], ["units", "Used units", showUnits, may("units")], ["inventory", "Inventory", showInventory, may("products")], ["buyins", "Buy-ins", showBuyins, may("buyins")]]],
+  ["Storefront", [["storefront", "Homepage", showStorefront, may("content")], ["notes", "Notes", showNotes, may("content")], ["pages", "Pages", showPages, may("content")]]],
+  ["Insight", [["audit", "Activity log", showAudit, may("audit")]]],
+  ["Settings", [["settings", "Commerce", showSettings, may("commerce")], ["team", "Team & roles", showTeam, may("team")], ["security", "My security", showSecurity, true]]],
+].map(([g, items]) => [g, items.filter((x) => x[3])]).filter(([, items]) => items.length);
 const TABS = NAV.flatMap(([, items]) => items);
 // Pages reached from another page (not in the sidebar): they light up their parent.
-const SUB = { order: ["orders", (id) => showOrderDetail(+id)], unit: ["units", (id) => showUnit(+id)], intake: ["units", () => showIntake()], search: ["today", (q) => showSearch(decodeURIComponent(q || ""))], dashboard: ["today", () => showToday()] };
+const SUB = { order: ["orders", (id) => showOrderDetail(+id)], unit: ["units", (id) => showUnit(+id)], intake: ["units", () => showIntake()], search: ["today", (q) => showSearch(decodeURIComponent(q || ""))], dashboard: ["today", () => showToday()], note: ["notes", (slug) => showNote(slug)] };
 
 function go(target) {
-  const [page, arg] = String(target || "today").split("/");
+  const [page, arg] = String(target || TABS[0][0]).split("/");
   const sub = SUB[page];
   const t = TABS.find((x) => x[0] === page) || (sub ? TABS.find((x) => x[0] === sub[0]) : null) || TABS[0];
   tabsEl.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t[0]));
@@ -107,13 +109,17 @@ function go(target) {
 if (user.must_change) {
   tabsEl.closest(".ops-side").hidden = true;
   showForcedPassword();
+} else if (user.need_2fa) {
+  // Owner and admin accounts can't do anything until two-step sign-in is on (the server refuses it too).
+  tabsEl.closest(".ops-side").hidden = true;
+  showSecurity();
 } else {
   tabsEl.innerHTML = NAV.map(([g, items]) => `${g ? `<p class="ng">${g}</p>` : ""}${items.map(([k, label]) => `<button data-tab="${k}"><span>${label}</span><span class="badge" hidden></span></button>`).join("")}`).join("");
   tabsEl.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.tab)));
-  go(location.hash.slice(1) || "today");
+  go(location.hash.slice(1) || TABS[0][0]);
   // A link to another page (e.g. /admin#orders from a Telegram alert) while the backoffice is already open.
   addEventListener("hashchange", () => { const t = location.hash.slice(1); if (t && t !== (history.state || "")) go(t); });
-  refreshBadges();
+  if (TABS.some((t) => t[0] === "today")) refreshBadges();
   const gs = document.getElementById("gsearch"), gq = document.getElementById("gq");
   gs.onsubmit = (e) => { e.preventDefault(); const q = gq.value.trim(); if (q) go("search/" + encodeURIComponent(q)); };
   // "/" focuses search from anywhere (not while typing in a field).
@@ -176,7 +182,7 @@ async function showToday() {
   </div>
   <div class="g3">
     <section class="k"><div class="kh"><h2>Stock to watch</h2><span class="m">New items, 2 or fewer</span></div>${t.lowStock.length ? tbl(["Product", "Left"], t.lowStock.map((p) => tr([`<a href="#" data-prod="${p.id}">${esc(p.brand ? p.brand + " " : "")}${esc(p.name)}</a>`, `<b class="${p.stock ? "wa" : "ba"}">${p.stock}</b>`], [1]))) : `<p class="empty">Nothing low.</p>`}</section>
-    <section class="k"><div class="kh"><h2>Recent activity</h2>${isOwner ? `<button class="linkbtn m" data-go="audit">Full log →</button>` : ""}</div><ul class="feed">${t.recent.map((r) => `<li><span class="m n">${when(r.created_at).split(", ")[1] || ""}</span><b>${esc((r.user_email || "store").split("@")[0])}</b><span>${esc(r.action)}${r.detail ? ` · ${esc(r.detail).slice(0, 90)}` : ""}</span></li>`).join("")}</ul></section>
+    ${t.recent.length ? `<section class="k"><div class="kh"><h2>Recent activity</h2>${may("audit") ? `<button class="linkbtn m" data-go="audit">Full log →</button>` : ""}</div><ul class="feed">${t.recent.map((r) => `<li><span class="m n">${when(r.created_at).split(", ")[1] || ""}</span><b>${esc((r.user_email || "store").split("@")[0])}</b><span>${esc(r.action)}${r.detail ? ` · ${esc(r.detail).slice(0, 90)}` : ""}</span></li>`).join("")}</ul></section>` : ""}
   </div>`;
   // Bar heights through the DOM (inline style attributes are blocked by the CSP).
   app.querySelectorAll(".bars [data-h]").forEach((el) => (el.style.height = el.dataset.h + "px"));
@@ -400,13 +406,13 @@ const PVIEWS = {
 const pnorm = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 async function showProducts() {
   const archived = productFilter.view === "archived";
-  const [all, arch] = await Promise.all([api("/products"), isOwner ? api("/products?archived=1") : []]);
+  const [all, arch] = await Promise.all([api("/products"), may("delete") ? api("/products?archived=1") : []]);
   if (archived) return showArchived(arch);
   const q = pnorm(productFilter.q);
   const products = all.filter(PVIEWS[productFilter.view][1]).filter((p) => !q || q.split(/\s+/).every((w) => pnorm(`${p.brand} ${p.name} ${categories[p.category]}`).includes(w)));
   app.innerHTML = `
     ${head("Stock / Products", "Products", `${all.length} products · ${all.filter((p) => p.active).length} on the store. Stock changes in Inventory.`, `<button class="b p" id="add">+ New product</button>`)}
-    ${isOwner ? `<div class="demo-bar">${products.some((p) => p.demo)
+    ${may("commerce") ? `<div class="demo-bar">${products.some((p) => p.demo)
       ? `<span class="muted">Demo products are online (tagged “demo”). Remove them before sharing the store.</span><span class="row-btns"><button class="mini wa" id="photo-finder">Find real photos</button><button class="mini" id="demo-add">Finish loading</button><button class="mini danger" id="demo-rm">Remove demo products</button></span>`
       : `<span class="muted">Want the store to look full while you photograph real stock?</span><button class="mini" id="demo-add">Add demo products</button>`}</div>` : ""}
     <div class="filters one"><input type="search" id="pq" placeholder="Search products…" value="${esc(productFilter.q)}" aria-label="Search products"></div>
@@ -501,7 +507,7 @@ function editProduct(p) {
     <label>Description<textarea name="description" rows="6" maxlength="4000" placeholder="Shown to customers in French: condition, what's included, warranty…">${esc(p.description)}</textarea></label>
     <label><span>Spec sheet <small>(one per line, “Label : value”, in French)</small></span><textarea name="specs" rows="5" maxlength="2000" placeholder="Capteur : plein format 33 Mpx&#10;Vidéo : 4K 60p 10 bits&#10;Monture : Sony E&#10;Poids : 658 g">${esc(p.specs || "")}</textarea></label>
     <div class="savebar"><button type="submit" id="save">${isNew ? "Publish" : "Save"}</button></div>
-    ${isNew ? "" : `<div class="row-btns"><button type="button" class="mini wa" id="one-photo">Find free photos</button><a class="mini" href="/p/${esc(p.slug)}" target="_blank">View page</a>${isOwner ? `<button type="button" class="mini danger" id="del">Archive…</button>` : ""}</div><p class="fine">Last saved ${when(p.updated_at || p.created_at)}.</p>`}
+    ${isNew ? "" : `<div class="row-btns"><button type="button" class="mini wa" id="one-photo">Find free photos</button><a class="mini" href="/p/${esc(p.slug)}" target="_blank">View page</a>${may("delete") ? `<button type="button" class="mini danger" id="del">Archive…</button>` : ""}</div><p class="fine">Last saved ${when(p.updated_at || p.created_at)}.</p>`}
   </form>`;
 
   const photos = app.querySelector("#photos");
@@ -778,9 +784,24 @@ async function showBuyins() {
 
 // ---------- Settings (owner): delivery fees ----------
 async function showSettings() {
-  const st = await api("/settings");
+  const [st, com] = await Promise.all([api("/settings"), api("/commerce")]);
   app.innerHTML = `
-  <div class="bar"><h2>Settings</h2></div>
+  ${head("Settings", "Commerce", "The rules customers read. Each change shows at once on every page that uses it: homepage, product pages, FAQ, delivery and warranty pages.")}
+  <form class="order" id="comf">
+    <h2>Delivery, returns, warranty, support</h2>
+    <div class="two">
+      <label><span>Delivery time <small>(French, e.g. 24 à 48 h)</small></span><input name="com_delay" maxlength="30" value="${esc(com.com_delay)}" required></label>
+      <label><span>WhatsApp hours <small>(optional, e.g. 7j/7, 9h à 21h)</small></span><input name="site_wa_hours" maxlength="60" value="${esc(com.site_wa_hours)}"></label>
+    </div>
+    <div class="two">
+      <label><span>Warranty, new gear (months)</span><input name="site_warranty_new" type="number" min="1" max="60" inputmode="numeric" value="${esc(com.site_warranty_new)}" required></label>
+      <label><span>Warranty, used gear (months)</span><input name="site_warranty_used" type="number" min="1" max="60" inputmode="numeric" value="${esc(com.site_warranty_used)}" required></label>
+    </div>
+    <label><span>Returns <small>(French · FAQ and « Livraison & retours »)</small></span><textarea name="com_returns" rows="3" maxlength="600" required>${esc(com.com_returns)}</textarea></label>
+    <label><span>Not covered by the warranty <small>(French · one per line · « Garantie » page)</small></span><textarea name="com_warranty_excl" rows="5" maxlength="800">${esc(com.com_warranty_excl)}</textarea></label>
+    <p class="fine left">Check returns and warranty wording against Moroccan consumer law (loi 31-08) before changing it.</p>
+    <button type="submit">Review and save…</button>
+  </form>
   <div class="order">
     <h2>Show in Google ${st.indexing ? `<span class="tag ok">On</span>` : `<span class="tag off">Hidden</span>`}</h2>
     <p class="fine left">${st.indexing
@@ -825,6 +846,15 @@ async function showSettings() {
     try { await api("/settings", { method: "PUT", body: { indexing: !st.indexing } }); toast(st.indexing ? "Hidden from Google" : "Visible to Google ✓"); showSettings(); }
     catch (e) { toast(e.message, true); }
   };
+  app.querySelector("#comf").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    const EN = { com_delay: "Delivery time", site_wa_hours: "WhatsApp hours", site_warranty_new: "Warranty, new", site_warranty_used: "Warranty, used", com_returns: "Returns text", com_warranty_excl: "Warranty exclusions" };
+    const changed = Object.keys(EN).filter((k) => String(body[k] ?? "").trim() !== String(com[k] ?? "").trim());
+    if (!changed.length) return toast("Nothing changed");
+    if (!confirm(`Save and show on the store at once?\n\n${changed.map((k) => "• " + EN[k]).join("\n")}`)) return;
+    try { await api("/commerce", { method: "PUT", body }); toast("Saved ✓"); showSettings(); } catch (err) { toast(err.message, true); }
+  };
   app.querySelector("#sf").onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));
@@ -836,8 +866,32 @@ async function showSettings() {
 }
 
 // ---------- Storefront (owner): homepage sections, hero, promo banner, featured products, links, business claims ----------
+// Homepage and page texts are saved as a draft; the store changes only when someone with « publish » publishes.
+const KEY_EN = { site_announce: "announcement", site_hero_title: "hero title", site_hero_text: "hero text", site_hero_product: "hero photo", site_featured: "featured products", site_sections: "sections", site_brands: "brand order", site_promo_on: "promo banner", site_promo_title: "promo heading", site_promo_text: "promo text", site_promo_cta: "promo button", site_promo_url: "promo link", site_promo_product: "promo photo", site_promo_from: "promo start", site_promo_to: "promo end", site_instagram: "Instagram", site_tiktok: "TikTok", site_new_note: "new gear note", site_founder_quote: "founder quote", site_founder_text: "founder text", site_founder_short: "founder text (phone)", site_about_title: "About title", site_about_intro: "About intro", site_about_offer: "About offer" };
+function draftBar(sf, again) {
+  const n = sf.changes.length;
+  const html = `<div class="k draftbar"><div class="kh"><h2>${n ? `Draft · ${n} change${n > 1 ? "s" : ""} not published` : "Everything is published"}</h2>
+    <div class="ph-act"><a class="b q" href="/?apercu=1" target="_blank" rel="noopener">Preview ↗</a>${n ? `<button type="button" class="b q" id="discard">Discard draft</button>` : ""}${n && sf.can_publish ? `<button type="button" class="b p" id="publish">Publish ${n} change${n > 1 ? "s" : ""}…</button>` : ""}</div></div>
+    <div class="kb">${n ? `<p class="m">Changed: ${sf.changes.map((k) => esc(KEY_EN[k] || k)).join(", ")}.${sf.can_publish ? "" : " Someone with the Owner, Admin or Content role publishes it."}</p>` : `<p class="m">Saving puts your changes in a draft. Nothing changes on the store until it is published.</p>`}
+    ${sf.history.length ? `<details><summary>Published versions (${sf.history.length})</summary><ul class="feed">${sf.history.map((h, i) => `<li><span class="m n">${when(h.created_at)}</span><b>${esc((h.user_email || "").split("@")[0])}</b><span>${i ? `<button type="button" class="linkbtn" data-restore="${h.id}">Put back in the draft</button>` : "current"}</span></li>`).join("")}</ul></details>` : ""}</div></div>`;
+  const bind = () => {
+    const d = app.querySelector("#discard"), p = app.querySelector("#publish");
+    if (d) d.onclick = async () => { if (!confirm("Throw away the draft? The store keeps what is published.")) return; await api("/storefront/draft", { method: "DELETE" }); toast("Draft discarded"); again(); };
+    if (p) p.onclick = async () => {
+      if (!confirm(`Publish to the store now?\n\n${sf.changes.map((k) => "• " + (KEY_EN[k] || k)).join("\n")}`)) return;
+      try { await api("/storefront/publish", { method: "POST" }); toast("Published ✓"); again(); } catch (e) { toast(e.message, true); }
+    };
+    app.querySelectorAll("[data-restore]").forEach((b) => (b.onclick = async () => {
+      if (!confirm("Put this older version in the draft? You can check it with Preview, then publish it.")) return;
+      await api(`/storefront/restore/${b.dataset.restore}`, { method: "POST" }); toast("Older version is now the draft"); again();
+    }));
+  };
+  return { html, bind };
+}
+
 async function showStorefront() {
-  const [{ values: v, sections }, products] = await Promise.all([api("/storefront"), api("/products")]);
+  const [sf, products] = await Promise.all([api("/storefront"), api("/products")]);
+  const { values: v, sections } = sf;
   const online = products.filter((p) => p.active);
   const withPhoto = online.filter((p) => p.cover);
   const label = (p) => `${p.brand ? p.brand + " " : ""}${p.name} · ${fmt(p.price)} DH${p.stock > 0 ? "" : " (sold out)"}`;
@@ -846,8 +900,9 @@ async function showStorefront() {
   const all = Object.keys(sections);
   let sec = order.concat(all.filter((k) => !order.includes(k))).map((k) => ({ k, on: order.includes(k) }));
   let featured = (v.site_featured || "").split(",").filter(Boolean).map(Number).filter((id) => online.some((p) => p.id === id));
-  app.innerHTML = `
-  <div class="bar"><h2>Storefront</h2><a class="mini" href="/" target="_blank" rel="noopener">View homepage</a></div>
+  const bar = draftBar(sf, showStorefront);
+  app.innerHTML = `${head("Storefront", "Homepage", "Sections, hero, featured products and banner. Founder and About texts are under Pages.")}
+  ${bar.html}
   <form id="sfm">
   <div class="order">
     <h2>Announcement bar</h2>
@@ -899,23 +954,15 @@ async function showStorefront() {
       <label><span>Instagram profile</span><input name="site_instagram" type="url" value="${esc(v.site_instagram)}" placeholder="https://www.instagram.com/…"></label>
       <label><span>TikTok profile</span><input name="site_tiktok" type="url" value="${esc(v.site_tiktok)}" placeholder="https://www.tiktok.com/@…"></label>
     </div>
-    <label><span>WhatsApp hours <small>(shown next to the number)</small></span><input name="site_wa_hours" maxlength="60" value="${esc(v.site_wa_hours)}" placeholder="e.g. 7j/7, 9h à 21h"></label>
-  </div>
-  <div class="order">
-    <h2>Warranty</h2>
-    <p class="fine left">The one place the warranty is set. Every page, the FAQ, product pages and the homepage use these numbers.</p>
-    <div class="two">
-      <label><span>New gear (months)</span><input name="site_warranty_new" type="number" min="1" max="60" inputmode="numeric" value="${esc(v.site_warranty_new)}"></label>
-      <label><span>Used gear (months)</span><input name="site_warranty_used" type="number" min="1" max="60" inputmode="numeric" value="${esc(v.site_warranty_used)}"></label>
-    </div>
   </div>
   <div class="order">
     <h2>New gear claim (French)</h2>
     <p class="fine left">Shown to customers only when filled in. Write only what is true for your business.</p>
     <label><span>New gear note <small>(product pages of new items)</small></span><input name="site_new_note" maxlength="120" value="${esc(v.site_new_note)}" placeholder="e.g. Neuf, original, dans son emballage d'origine."></label>
   </div>
-  <div class="savebar"><button type="submit">Save storefront</button></div>
+  <div class="savebar"><button type="submit">Save draft</button></div>
   </form>`;
+  bar.bind();
   const secEl = app.querySelector("#secs");
   const drawSecs = () => {
     secEl.innerHTML = sec.map((s, i) => `<li><label class="tick"><input type="checkbox" data-i="${i}"${s.on ? " checked" : ""}> <span>${esc(sections[s.k])}</span></label>
@@ -958,48 +1005,140 @@ async function showStorefront() {
     body.site_featured = featured.join(",");
     body.site_brands = String(body.site_brands || "").split("\n").map((x) => x.trim()).filter(Boolean).join(",");
     if (body.site_promo_on && !body.site_promo_title) { toast("Add a heading to show the banner", true); return; }
-    try { await api("/storefront", { method: "PUT", body }); toast("Saved ✓ The store updates within a minute."); }
+    try { await api("/storefront", { method: "PUT", body }); toast("Draft saved ✓ Preview it, then publish."); showStorefront(); }
     catch (err) { toast(err.message, true); }
   };
 }
 
-// ---------- Team (owner) ----------
-async function showTeam() {
-  const users = await api("/users");
-  app.innerHTML = `
-  <div class="bar"><h2>Team</h2></div>
-  <div class="list">${users
-    .map(
-      (u) => `<div class="item">
-      <div class="item-head"><b>${esc(u.name)}</b><span class="tag ${u.role}">${u.role === "owner" ? "Owner" : "Staff"}</span></div>
-      <div class="muted">${esc(u.email)}</div>
-      <div class="muted">Last sign-in: ${when(u.last_login)} · 2FA ${u.totp_enabled ? "✓" : "✗"}${u.must_change ? " · temporary password" : ""}${u.locked_until && u.locked_until > Date.now() ? " · 🔒 locked" : ""}</div>
-      ${u.id === user.id ? "" : `<div class="item-actions"><button class="mini" data-reset="${u.id}">Reset password</button><button class="mini danger" data-del="${u.id}">Remove</button></div>`}
-    </div>`
-    )
-    .join("")}</div>
-  <form class="order" id="uf">
-    <h2>Add a team member</h2>
-    <p class="fine left">They get a temporary password and must choose their own at first sign-in. Staff can only manage orders and products.</p>
-    <div class="two">
-      <label>Name<input name="name" required maxlength="60"></label>
-      <label>Role<select name="role"><option value="staff">Staff</option><option value="owner">Owner</option></select></label>
-    </div>
-    <label>Email<input name="email" type="email" required></label>
-    <label><span>Temporary password <small>(10 characters min.)</small></span><input name="password" required minlength="10" autocomplete="new-password"></label>
-    <button type="submit">Create account</button>
+// ---------- Pages: founder (homepage) and About; same draft as the homepage ----------
+async function showPages() {
+  const sf = await api("/storefront");
+  const v = sf.values;
+  const bar = draftBar(sf, showPages);
+  const ta = (name, label, rows, max, hint = "") => `<label class="f">${label}${hint ? ` <small>${hint}</small>` : ""}<textarea name="${name}" rows="${rows}" maxlength="${max}">${esc(v[name])}</textarea></label>`;
+  app.innerHTML = `${head("Storefront", "Pages", "Texts in French. Delivery, returns and warranty wording comes from Settings → Commerce, so every page says the same thing.")}
+  ${bar.html}
+  <form id="pgf">
+    <section class="k"><div class="kh"><h2>Le fondateur (homepage)</h2></div><div class="kb">
+      <label class="f">Quote <small>no quotation marks, they are added</small><input name="site_founder_quote" maxlength="160" value="${esc(v.site_founder_quote)}"></label>
+      ${ta("site_founder_text", "Text on computers", 5, 900, "a blank line starts a new paragraph")}
+      ${ta("site_founder_short", "Text on phones", 3, 300, "one short paragraph")}
+      <p class="m">The founder stays anonymous: no name or photo is shown.</p>
+    </div></section>
+    <section class="k"><div class="kh"><h2>À propos</h2><a class="linkbtn m" href="/a-propos?apercu=1" target="_blank" rel="noopener">Preview ↗</a></div><div class="kb">
+      <label class="f">Title<input name="site_about_title" maxlength="90" value="${esc(v.site_about_title)}"></label>
+      ${ta("site_about_intro", "Introduction", 3, 500)}
+      ${ta("site_about_offer", "« Ce que nous proposons »", 3, 500)}
+      <p class="m">« Pourquoi nous faire confiance » and « Comment ça marche » are built from the commerce settings.</p>
+    </div></section>
+    <div class="savebar"><button type="submit">Save draft</button></div>
   </form>`;
+  bar.bind();
+  app.querySelector("#pgf").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/storefront", { method: "PUT", body: Object.fromEntries(new FormData(e.target)) }); toast("Draft saved ✓ Preview it, then publish."); showPages(); }
+    catch (err) { toast(err.message, true); }
+  };
+}
+
+// ---------- Notes (buying guides) ----------
+async function showNotes() {
+  const { notes } = await api("/notes");
+  const order = notes.map((n) => n.slug);
+  app.innerHTML = `${head("Storefront", "Notes", "Buying guides on the store (« Notes » on the homepage). Each note is edited as a draft, then published.", `<button class="b p" id="newnote">+ New note</button>`)}
+  ${tbl(["N°", "Note", "On the store", "Draft", ""], notes.map((n, i) => tr([
+    `<span class="m n">${String(i + 1).padStart(2, "0")}</span>`,
+    `<button class="linkbtn" data-note="${esc(n.slug)}"><b>${esc(n.title)}</b></button><br><span class="m">/guides/${esc(n.slug)}</span>`,
+    n.live ? chip("Published", "ok") : n.hidden ? chip("Hidden", "ne") : chip("Not published", "wa"),
+    n.draft ? chip("Changes waiting", "ac") : "",
+    `<span class="sec-move"><button class="mini" data-up="${i}" aria-label="Move up"${i ? "" : " disabled"}>↑</button><button class="mini" data-down="${i}" aria-label="Move down"${i < notes.length - 1 ? "" : " disabled"}>↓</button></span>`,
+  ])))}
+  <p class="m">The first published note leads the « Notes » section of the homepage.</p>`;
+  app.querySelectorAll("[data-note]").forEach((b) => (b.onclick = () => go("note/" + b.dataset.note)));
+  app.querySelectorAll("[data-up],[data-down]").forEach((b) => (b.onclick = async () => {
+    const i = +(b.dataset.up ?? b.dataset.down), j = b.dataset.up != null ? i - 1 : i + 1;
+    [order[i], order[j]] = [order[j], order[i]];
+    await api("/notes/order", { method: "PUT", body: { order } });
+    showNotes();
+  }));
+  app.querySelector("#newnote").onclick = () => showNote("");
+}
+
+async function showNote(slug) {
+  const n = slug ? await api(`/notes/${slug}`) : { slug: "", title: "", teaser: "", description: "", body: "", links: "", draft: false, live: false, history: [], can_publish: may("publish") };
+  history.replaceState(null, "", slug ? `#note/${slug}` : "#notes");
+  const acts = slug ? `<a class="b q" href="/guides/${esc(slug)}?apercu=1" target="_blank" rel="noopener">Preview ↗</a>${n.draft ? `<button class="b q" id="ndiscard">Discard draft</button>` : ""}${n.can_publish && n.draft ? `<button class="b p" id="npub">Publish</button>` : ""}${n.can_publish && !n.draft ? (n.live ? `<button class="b q" id="nhide">Hide from the store</button>` : `<button class="b q" id="nshow">Show on the store</button>`) : ""}` : "";
+  app.innerHTML = `${head(`<button class="linkbtn m" data-go="notes">Notes</button> / ${slug ? `/guides/${esc(slug)}` : "new"}`, slug ? esc(n.title) : "New note", slug ? `${n.live ? "On the store" : "Not on the store"}${n.draft ? " · a draft is waiting to be published" : ""}` : "Saved as a draft. It appears on the store once published.", acts)}
+  <form id="nf" class="k"><div class="kb">
+    <label class="f">Title <small>French</small><input name="title" maxlength="90" required value="${esc(n.title)}"></label>
+    <label class="f">Teaser <small>one line under the title on cards</small><input name="teaser" maxlength="160" value="${esc(n.teaser)}"></label>
+    <label class="f">Description for Google <small>optional</small><input name="description" maxlength="200" value="${esc(n.description)}"></label>
+    <label class="f">Text<textarea name="body" rows="18" maxlength="20000" required>${esc(n.body)}</textarea></label>
+    <p class="m">Format: <code>## Titre</code> for a section · a blank line between paragraphs · <code>- </code> for a list · <code>**gras**</code> · <code>[texte](/occasion)</code> for a link. No HTML: anything else shows as plain text.</p>
+    <label class="f">« Voir le matériel » links <small>one per line: Label | /page</small><textarea name="links" rows="4" maxlength="1000">${esc(n.links)}</textarea></label>
+    <div class="savebar"><button type="submit">Save draft</button></div>
+  </div></form>
+  ${n.history.length ? `<section class="k"><div class="kh"><h2>Published versions</h2></div><ul class="feed">${n.history.map((h, i) => `<li><span class="m n">${when(h.created_at)}</span><b>${esc((h.user_email || "").split("@")[0])}</b><span>${i ? `<button class="linkbtn" data-nrestore="${h.id}">Put back in the draft</button>` : "current"}</span></li>`).join("")}</ul></section>` : ""}`;
+  app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  const act = async (a, msg, q) => { if (q && !confirm(q)) return; try { await api(`/notes/${slug}/${a}`, { method: "POST" }); toast(msg); showNote(slug); } catch (e) { toast(e.message, true); } };
+  const on = (id, f) => { const el = app.querySelector(id); if (el) el.onclick = f; };
+  on("#npub", () => act("publish", "Published ✓", "Publish this note on the store now?"));
+  on("#ndiscard", () => act("discard", "Draft discarded", "Throw away the draft? The published note stays as it is."));
+  on("#nhide", () => act("hide", "Hidden from the store", "Hide this note from the store? You can show it again later."));
+  on("#nshow", () => act("show", "On the store ✓"));
+  app.querySelectorAll("[data-nrestore]").forEach((b) => (b.onclick = () => act(`restore/${b.dataset.nrestore}`, "Older version is now the draft", "Put this older version in the draft?")));
+  app.querySelector("#nf").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    try {
+      if (slug) { await api(`/notes/${slug}`, { method: "PUT", body }); toast("Draft saved ✓"); showNote(slug); }
+      else { const r = await api("/notes", { method: "POST", body }); toast("Draft saved ✓"); go("note/" + r.slug); }
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+// ---------- Team & roles ----------
+async function showTeam() {
+  const [users, { roles, perms }] = await Promise.all([api("/users"), api("/roles")]);
+  const pick = Object.entries(roles).filter(([, r]) => !r.legacy);
+  const roleSel = (cur, attrs = "") => `<select ${attrs}>${cur === "staff" ? `<option value="staff" selected disabled>${esc(roles.staff.label)}</option>` : ""}${pick.map(([k, r]) => `<option value="${k}"${k === cur ? " selected" : ""}>${esc(r.label)}</option>`).join("")}</select>`;
+  app.innerHTML = `${head("Settings", "Team & roles", "Roles are checked by the server on every action, including through Claude; the screens only hide what a role can't use.")}
+  ${tbl(["Name", "Email", "Role", "Two-step sign-in", "Last sign-in", ""], users.map((u) => tr([
+    `<b>${esc(u.name)}</b>${u.must_change ? `<br><span class="m">temporary password</span>` : ""}${u.locked_until && u.locked_until > Date.now() ? `<br><span class="m">locked</span>` : ""}`,
+    esc(u.email),
+    u.id === user.id ? chip(roles[u.role]?.label || u.role, "ink") : roleSel(u.role, `data-role="${u.id}" aria-label="Role of ${esc(u.name)}"`),
+    u.totp_enabled ? chip("On", "ok") : ["owner", "admin"].includes(u.role) ? chip("Required, off", "ba") : chip("Off", "wa"),
+    when(u.last_login),
+    u.id === user.id ? `<span class="m">you</span>` : `<button class="linkbtn" data-reset="${u.id}">Reset password</button> · <button class="linkbtn" data-del="${u.id}">Remove…</button>`,
+  ])))}
+  <section class="k"><div class="kh"><h2>What each role can do</h2></div>${tbl(["Permission", ...pick.map(([, r]) => r.label), roles.staff.label], Object.entries(perms).map(([k, label]) => tr([esc(label), ...[...pick, ["staff", roles.staff]].map(([, r]) => (r.perms.includes(k) ? `<b class="ok">✓</b>` : `<span class="m">—</span>`))])))}
+  <div class="kb"><p class="m">Owner and Admin must use two-step sign-in. « Staff (before roles) » is for accounts made earlier: choose a new role for them when you can. Changing someone's role signs them out everywhere, Claude included.</p></div></section>
+  <form class="k" id="uf"><div class="kh"><h2>Add a team member</h2></div><div class="kb">
+    <p class="m">They get a temporary password and choose their own at first sign-in.</p>
+    <div class="two">
+      <label class="f">Name<input name="name" required maxlength="60"></label>
+      <label class="f">Role${roleSel("orders", 'name="role"')}</label>
+    </div>
+    <label class="f">Email<input name="email" type="email" required></label>
+    <label class="f">Temporary password <small>10 characters min.</small><input name="password" required minlength="10" autocomplete="new-password"></label>
+    <button type="submit" class="b p">Create account</button>
+  </div></form>`;
   app.querySelector("#uf").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/users", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); toast("Account created ✓"); showTeam(); }
     catch (err) { toast(err.message, true); }
   };
+  app.querySelectorAll("[data-role]").forEach((sel) => (sel.onchange = async () => {
+    const u = users.find((x) => x.id === +sel.dataset.role);
+    if (!confirm(`Make ${u.name} ${roles[sel.value].label}? They will be signed out everywhere.`)) { sel.value = u.role; return; }
+    try { await api(`/users/${u.id}`, { method: "PATCH", body: { role: sel.value } }); toast("Role changed ✓"); showTeam(); } catch (e) { toast(e.message, true); sel.value = u.role; }
+  }));
   app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
     if (!confirm("Remove this account? They will be signed out everywhere.")) return;
     try { await api(`/users/${b.dataset.del}`, { method: "DELETE" }); toast("Account removed"); showTeam(); } catch (e) { toast(e.message, true); }
   }));
   app.querySelectorAll("[data-reset]").forEach((b) => (b.onclick = async () => {
-    const pw = prompt("New temporary password (10 characters min.):");
+    const pw = prompt("New temporary password (10 characters min.). Their two-step sign-in is turned off too:");
     if (!pw) return;
     try { await api(`/users/${b.dataset.reset}/reset`, { method: "POST", body: { password: pw } }); toast("Password reset"); showTeam(); } catch (e) { toast(e.message, true); }
   }));
@@ -1033,15 +1172,17 @@ function showForcedPassword() {
 
 async function showSecurity() {
   const [sessions, apps] = await Promise.all([api("/me/sessions"), api("/apps")]);
+  const required = ["owner", "admin"].includes(user.role) && (user.need_2fa || user.totp_enabled);
   app.innerHTML = `
-  <div class="bar"><h2>Security</h2></div>
+  <div class="bar"><h2>My security</h2><span class="muted">${esc(user.role_label || "")}</span></div>
+  ${user.need_2fa ? `<div class="banner" role="alert"><b>Turn on two-step sign-in to continue.</b> Your role (${esc(user.role_label)}) can change settings and publish to the store, so a password alone isn't enough.</div>` : ""}
   <div class="order">
     <h2>Two-step verification (2FA) ${user.totp_enabled ? `<span class="tag ok">On</span>` : `<span class="tag off">Off</span>`}</h2>
     <p class="fine left">${user.totp_enabled
-      ? "A code from your app is required every time you sign in."
-      : "Recommended: even if someone steals your password, they can't get in without your phone."}</p>
+      ? "A code from your app is required every time you sign in. If you lose your phone, sign in with one of your recovery codes."
+      : "Even if someone steals your password, they can't get in without your phone."}</p>
     <div id="twofa">${user.totp_enabled
-      ? `<button class="mini danger" id="tfoff">Turn off 2FA</button>`
+      ? `${required ? "" : `<button class="mini danger" id="tfoff">Turn off 2FA</button> `}<button class="mini" id="tfrc">New recovery codes</button>`
       : `<button class="primary" id="tfstart">Turn on 2FA</button>`}</div>
   </div>
   ${passwordForm("Change my password", `<p class="fine left">Your other devices will be signed out.</p>`)}
@@ -1089,10 +1230,18 @@ async function showSecurity() {
       <div class="two"><input id="tfcode" inputmode="numeric" maxlength="7" placeholder="123456" autocomplete="one-time-code"><button class="primary" id="tfok">Verify</button></div>`;
     app.querySelector("#tfok").onclick = async () => {
       try {
-        await api("/me/2fa/enable", { method: "POST", body: { code: app.querySelector("#tfcode").value } });
-        user.totp_enabled = 1; toast("2FA turned on ✓"); showSecurity();
+        const r = await api("/me/2fa/enable", { method: "POST", body: { code: app.querySelector("#tfcode").value } });
+        user.totp_enabled = 1; toast("2FA turned on ✓");
+        showRecovery(r.recovery, user.need_2fa);
       } catch (e) { toast(e.message, true); }
     };
+  };
+  const rcb = app.querySelector("#tfrc");
+  if (rcb) rcb.onclick = async () => {
+    const password = prompt("Your password:"); if (!password) return;
+    const code = prompt("Current 2FA code:"); if (!code) return;
+    try { const r = await api("/me/2fa/recovery", { method: "POST", body: { password, code } }); showRecovery(r.recovery, false); }
+    catch (e) { toast(e.message, true); }
   };
   const off = app.querySelector("#tfoff");
   if (off) off.onclick = async () => {
@@ -1101,6 +1250,17 @@ async function showSecurity() {
     try { await api("/me/2fa/disable", { method: "POST", body: { password, code } }); user.totp_enabled = 0; toast("2FA turned off"); showSecurity(); }
     catch (e) { toast(e.message, true); }
   };
+}
+
+// Recovery codes are shown once: the server only keeps their fingerprints.
+function showRecovery(codes, reload) {
+  app.innerHTML = `<div class="bar"><h2>Your recovery codes</h2></div>
+  <div class="order">
+    <p class="fine left">If you lose your phone, type one of these instead of the 6-digit code. Each works once. Keep them somewhere safe and offline (written down, or in a password manager). They won't be shown again; any older codes no longer work.</p>
+    <ol class="codes">${codes.map((c) => `<li><code>${esc(c)}</code></li>`).join("")}</ol>
+    <button class="primary" id="rcdone">I've saved them</button>
+  </div>`;
+  app.querySelector("#rcdone").onclick = () => (reload ? location.reload() : showSecurity());
 }
 
 function device(ua = "") {
@@ -1114,6 +1274,10 @@ const ACTIONS = {
   "login.ok": "Signed in", "login.failed": "Failed sign-in", "login.locked": "Account locked", "login.bad2fa": "Wrong 2FA code",
   "logout": "Signed out", "setup.owner_created": "Owner account created", "password.changed": "Password changed",
   "2fa.enabled": "2FA turned on", "2fa.disabled": "2FA turned off", "session.revoked": "Device signed out",
+  "2fa.recovery_used": "Recovery code used", "2fa.recovery_new": "New recovery codes", "user.role": "Role changed",
+  "storefront.published": "Homepage published", "storefront.discarded": "Homepage draft discarded", "storefront.restored": "Older homepage put in the draft",
+  "note.created": "Note created", "note.publish": "Note published", "note.hide": "Note hidden", "note.show": "Note shown", "note.discard": "Note draft discarded", "note.restore": "Older note put in the draft", "note.order": "Notes reordered",
+  "commerce.updated": "Commerce rules changed",
   "product.created": "Product added", "product.updated": "Product edited", "product.deleted": "Product deleted",
   "order.status": "Order status changed", "user.created": "Team member added", "user.deleted": "Team member removed", "user.reset": "Password reset",
   "review.status": "Review moderated", "demo.loaded": "Demo products added", "settings.updated": "Settings changed", "photo.imported": "Photo imported", "buyin.status": "Buy-in request updated", "demo.removed": "Demo products removed", "app.connected": "App connected", "app.revoked": "App disconnected",
@@ -1180,7 +1344,7 @@ async function showIntake() {
     <div class="two"><label class="f">Category<select name="category" required>${opt({ "": "— choose —", ...categories }, "")}</select></label><label class="f">Serial number <small>private · for warranty</small><input name="serial" maxlength="80"></label></div>
     <div class="two"><label class="f">Where it came from<select name="source">${opt({ "Walk-in seller": "Walk-in seller", "Buy-in request": "Buy-in request (from the website)", Supplier: "Supplier", "Trade-in": "Trade-in" }, "Walk-in seller")}</select></label>
       <label class="f">Linked buy-in request <small>optional</small><select name="buyin_id"><option value="">—</option>${buyins.map((b) => `<option value="${b.id}">${esc(b.ref)} · ${esc(b.model)}${b.asking_price ? ` · asked ${fmt(b.asking_price)} DH` : ""}</option>`).join("")}</select></label></div>
-    <div class="two"><label class="f">Received on<input name="acquired_at" type="date" value="${new Date().toISOString().slice(0, 10)}"></label><label class="f">Cost (DH) <small>private · never on the store</small><input name="cost" type="number" min="0" inputmode="numeric"></label></div>
+    <div class="two"><label class="f">Received on<input name="acquired_at" type="date" value="${new Date().toISOString().slice(0, 10)}"></label>${may("costs") ? `<label class="f">Cost (DH) <small>private · never on the store</small><input name="cost" type="number" min="0" inputmode="numeric"></label>` : ""}</div>
     <div class="two"><label class="f">Asking price (DH)<input name="price" type="number" min="1" inputmode="numeric" required><small>You can change it after inspection</small></label><label class="f">Shutter count <small>cameras, if known</small><input name="shutter_count" type="number" min="0" inputmode="numeric"></label></div>
     <label class="f">What came with it<input name="accessories" maxlength="300" placeholder="Battery, charger, strap, body cap"></label>
     <label class="f">First look <small>internal · what you saw on arrival</small><textarea name="note" rows="3" maxlength="600" placeholder="Grip rubber slightly worn. Screen clean. Sensor to check."></textarea></label>
@@ -1229,7 +1393,7 @@ async function showUnit(id) {
         <label class="f">Grade <small>shown to customers</small><select name="grade">${Object.entries(grades).map(([k, v]) => `<option value="${k}"${k === (u.grade || "") ? " selected" : ""}>${v}</option>`).join("")}</select></label>
         <label class="f">Why this grade <small>internal</small><input name="grade_reason" maxlength="300" value="${esc(u.grade_reason || "")}"></label>
         <div class="two"><label class="f">Price (DH)<input name="price" type="number" min="1" inputmode="numeric" value="${u.price ?? ""}"></label><label class="f">New price (DH)<input name="new_price" type="number" min="0" inputmode="numeric" value="${u.new_price ?? ""}"></label></div>
-        <div class="two"><label class="f">Cost (DH) · private<input name="cost" type="number" min="0" inputmode="numeric" value="${u.cost ?? ""}"></label><div class="f">Margin · private<b class="n">${margin != null ? `${fmt(margin)} DH · ${Math.round((margin / u.price) * 100)} %` : "—"}</b></div></div>
+        ${may("costs") ? `<div class="two"><label class="f">Cost (DH) · private<input name="cost" type="number" min="0" inputmode="numeric" value="${u.cost ?? ""}"></label><div class="f">Margin · private<b class="n">${margin != null ? `${fmt(margin)} DH · ${Math.round((margin / u.price) * 100)} %` : "—"}</b></div></div>` : ""}
         ${u.category === "boitier" ? `<label class="f">Shutter count<input name="shutter_count" type="number" min="0" inputmode="numeric" value="${u.shutter_count ?? ""}"></label>` : ""}
         <label class="f">Notes on this unit <small>French, shown to customers</small><textarea name="notes" rows="2" maxlength="600">${esc(u.notes || "")}</textarea></label>
         <button class="b k" type="submit">Save</button></div></form>

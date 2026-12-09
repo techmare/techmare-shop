@@ -45,7 +45,7 @@ export function faqItems(env, rules) {
       ["L'occasion est-elle garantie ?", `Oui : ${warrantyUsed(env)} mois de garantie à partir de la livraison. Le matériel neuf est garanti ${warrantyNew(env)} mois.`],
     ]],
     ["Retours & garantie", [
-      ["Puis-je retourner un article ?", "Non. Vous testez le matériel devant le livreur avant de payer : s'il ne vous convient pas, vous refusez le colis. Une fois le colis accepté et payé, nous ne reprenons pas l'article. En cas de panne ensuite, la garantie s'applique."],
+      ["Puis-je retourner un article ?", env.SITE?.returns || ""],
       ["Mon appareil tombe en panne, que faire ?", "Écrivez-nous sur WhatsApp avec votre numéro de commande et une vidéo du problème. On examine le problème et on vous répond avec la solution prévue par la garantie."],
     ]],
     ["Vendre ou échanger", [

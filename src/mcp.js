@@ -6,6 +6,7 @@
 // (1 hour, refreshed automatically) tied to YOUR account and role. Revoke it anytime in
 // Backoffice → Security → Connected apps.
 
+import { can, roleLabel, permsOf, needs2fa, hidePrivate } from "./roles.js";
 import * as db from "./db.js";
 import * as auth from "./auth.js";
 import { layout, esc } from "./views.js";
@@ -112,6 +113,7 @@ export async function oauthRoutes(request, env, url) {
       });
     }
     if (s.user.must_change) return htmlPage(env, "Change your password", `<p>Change your temporary password in the backoffice first, then try again.</p><a class="btn" href="/admin">Open backoffice</a>`);
+    if (needs2fa(s.user, env) && !s.user.totp_enabled) return htmlPage(env, "Turn on two-step sign-in", `<p>Turn on two-step sign-in in Backoffice → My security first, then try again.</p><a class="btn" href="/admin">Open backoffice</a>`);
 
     if (method === "GET") {
       const res = htmlPage(env, "Allow access", `
@@ -122,12 +124,8 @@ export async function oauthRoutes(request, env, url) {
     const trusted = /(^|\.)(claude\.ai|claude\.com|anthropic\.com)$/.test(host) || ["localhost", "127.0.0.1", "[::1]"].includes(host);
     return `<p class="fine left">Access will be sent to <b>${esc(host)}</b>.</p>${trusted ? "" : `<p class="error">⚠ This is not a Claude address. Only allow it if you started this connection yourself and recognise ${esc(host)}. If someone sent you this link, click Cancel.</p>`}`;
   })()}
-  <p class="fine left">Signed in as <b>${esc(s.user.email)}</b> (${s.user.role === "owner" ? "owner" : "staff"}).</p>
-  <ul class="points">
-    <li>See orders, products, stats and reviews</li>
-    <li>Update order status, products and stock</li>
-    <li>Moderate reviews${s.user.role === "owner" ? ", delete products" : ""}</li>
-  </ul>
+  <p class="fine left">Signed in as <b>${esc(s.user.email)}</b> (${esc(roleLabel(s.user.role))}). Claude gets the same permissions as your role:</p>
+  <ul class="points">${TOOLS.filter((t) => can(s.user, t.perm)).map((t) => `<li>${esc(t.title || t.name)}</li>`).join("")}</ul>
   <p class="fine left">It can't see your password or change security settings. You can disconnect it anytime in Backoffice → Security.</p>
   ${Object.entries(q).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("")}
   <input type="hidden" name="csrf" value="${esc(s.session.csrf)}">
@@ -222,7 +220,7 @@ async function bearerUser(request, DB) {
   const m = (request.headers.get("Authorization") || "").match(/^Bearer\s+([A-Za-z0-9_-]{20,})$/);
   if (!m) return null;
   const row = await DB.prepare(
-    `SELECT t.id AS tid, t.expires_at, u.id, u.email, u.name, u.role, u.must_change FROM oauth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`
+    `SELECT t.id AS tid, t.expires_at, u.id, u.email, u.name, u.role, u.must_change, u.totp_enabled FROM oauth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`
   ).bind(await auth.sha256(m[1])).first();
   if (!row || row.expires_at < Date.now() || row.must_change) return null;
   return row;
@@ -277,13 +275,14 @@ async function rpc(m, c) {
     }
     if (isNotification) return null; // notifications/initialized etc.
     if (method === "ping") return ok({});
-    if (method === "tools/list") return ok({ tools: TOOLS.map(({ run, ownerOnly, ...t }) => t) });
+    if (method === "tools/list") return ok({ tools: TOOLS.filter((t) => can(c.user, t.perm)).map(({ run, perm, ...t }) => t) });
     if (method === "tools/call") {
       const tool = TOOLS.find((t) => t.name === params.name);
       if (!tool) return fail(-32602, `Unknown tool: ${params.name}`);
-      if (tool.ownerOnly && c.user.role !== "owner") return ok(toolError("Only the store owner can do this."));
+      if (!can(c.user, tool.perm)) return ok(toolError("Your role in the store can't do this."));
+      if (needs2fa(c.user, c.env) && !c.user.totp_enabled) return ok(toolError("Turn on two-step sign-in in Backoffice → My security first."));
       try {
-        const data = await tool.run(params.arguments || {}, c);
+        const data = hidePrivate(c.user, await tool.run(params.arguments || {}, c));
         if (!tool.annotations?.readOnlyHint) await auth.audit(c.env.DB, c.user, `mcp.${tool.name}`, argSummary(params.arguments), c.ip);
         return ok({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }], structuredContent: data });
       } catch (e) {
@@ -385,6 +384,7 @@ const PRODUCT_FIELDS = {
 const TOOLS = [
   {
     name: "get_dashboard",
+    perm: "orders",
     title: "Store dashboard",
     description: "Key numbers: orders waiting by status, revenue collected this month (delivered orders), products in stock, stock value, latest orders.",
     inputSchema: { type: "object", properties: {} },
@@ -401,6 +401,7 @@ const TOOLS = [
   },
   {
     name: "list_orders",
+    perm: "orders",
     title: "List orders",
     description: "List orders, newest first. Filter by status and/or search by ref, customer name, phone or city.",
     inputSchema: {
@@ -419,6 +420,7 @@ const TOOLS = [
   },
   {
     name: "get_order",
+    perm: "orders",
     title: "Get an order",
     description: "Full details of one order by its reference (e.g. TM-AB12C).",
     inputSchema: { type: "object", properties: { ref: { type: "string" } }, required: ["ref"] },
@@ -427,6 +429,7 @@ const TOOLS = [
   },
   {
     name: "update_order_status",
+    perm: "orders.edit",
     title: "Update order status",
     description:
       "Move an order: new → confirmed → shipped (out for delivery) → delivered, or failed (delivery failed) → shipped again or returned. Cancel before shipping. Cancelling or returned puts the items back in stock. Marking delivered creates a review link to send to the customer. Moves that skip steps are refused.",
@@ -444,6 +447,7 @@ const TOOLS = [
   },
   {
     name: "list_products",
+    perm: "products",
     title: "List products",
     description: "List products (newest first, in-stock first). Optional search, category filter, and hidden products.",
     inputSchema: {
@@ -463,6 +467,7 @@ const TOOLS = [
   },
   {
     name: "get_product",
+    perm: "products",
     title: "Get a product",
     description: "Full details of one product by id.",
     inputSchema: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
@@ -475,6 +480,7 @@ const TOOLS = [
   },
   {
     name: "create_product",
+    perm: "products",
     title: "Create a product",
     description: "Add a product. Name and description must be in French. It goes online immediately unless online=false. Photos must be added afterwards in the web backoffice.",
     inputSchema: { type: "object", properties: PRODUCT_FIELDS, required: ["name", "category", "condition", "price_dh"] },
@@ -483,6 +489,7 @@ const TOOLS = [
   },
   {
     name: "update_product",
+    perm: "products",
     title: "Update a product",
     description: "Change any product fields (price, stock, description, online, …). Only the fields you pass are changed.",
     inputSchema: { type: "object", properties: { id: { type: "integer" }, ...PRODUCT_FIELDS }, required: ["id"] },
@@ -495,11 +502,11 @@ const TOOLS = [
   },
   {
     name: "delete_product",
+    perm: "delete",
     title: "Archive a product",
     description: "Archive a product: off the store and out of the product list, restorable in the backoffice. Owner only. Prefer update_product with online=false to just hide it.",
     inputSchema: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
     annotations: { readOnlyHint: false, destructiveHint: true },
-    ownerOnly: true,
     run: async (a, { env }) => {
       const p = await db.getProduct(env.DB, { id: +a.id });
       if (!p) throw new Error(`Product ${a.id} not found`);
@@ -509,24 +516,25 @@ const TOOLS = [
   },
   {
     name: "load_demo_products",
+    perm: "commerce",
     title: "Load demo products",
     description: "Fill the store with 18 example products (cameras, lenses, video gear, accessories) with illustrations, flagged as demo. Owner only. Loads a few per call: call again until `remaining` is 0.",
     inputSchema: { type: "object", properties: {} },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-    ownerOnly: true,
     run: async (_, { env, origin }) => loadDemo(env, origin, 3),
   },
   {
     name: "remove_demo_products",
+    perm: "commerce",
     title: "Remove demo products",
     description: "Delete every demo product and its pictures. Real products are never touched. Owner only.",
     inputSchema: { type: "object", properties: {} },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-    ownerOnly: true,
     run: async (_, { env }) => removeDemo(env),
   },
   {
     name: "list_buyin_requests",
+    perm: "buyins",
     title: "List buy-in requests",
     description: "Requests from people who want to sell their gear to the store (from the 'Vendez votre matériel' page). Status: new, contacted, bought, declined.",
     inputSchema: { type: "object", properties: { status: { type: "string", enum: ["new", "contacted", "bought", "declined"] } } },
@@ -535,6 +543,7 @@ const TOOLS = [
   },
   {
     name: "update_buyin_request",
+    perm: "buyins",
     title: "Update a buy-in request",
     description: "Change the status of a buy-in request by its id.",
     inputSchema: { type: "object", properties: { id: { type: "integer" }, status: { type: "string", enum: ["new", "contacted", "bought", "declined"] } }, required: ["id", "status"] },
@@ -546,6 +555,7 @@ const TOOLS = [
   },
   {
     name: "set_delivery_fees",
+    perm: "commerce",
     title: "Set delivery fees",
     description: "Owner only. Set delivery fees shown in the cart: default fee for all cities, optional free-delivery threshold, and per-city prices. Pass null/omit to leave a value unchanged; pass an empty cities list to clear per-city prices.",
     inputSchema: {
@@ -557,7 +567,6 @@ const TOOLS = [
       },
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-    ownerOnly: true,
     run: async (a, { env }) => {
       const v = {};
       if (a.default_fee_dh !== undefined) v.delivery_default = a.default_fee_dh === null ? "" : String(a.default_fee_dh);
@@ -569,6 +578,7 @@ const TOOLS = [
   },
   {
     name: "list_reviews",
+    perm: "reviews",
     title: "List reviews",
     description: "Customer reviews (only verified buyers can leave one). Filter by status: pending (waiting for moderation), approved (public), hidden.",
     inputSchema: { type: "object", properties: { status: { type: "string", enum: ["pending", "approved", "hidden"] } } },
@@ -577,6 +587,7 @@ const TOOLS = [
   },
   {
     name: "moderate_review",
+    perm: "reviews",
     title: "Moderate a review",
     description: "Approve (publish) or hide a review. Only hide reviews that are abusive, off-topic or contain personal data — not just because they are negative.",
     inputSchema: {

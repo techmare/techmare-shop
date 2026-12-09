@@ -3,6 +3,7 @@ import * as views from "./views.js";
 import * as auth from "./auth.js";
 import { notifyNewOrder, fmt } from "./notify.js";
 import { infoPage, INFO_PAGES } from "./pages.js";
+import { can, permsOf, roleLabel, needs2fa, hidePrivate, ROLES, PERMS } from "./roles.js";
 import * as cart from "./cart.js";
 import { loadDemo, removeDemo } from "./demo.js";
 import { faqPage, trackPage, sellPage, searchPage } from "./pages2.js";
@@ -10,8 +11,9 @@ import { rank } from "./search.js";
 import { flatFee } from "./policy.js";
 import { enrich, FAMILIES, TYPES, MOUNTS, SENSORS, familyBySlug, typeBySlug, familyUrl, typeUrl, brandSlug, shownCover } from "./catalog.js";
 import { findCandidates, fetchForImport } from "./commons.js";
-import { guidesIndex, guidePage, GUIDES } from "./guides.js";
-import { readSite, cleanSite, siteForm, SECTIONS, warrantyUsed } from "./site.js";
+import { guidesIndex, guidePage } from "./guides.js";
+import { readSite, cleanSite, siteForm, commerceForm, SECTIONS, SITE_KEYS, COMMERCE_KEYS, warrantyUsed } from "./site.js";
+import { notesAdmin, noteForm, noteOrder, cleanNote, slugify } from "./content.js";
 import { handleMcp, oauthRoutes, pendingOauthRedirect, clearNextCookie } from "./mcp.js";
 import { designShowcase } from "./showcase.js";
 
@@ -43,12 +45,16 @@ async function indexingOn(env) {
 
 // Storefront settings (Backoffice → Storefront), kept in memory and handed to every page as env.SITE.
 let siteCache = { at: 0, st: null };
-async function withSite(env) {
+// With preview (staff who can edit content, ?apercu=1), the homepage draft replaces the published text.
+async function withSite(env, { preview = false } = {}) {
   if (!siteCache.st || Date.now() - siteCache.at > SAFETY_TTL) {
     try { await db.ensureSchema(env.DB); siteCache = { at: Date.now(), st: await db.getSettings(env.DB) }; }
     catch { siteCache = { at: Date.now(), st: siteCache.st || {} }; }
   }
-  return { ...env, SITE: readSite(siteCache.st, env) };
+  let st = siteCache.st;
+  if (preview) { try { st = { ...st, ...JSON.parse(st.site_draft || "{}") }; } catch {} }
+  const SITE = readSite(st, env, { preview });
+  return { ...env, SITE, DELIVERY_DELAY: SITE.delay };
 }
 
 // Security headers added to every response.
@@ -78,7 +84,13 @@ class HttpError extends Error {
 export default {
   async fetch(request, env, ctx) {
     await syncCaches(env);
-    env = await withSite(env);
+    const u0 = new URL(request.url);
+    let preview = false;
+    if (u0.searchParams.get("apercu") === "1" && request.method === "GET" && !u0.pathname.startsWith("/admin") && !u0.pathname.startsWith("/api/")) {
+      const s0 = await auth.getSession(env.DB, request).catch(() => null);
+      preview = !!(s0 && !s0.user.must_change && can(s0.user, "content"));
+    }
+    env = await withSite(env, { preview });
     let res = await route(request, env, ctx);
     // Fill in the cart badge in the header (pages are rendered without knowing the cookie).
     if ((res.headers.get("content-type") || "").startsWith("text/html")) {
@@ -91,6 +103,7 @@ export default {
         try { nav = views.navHtml(await navSnapshot(env), { path: new URL(request.url).pathname, wa: env.WHATSAPP, site: env.SITE }); } catch (e) { console.error(e); }
         text = text.replace("<!--NAV-->", nav.desktop).replace("<!--DRAWER-->", nav.drawer);
       }
+      if (preview) text = text.replace(/<body([^>]*)>/, `<body$1><div class="preview-bar" role="status">Aperçu du brouillon — pas encore publié. <a href="/admin#home">Retour au backoffice</a></div>`);
       res = new Response(text, res);
     }
     const out = new Response(res.body, res);
@@ -191,7 +204,7 @@ async function route(request, env, ctx) {
           list, mounts: snap.mounts, famSnap: snap.fam, deals: snap.deals, occ: snap.occ,
           promoImg: site.promo.on && site.promo.product ? byId(site.promo.product)?.cover || null : null,
           brands: brandCounts.sort((a, b) => rankOf(a[0]) - rankOf(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 12),
-          guideList: GUIDES.map((g) => ({ slug: g.slug, title: g.title, description: g.description })),
+          guideList: env.SITE.notes.map((g) => ({ slug: g.slug, title: g.title, description: g.description })),
           picks,
         };
       }
@@ -462,7 +475,7 @@ async function route(request, env, ctx) {
       const urls = [`<url><loc>${url.origin}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`]
         .concat([`<url><loc>${url.origin}/avis</loc><changefreq>weekly</changefreq></url>`, `<url><loc>${url.origin}/faq</loc><changefreq>monthly</changefreq></url>`, `<url><loc>${url.origin}/vendre</loc><changefreq>monthly</changefreq></url>`])
         .concat(INFO_PAGES.map((p) => `<url><loc>${url.origin}${p}</loc><changefreq>monthly</changefreq></url>`))
-        .concat(["/boutique", "/neuf", "/guides", ...GUIDES.map((g) => `/guides/${g.slug}`)].map((u) => `<url><loc>${url.origin}${u}</loc><changefreq>weekly</changefreq></url>`))
+        .concat(["/boutique", "/neuf", "/guides", ...env.SITE.notes.map((g) => `/guides/${g.slug}`)].map((u) => `<url><loc>${url.origin}${u}</loc><changefreq>weekly</changefreq></url>`))
         .concat(await catalogueUrls(env).then((l) => l.map((u) => `<url><loc>${url.origin}${u}</loc><changefreq>daily</changefreq></url>`)))
         .concat(rows.map((r) => `<url><loc>${url.origin}/p/${r.slug}</loc><lastmod>${r.created_at.slice(0, 10)}</lastmod></url>`));
       return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, {
@@ -955,16 +968,20 @@ async function backoffice(request, env, url, path, method) {
 async function adminApi(request, env, path, method, { user, session }, ip) {
   const DB = env.DB;
   const body = method === "GET" || method === "DELETE" ? {} : await request.json().catch(() => ({}));
-  const ownerOnly = () => { if (user.role !== "owner") throw new HttpError(403, "Owner only"); };
+  // Every route names the permission it needs (src/roles.js); the server refuses anything else.
+  const need = (...perms) => { if (!perms.some((p) => can(user, p))) throw new HttpError(403, "Your role can't do this"); };
+  const out = (d) => json(hidePrivate(user, d));
   const log = (action, detail) => auth.audit(DB, user, action, detail, ip);
   const url = new URL(request.url);
   let m;
 
   // Accounts with a temporary password must change it before anything else.
   if (user.must_change && !["/me", "/me/password"].includes(path)) throw new HttpError(403, "Change your password first");
+  // Owner and admin must turn on two-step sign-in before anything else.
+  if (needs2fa(user, env) && !user.totp_enabled && !path.startsWith("/me") && path !== "/apps") throw new HttpError(403, "Turn on two-step sign-in first (My security)");
 
   // --- me / security ---
-  if (path === "/me" && method === "GET") return json(user);
+  if (path === "/me" && method === "GET") return json({ ...user, perms: permsOf(user), role_label: roleLabel(user.role), need_2fa: needs2fa(user, env) && !user.totp_enabled });
   if (path === "/me/password" && method === "POST") {
     const row = await DB.prepare(`SELECT * FROM users WHERE id = ?`).bind(user.id).first();
     const check = await auth.login(DB, { email: row.email, password: body.current, code: body.code }, ip, { silent: true });
@@ -987,15 +1004,27 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     const row = await DB.prepare(`SELECT totp_pending FROM users WHERE id = ?`).bind(user.id).first();
     const step = row.totp_pending && (await auth.checkTotp(row.totp_pending, body.code));
     if (!step) throw new HttpError(400, "Incorrect code. Check that your phone's clock is correct.");
-    await DB.prepare(`UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_enabled = 1, totp_last_step = ? WHERE id = ?`).bind(step, user.id).run();
+    const rc = await auth.newRecoveryCodes();
+    await DB.prepare(`UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_enabled = 1, totp_last_step = ?, recovery = ? WHERE id = ?`).bind(step, rc.stored, user.id).run();
     await log("2fa.enabled");
-    return json({ ok: true });
+    return json({ ok: true, recovery: rc.codes });
+  }
+  if (path === "/me/2fa/recovery" && method === "POST") {
+    // New recovery codes (the old ones stop working): password and a current code required.
+    const row = await DB.prepare(`SELECT email FROM users WHERE id = ?`).bind(user.id).first();
+    const check = await auth.login(DB, { email: row.email, password: body.password, code: body.code }, ip, { silent: true });
+    if (check.error || !user.totp_enabled) throw new HttpError(400, "Incorrect password or code");
+    const rc = await auth.newRecoveryCodes();
+    await DB.prepare(`UPDATE users SET recovery = ? WHERE id = ?`).bind(rc.stored, user.id).run();
+    await log("2fa.recovery_new");
+    return json({ ok: true, recovery: rc.codes });
   }
   if (path === "/me/2fa/disable" && method === "POST") {
+    if (needs2fa(user, env)) throw new HttpError(400, "Your role must keep two-step sign-in on");
     const row = await DB.prepare(`SELECT email FROM users WHERE id = ?`).bind(user.id).first();
     const check = await auth.login(DB, { email: row.email, password: body.password, code: body.code }, ip, { silent: true });
     if (check.error) throw new HttpError(400, "Incorrect password or code");
-    await DB.prepare(`UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE id = ?`).bind(user.id).run();
+    await DB.prepare(`UPDATE users SET totp_enabled = 0, totp_secret = NULL, recovery = NULL WHERE id = ?`).bind(user.id).run();
     await log("2fa.disabled");
     return json({ ok: true });
   }
@@ -1015,12 +1044,18 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   }
 
   // --- dashboard ---
-  if (path === "/stats" && method === "GET") return json(await db.stats(DB));
-  if (path === "/today" && method === "GET") return json(await db.today(DB, +url.searchParams.get("days") || 30));
+  if (path === "/stats" && method === "GET") { need("orders"); return json(await db.stats(DB)); }
+  if (path === "/today" && method === "GET") {
+    need("orders", "products", "units");
+    const t = await db.today(DB, +url.searchParams.get("days") || 30);
+    if (!can(user, "audit")) t.recent = []; // the activity feed is part of the log
+    return out(t);
+  }
 
   // --- used units ---
   const wUsed = +(env.WARRANTY_USED_MONTHS || 12) || 12;
-  if (path === "/units" && method === "GET") return json(await db.listUnits(DB, wUsed));
+  if (path.startsWith("/units")) need("units");
+  if (path === "/units" && method === "GET") return out(await db.listUnits(DB, wUsed));
   if (path === "/units" && method === "POST") {
     NAV.at = 0;
     const id = await db.intakeUnit(DB, body);
@@ -1030,22 +1065,24 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   if ((m = path.match(/^\/units\/(\d+)$/)) && method === "GET") {
     const u = await db.getUnit(DB, +m[1], wUsed);
     if (!u) throw new HttpError(404, "Unit not found");
-    return json(u);
+    return out(u);
   }
   if ((m = path.match(/^\/units\/(\d+)$/)) && method === "PATCH") {
     NAV.at = 0;
+    if (!can(user, "costs")) for (const k of ["cost", "serial", "source"]) delete body[k];
     await db.updateUnit(DB, +m[1], body);
     await log("unit.updated", `TM-U${String(m[1]).padStart(4, "0")} · ${Object.keys(body).filter((k) => k !== "version").join(", ")}`);
-    return json(await db.getUnit(DB, +m[1], wUsed));
+    return out(await db.getUnit(DB, +m[1], wUsed));
   }
   if ((m = path.match(/^\/units\/(\d+)\/publish$/)) && method === "POST") {
     NAV.at = 0;
     await db.publishUnit(DB, +m[1], !!body.on);
     await log(body.on ? "unit.published" : "unit.unpublished", `TM-U${String(m[1]).padStart(4, "0")}`);
-    return json(await db.getUnit(DB, +m[1], wUsed));
+    return out(await db.getUnit(DB, +m[1], wUsed));
   }
 
   // --- stock ---
+  if (path.startsWith("/stock") || /^\/products\/\d+\/stock$/.test(path)) need("products");
   if (path === "/stock" && method === "GET") return json({ products: await db.stockView(DB), reasons: db.STOCK_REASONS });
   if (path === "/stock/moves" && method === "GET") return json(await db.stockMoves(DB, +url.searchParams.get("product") || 0, Math.min(500, +url.searchParams.get("limit") || 100)));
   if ((m = path.match(/^\/products\/(\d+)\/stock$/)) && method === "POST") {
@@ -1055,7 +1092,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     return json(r);
   }
   if ((m = path.match(/^\/products\/(\d+)\/restore$/)) && method === "POST") {
-    ownerOnly();
+    need("delete");
     NAV.at = 0;
     await db.archiveProduct(DB, +m[1], false);
     await log("product.restored", m[1]);
@@ -1064,7 +1101,8 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
 
   // --- products ---
   if (path.startsWith("/products") && method !== "GET") NAV.at = 0;
-  if (path === "/products" && method === "GET") return json(await db.listProducts(DB, { all: true, archived: url.searchParams.get("archived") === "1" }));
+  if (path.startsWith("/products")) { if (method === "GET") need("products", "content"); else need("products"); }
+  if (path === "/products" && method === "GET") return out(await db.listProducts(DB, { all: true, archived: url.searchParams.get("archived") === "1" }));
   if (path === "/products" && method === "POST") {
     const p = await db.createProduct(DB, body);
     await log("product.created", `${p.id} ${p.name}`);
@@ -1075,7 +1113,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     if (method === "GET") {
       const p = await db.getProduct(DB, { id });
       if (p) { const e = enrich({ ...p, type: null, mount: null, sensor: null }); p.auto = { type: e.type, mount: e.mount, sensor: e.sensor }; }
-      return json(p);
+      return out(p);
     }
     if (method === "PUT") {
       const before = await db.getProduct(DB, { id });
@@ -1091,7 +1129,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
       return json(p);
     }
     if (method === "DELETE") {
-      ownerOnly();
+      need("delete");
       // Archive by default (restorable); a permanent delete only for a product that was never ordered.
       if (url.searchParams.get("hard") === "1") {
         await db.deleteProduct(DB, id);
@@ -1105,6 +1143,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   }
 
   // --- orders ---
+  if (path.startsWith("/orders")) need(method === "GET" ? "orders" : "orders.edit");
   if (path === "/orders" && method === "GET")
     return json(await db.listOrders(DB, { status: url.searchParams.get("status"), q: (url.searchParams.get("q") || "").slice(0, 40) }));
   if ((m = path.match(/^\/orders\/(\d+)$/)) && method === "GET") {
@@ -1134,7 +1173,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
 
   // --- Telegram test (owner): sends a message and reports Telegram's answer ---
   if (path === "/telegram-test" && method === "POST") {
-    ownerOnly();
+    need("commerce");
     const { sendTelegram } = await import("./notify.js");
     const r = await sendTelegram(env, "✅ TECHMARE: test alert. Order alerts will arrive here.");
     return json({ ok: r.ok, error: r.error || "", has_token: !!String(env.TELEGRAM_BOT_TOKEN || "").trim(), has_chat: !!String(env.TELEGRAM_CHAT_ID || "").trim() });
@@ -1142,12 +1181,12 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
 
   // --- settings (owner) ---
   if (path === "/settings" && method === "GET") {
-    ownerOnly();
+    need("commerce");
     const st = await db.getSettings(DB);
     return json({ delivery_default: st.delivery_default ?? "", delivery_free_over: st.delivery_free_over ?? "", delivery_cities: st.delivery_cities ?? "", indexing: st.indexing === "on" });
   }
   if (path === "/settings" && method === "PUT") {
-    ownerOnly();
+    need("commerce");
     const clean = (v) => (v === "" || v == null ? "" : String(Math.max(0, Math.round(+v)) || 0));
     if (body.indexing !== undefined) {
       await db.saveSettings(DB, { indexing: body.indexing ? "on" : "" });
@@ -1164,20 +1203,135 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     return json({ ok: true, rules: db.deliveryRules(await db.getSettings(DB)) });
   }
 
-  // --- storefront (owner): homepage sections, hero, promo banner, featured products, social links, business claims ---
-  if (path === "/storefront" && method === "GET") {
-    ownerOnly();
-    return json({ values: siteForm(await db.getSettings(DB), env), sections: SECTIONS });
-  }
+  // --- storefront: homepage, founder and About texts are edited as a draft, then published (with history) ---
+  const parseJ = (v) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
+  const rev = async (kind, data) => DB.prepare(`INSERT INTO revisions (kind, data, user_email) VALUES (?, ?, ?)`).bind(kind, JSON.stringify(data), user.email).run();
+  const history = async (kind) => (await DB.prepare(`SELECT id, user_email, created_at FROM revisions WHERE kind = ? ORDER BY id DESC LIMIT 20`).bind(kind).all()).results;
+  const storefront = async () => {
+    const st = await db.getSettings(DB);
+    const draft = parseJ(st.site_draft);
+    const live = siteForm(st, env), values = draft ? siteForm({ ...st, ...draft }, env) : live;
+    const changes = draft ? SITE_KEYS.filter((k) => String(values[k] ?? "") !== String(live[k] ?? "")) : [];
+    return { values, sections: SECTIONS, draft: !!draft && changes.length > 0, changes, history: await history("homepage"), can_publish: can(user, "publish") };
+  };
+  if (path.startsWith("/storefront")) need("content");
+  if (path === "/storefront" && method === "GET") return json(await storefront());
   if (path === "/storefront" && method === "PUT") {
-    ownerOnly();
-    await db.saveSettings(DB, cleanSite(body || {}));
+    const st = await db.getSettings(DB);
+    await db.saveSettings(DB, { site_draft: JSON.stringify({ ...(parseJ(st.site_draft) || {}), ...cleanSite(body || {}) }) });
     siteCache.at = 0;
-    await log("settings.updated", "storefront");
-    return json({ ok: true, values: siteForm(await db.getSettings(DB), env) });
+    return json(await storefront());
+  }
+  if (path === "/storefront/draft" && method === "DELETE") {
+    await db.saveSettings(DB, { site_draft: "" });
+    siteCache.at = 0;
+    await log("storefront.discarded", "homepage draft");
+    return json(await storefront());
+  }
+  if (path === "/storefront/publish" && method === "POST") {
+    need("publish");
+    const before = await storefront();
+    if (!before.draft) throw new HttpError(400, "Nothing to publish");
+    const st = await db.getSettings(DB);
+    await db.saveSettings(DB, { ...parseJ(st.site_draft), site_draft: "" });
+    const after = await db.getSettings(DB);
+    await rev("homepage", Object.fromEntries(SITE_KEYS.map((k) => [k, after[k] ?? ""])));
+    siteCache.at = 0; NAV.at = 0;
+    await log("storefront.published", before.changes.join(", ").slice(0, 280));
+    return json(await storefront());
+  }
+  if ((m = path.match(/^\/storefront\/restore\/(\d+)$/)) && method === "POST") {
+    const r = await DB.prepare(`SELECT data FROM revisions WHERE id = ? AND kind = 'homepage'`).bind(+m[1]).first();
+    if (!r) throw new HttpError(404, "Version not found");
+    // Restoring puts the old version in the draft: nothing changes on the store until it is published.
+    await db.saveSettings(DB, { site_draft: JSON.stringify(parseJ(r.data)) });
+    siteCache.at = 0;
+    await log("storefront.restored", `version ${m[1]} → draft`);
+    return json(await storefront());
+  }
+
+  // --- notes (buying guides): draft, publish, hide, history ---
+  if (path.startsWith("/notes")) need("content");
+  if (path === "/notes" && method === "GET") return json({ notes: notesAdmin(await db.getSettings(DB)), can_publish: can(user, "publish") });
+  if (path === "/notes" && method === "POST") {
+    let note;
+    try { note = cleanNote(body); } catch (e) { throw new HttpError(400, e.message); }
+    const st = await db.getSettings(DB);
+    let slug = slugify(body.slug || note.title);
+    if (!slug) throw new HttpError(400, "Give the note a title");
+    if (noteForm(st, slug)) throw new HttpError(409, "A note with this address already exists");
+    await db.saveSettings(DB, { [`note_draft:${slug}`]: JSON.stringify(note), notes_order: [...noteOrder(st).filter((x) => x !== slug), slug].join(",") });
+    await log("note.created", slug);
+    return json({ slug });
+  }
+  if (path === "/notes/order" && method === "PUT") {
+    const st = await db.getSettings(DB), known = noteOrder(st);
+    const order = (Array.isArray(body.order) ? body.order : []).filter((x) => known.includes(x));
+    await db.saveSettings(DB, { notes_order: [...new Set([...order, ...known])].join(",") });
+    siteCache.at = 0;
+    await log("note.order", order.join(", ").slice(0, 200));
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/notes\/([a-z0-9-]+)$/))) {
+    const slug = m[1], st = await db.getSettings(DB);
+    const form = noteForm(st, slug);
+    if (!form) throw new HttpError(404, "Note not found");
+    if (method === "GET") return json({ ...form, history: await history(`note:${slug}`), can_publish: can(user, "publish") });
+    if (method === "PUT") {
+      let note;
+      try { note = cleanNote(body); } catch (e) { throw new HttpError(400, e.message); }
+      await db.saveSettings(DB, { [`note_draft:${slug}`]: JSON.stringify(note) });
+      siteCache.at = 0;
+      return json({ ...noteForm(await db.getSettings(DB), slug), history: await history(`note:${slug}`), can_publish: can(user, "publish") });
+    }
+  }
+  if ((m = path.match(/^\/notes\/([a-z0-9-]+)\/(publish|hide|show|discard|restore)(?:\/(\d+))?$/)) && method === "POST") {
+    const [, slug, act, rid] = m, st = await db.getSettings(DB);
+    const form = noteForm(st, slug);
+    if (!form) throw new HttpError(404, "Note not found");
+    const own = parseJ(st[`note:${slug}`]);
+    if (act === "publish") {
+      need("publish");
+      const draft = parseJ(st[`note_draft:${slug}`]);
+      if (!draft) throw new HttpError(400, "Nothing to publish");
+      await db.saveSettings(DB, { [`note:${slug}`]: JSON.stringify(draft), [`note_draft:${slug}`]: "", [`note_hidden:${slug}`]: "" });
+      await rev(`note:${slug}`, draft);
+    } else if (act === "hide" || act === "show") {
+      need("publish");
+      if (own) await db.saveSettings(DB, { [`note:${slug}`]: JSON.stringify({ ...own, hidden: act === "hide" }) });
+      else if (form.builtin) await db.saveSettings(DB, { [`note_hidden:${slug}`]: act === "hide" ? "1" : "" });
+      else throw new HttpError(400, "Publish the note first");
+    } else if (act === "discard") {
+      await db.saveSettings(DB, { [`note_draft:${slug}`]: "" });
+    } else if (act === "restore") {
+      const r = await DB.prepare(`SELECT data FROM revisions WHERE id = ? AND kind = ?`).bind(+rid, `note:${slug}`).first();
+      if (!r) throw new HttpError(404, "Version not found");
+      await db.saveSettings(DB, { [`note_draft:${slug}`]: r.data });
+    }
+    siteCache.at = 0;
+    await log(`note.${act}`, slug);
+    const after = noteForm(await db.getSettings(DB), slug);
+    return json({ ...(after || {}), history: await history(`note:${slug}`), can_publish: can(user, "publish") });
+  }
+
+  // --- commerce: the rules customers read (warranty, returns, delivery delay, support hours) ---
+  if (path === "/commerce" && method === "GET") { need("commerce"); return json(commerceForm(await db.getSettings(DB), env)); }
+  if (path === "/commerce" && method === "PUT") {
+    need("commerce");
+    const before = commerceForm(await db.getSettings(DB), env);
+    const clean = cleanSite(body || {}, COMMERCE_KEYS);
+    if ("com_returns" in clean && !clean.com_returns) throw new HttpError(400, "The returns text can't be empty");
+    if (("site_warranty_new" in clean && !clean.site_warranty_new) || ("site_warranty_used" in clean && !clean.site_warranty_used)) throw new HttpError(400, "Warranty: 1 to 60 months");
+    await db.saveSettings(DB, clean);
+    siteCache.at = 0; NAV.at = 0;
+    const after = commerceForm(await db.getSettings(DB), env);
+    const changed = Object.keys(after).filter((k) => after[k] !== before[k]);
+    await log("commerce.updated", changed.join(", ") || "no change");
+    return json(after);
   }
 
   // --- buy-in requests ---
+  if (path.startsWith("/sell")) need("buyins");
   if (path === "/sell" && method === "GET") return json(await db.listSellRequests(DB, url.searchParams.get("status") || ""));
   if ((m = path.match(/^\/sell\/(\d+)$/)) && method === "PATCH") {
     await db.setSellStatus(DB, +m[1], body.status);
@@ -1186,6 +1340,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   }
 
   // --- back-in-stock alerts ---
+  if (path.startsWith("/alerts")) need("products");
   if (path === "/alerts" && method === "GET") return json(await db.listStockAlerts(DB, +url.searchParams.get("product") || 0));
   if ((m = path.match(/^\/alerts\/(\d+)\/notified$/)) && method === "POST") {
     await db.markAlertNotified(DB, +m[1]);
@@ -1193,6 +1348,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   }
 
   // --- free photos from Wikimedia Commons ---
+  if (path.startsWith("/commons")) need("products");
   if (path === "/commons/candidates" && method === "GET") {
     const p = await db.getProduct(DB, { id: +url.searchParams.get("product") });
     if (!p) throw new HttpError(404, "Product not found");
@@ -1210,19 +1366,20 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
 
   // --- demo catalogue (owner) ---
   if (path === "/demo" && method === "POST") {
-    ownerOnly();
+    need("commerce");
     const r = await loadDemo(env, url.origin, 2);
     if (r.added) await log("demo.loaded", `${r.loaded}/${r.total}`);
     return json(r);
   }
   if (path === "/demo" && method === "DELETE") {
-    ownerOnly();
+    need("commerce");
     const r = await removeDemo(env);
     await log("demo.removed", String(r.removed));
     return json(r);
   }
 
   // --- reviews ---
+  if (path.startsWith("/reviews")) need("reviews");
   if (path === "/reviews" && method === "GET") return json(await db.listReviews(DB, url.searchParams.get("status") || ""));
   if ((m = path.match(/^\/reviews\/(\d+)\/photo$/)) && method === "GET") {
     const r = await db.reviewPhoto(DB, +m[1], { any: true });
@@ -1250,19 +1407,35 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
   }
 
   // --- team (owner only) ---
+  if (path === "/roles" && method === "GET") return json({ roles: ROLES, perms: PERMS });
   if (path === "/users" && method === "GET") {
-    ownerOnly();
+    need("team");
     const { results } = await DB.prepare(`SELECT id, email, name, role, totp_enabled, must_change, last_login, locked_until, created_at FROM users ORDER BY id`).all();
     return json(results);
   }
   if (path === "/users" && method === "POST") {
-    ownerOnly();
+    need("team");
     const u = await auth.createUser(DB, { email: body.email, name: body.name, password: body.password, role: body.role, mustChange: true });
     await log("user.created", `${u.email} (${u.role})`);
     return json(u);
   }
+  if ((m = path.match(/^\/users\/(\d+)$/)) && method === "PATCH") {
+    need("team");
+    if (+m[1] === user.id) throw new HttpError(400, "You can't change your own role");
+    if (!ROLES[body.role] || ROLES[body.role].legacy) throw new HttpError(400, "Unknown role");
+    const target = await DB.prepare(`SELECT email, role FROM users WHERE id = ?`).bind(+m[1]).first();
+    if (!target) throw new HttpError(404, "User not found");
+    // A role change signs the person out everywhere, so the new permissions apply at once (and 2FA is asked if needed).
+    await DB.batch([
+      DB.prepare(`UPDATE users SET role = ? WHERE id = ?`).bind(body.role, +m[1]),
+      DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(+m[1]),
+      DB.prepare(`DELETE FROM oauth_tokens WHERE user_id = ?`).bind(+m[1]),
+    ]);
+    await log("user.role", `${target.email}: ${roleLabel(target.role)} → ${roleLabel(body.role)}`);
+    return json({ ok: true });
+  }
   if ((m = path.match(/^\/users\/(\d+)$/)) && method === "DELETE") {
-    ownerOnly();
+    need("team");
     if (+m[1] === user.id) throw new HttpError(400, "You can't remove your own account");
     const target = await DB.prepare(`SELECT email FROM users WHERE id = ?`).bind(+m[1]).first();
     await DB.batch([
@@ -1273,11 +1446,11 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
     return json({ ok: true });
   }
   if ((m = path.match(/^\/users\/(\d+)\/reset$/)) && method === "POST") {
-    ownerOnly();
+    need("team");
     const problem = auth.passwordProblem(body.password);
     if (problem) throw new HttpError(400, problem);
     await DB.batch([
-      DB.prepare(`UPDATE users SET pass_hash = ?, must_change = 1, failed_count = 0, locked_until = NULL, totp_enabled = 0, totp_secret = NULL WHERE id = ?`).bind(await auth.hashPassword(body.password), +m[1]),
+      DB.prepare(`UPDATE users SET pass_hash = ?, must_change = 1, failed_count = 0, locked_until = NULL, totp_enabled = 0, totp_secret = NULL, recovery = NULL WHERE id = ?`).bind(await auth.hashPassword(body.password), +m[1]),
       DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(+m[1]),
     ]);
     await log("user.reset", m[1]);
@@ -1286,7 +1459,7 @@ async function adminApi(request, env, path, method, { user, session }, ip) {
 
   // --- audit log (owner only) ---
   if (path === "/audit" && method === "GET") {
-    ownerOnly();
+    need("audit");
     const { results } = await DB.prepare(`SELECT * FROM audit_log ORDER BY id DESC LIMIT 200`).all();
     return json(results);
   }
