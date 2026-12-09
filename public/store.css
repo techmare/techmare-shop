@@ -822,8 +822,7 @@ body.diff-only .cmp-table tbody tr:not(.diff):not(.keep) { display: none; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
 @media (max-width: 420px) { .two { grid-template-columns: 1fr; } }
 
-/* ---------- 17. Homepage: the approved concept (views.js editorialHome). Desktop = concept desktop artboard, < 820 px = concept phone artboard ---------- */
-.eh-m { display: none; }
+/* ---------- 17. Homepage, desktop: the approved concept (views.js editorialHome). Phones: §19 ---------- */
 .eh-mono { font-family: var(--f-mono); font-size: 14px; }
 .eh-num { margin: 0; font-family: var(--f-mono); font-size: var(--t-annot); letter-spacing: var(--ls-annot); text-transform: uppercase; color: var(--fg); }
 .eh-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 28px; background: var(--action); color: var(--on-action); text-decoration: none; font-weight: 600; font-size: 16px; letter-spacing: .01em; }
@@ -957,69 +956,8 @@ body.diff-only .cmp-table tbody tr:not(.diff):not(.keep) { display: none; }
 .eh-close :focus-visible { outline-color: var(--c-paper); }
 body:has(.eh-close) main { padding-bottom: 0; }
 
-/* Phone: the concept's phone artboard */
-@media (max-width: 819px) {
-  .eh-d { display: none !important; }
-  .eh-m { display: inline; }
-  .eh-hero { padding: 28px 0 56px; }
-  .eh-plate { margin-bottom: 24px; padding-bottom: 10px; font-size: 11px; }
-  .eh-hero-grid, .eh-index, .eh-pick, .eh-notes, .eh-service, .eh-close-grid { display: block; }
-  .eh-hero h1 { font-stretch: 100%; font-size: 44px; line-height: .92; }
-  .eh-lead { margin-top: 22px; font-size: 17px; }
-  .eh-cta { margin-top: 24px; }
-  .eh-cta .eh-btn { width: 100%; }
-  .eh-hero-fig { margin-top: 40px; }
-  .eh-hero-ring { right: -6px; bottom: -26px; width: 128px; height: 72px; }
-  .eh-cap { margin-top: 20px; gap: 10px; }
-  .eh-in { padding: 24px 0 56px; }
-  .eh-head { display: block; margin-bottom: 28px; }
-  .eh-num { font-size: 11px; }
-  .eh-head h2, .eh-service h2 { margin: 10px 0 0; font-size: 30px; line-height: 1.02; }
-  .eh-intro { display: none; }
-  .eh-index { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .eh-tile-1, .eh-tile-2 { grid-column: auto; }
-  .eh-tile-1 .eh-frame { aspect-ratio: 3 / 4; }
-  .eh-tile-2 { margin-top: 40px; }
-  .eh-tile-name { margin-top: 12px; }
-  .eh-tile-name b, .eh-tile-2 .eh-tile-name b { font-size: 17px; font-stretch: 100%; }
-  .eh-tile-name .eh-mono { font-size: 13px; }
-  .eh-tile-sub { display: none; }
-  .eh-list { grid-column: 1 / -1; margin-top: 12px; }
-  .eh-list a { grid-template-columns: 32px 1fr auto; align-items: center; min-height: 56px; padding: 0; }
-  .eh-list a b { font-size: 18px; }
-  .eh-list .eh-mono { font-size: 13px; }
-  .eh-white .eh-in { padding-bottom: 48px; }
-  .eh-pick-body .pick { margin: 24px 0 0 -14px; padding: 6px 14px; }
-  .eh-brand { margin: 18px 0 4px; }
-  .eh-pick h3 { font-size: 28px; line-height: 1.05; }
-  .eh-pick .spec-rows { margin-top: 18px; grid-template-columns: 112px 1fr; }
-  .eh-pick .spec-rows dt:nth-of-type(n+4), .eh-pick .spec-rows dd:nth-of-type(n+4) { display: none; }
-  .eh-pick .spec-rows dt, .eh-pick .spec-rows dd { padding: 10px 0; }
-  .eh-buy { margin-top: 20px; flex-wrap: nowrap; }
-  .eh-price { font-size: 26px; }
-  .eh-stock { display: none; }
-  .eh-buy .eh-btn { min-height: 48px; padding: 0 20px; }
-  .eh-note-lead { padding: 16px 0; }
-  .eh-note-lead .annot { display: none; }
-  .eh-note-lead::before { content: "N° 01"; display: block; font-family: var(--f-mono); font-size: 11px; letter-spacing: var(--ls-annot); color: var(--fg-muted); }
-  .eh-note-title { margin-top: 6px; font-size: 30px; line-height: 1.05; }
-  .eh-note-list { border-top-color: var(--c-grey); }
-  .eh-note-list a { padding: 16px 0; }
-  .eh-note-sub { margin-top: 6px; font-size: 24px; }
-  .eh-service h2 { margin-bottom: 20px; }
-  .eh-service dl { grid-template-columns: 96px 1fr; font-size: 15px; }
-  .eh-service dt, .eh-service dd { padding: 12px 0; }
-  .eh-close .eh-in { padding: 24px 0 64px; }
-  .eh-close .eh-plate { padding-bottom: 10px; }
-  .eh-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 28px; }
-  .eh-strip li:nth-child(n+4) { display: none; }
-  .eh-strip .annot { display: none; }
-  .eh-strip .pick-ring { inset: -16px auto auto -16px; width: calc(100% + 32px); height: calc(100% + 30px); }
-  .eh-close h2 { margin-top: 48px; font-stretch: 100%; font-size: 36px; line-height: .98; }
-  .eh-close h2 span { margin-top: 8px; font-size: 34px; }
-  .eh-close-grid p { margin-top: 20px; font-size: 16px; }
-  .eh-btn-ghost { display: flex; justify-content: center; margin-top: 24px; }
-}
+/* Phones get the v2 homepage (§19); the plate style below is shared with the listing pages. */
+@media (max-width: 819px) { .eh-plate { margin-bottom: 24px; padding-bottom: 10px; font-size: 11px; } }
 
 /* ---------- 18. Shopping pages in the contact-sheet language (Phase 5) ---------- */
 /* Listing pages: a plate, then the title and its note on the 12-column grid */

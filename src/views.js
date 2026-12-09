@@ -687,8 +687,8 @@ function systemsSection(h) {
 }
 
 // ---------- Homepage: "La planche contact" — the approved Phase 2 concept, section for section ----------
-// Desktop follows the concept's desktop artboard, phones follow its phone artboard (store.css §17 hides what the
-// phone artboard leaves out). Products, prices, counts, guides and settings are live data.
+// Desktop follows the concept's desktop artboard; phones get phoneHome below (concept page "Accueil mobile v2").
+// Products, prices, counts, guides and settings are live data.
 const NUM_WORDS = ["Zéro", "Un", "Deux", "Trois", "Quatre", "Cinq", "Six", "Sept", "Huit", "Neuf"];
 const sentenceList = (items, lower = true) => (items.length ? `${items.map((t, i) => (i && lower ? t.charAt(0).toLowerCase() + t.slice(1) : t)).join(", ")}.` : "");
 function editorialHome(env, h, { rules = null } = {}) {
@@ -784,7 +784,7 @@ function editorialHome(env, h, { rules = null } = {}) {
 </div></section>`);
   }
 
-  // 05 — terrain (desktop only in the concept)
+  // 05 — terrain
   out.push(`<section class="eh-band eh-d" aria-labelledby="eh-field"><div class="eh-in eh-field">
   <p class="eh-num">05 — Terrain</p>
   <div>
@@ -805,7 +805,7 @@ function editorialHome(env, h, { rules = null } = {}) {
   out.push(`<section class="eh-band" aria-labelledby="eh-service"><div class="eh-in eh-service">
   <p class="eh-num">06 — Service</p>
   <h2 id="eh-service">Fiche technique du service</h2>
-  <dl>${svc.map(([k, long, short]) => `<div${short ? "" : ' class="eh-d"'}><dt class="annot">${k}</dt><dd>${short ? `<span class="eh-d">${long}</span><span class="eh-m">${short}</span>` : long}</dd></div>`).join("")}</dl>
+  <dl>${svc.map(([k, long]) => `<div><dt class="annot">${k}</dt><dd>${long}</dd></div>`).join("")}</dl>
 </div></section>`);
 
   // 07 — planche contact
