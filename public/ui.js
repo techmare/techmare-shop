@@ -118,9 +118,16 @@
     const close = () => { if (isOpen()) history.back(); };
     drawer.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) { e.preventDefault(); close(); } });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) close(); });
+    const trigger = document.querySelector(".top-menu");
+    let wasOpen = false;
     const sync = () => {
       document.documentElement.classList.toggle("menu-open", isOpen());
-      if (isOpen()) drawer.querySelector(".drawer-x")?.focus();
+      const open = isOpen();
+      trigger?.setAttribute("aria-expanded", String(open));
+      for (const el of document.querySelectorAll("body > header, body > main, body > footer")) el.inert = open;
+      if (open) drawer.querySelector(".drawer-x")?.focus();
+      else if (wasOpen) trigger?.focus();
+      wasOpen = open;
     };
     addEventListener("hashchange", sync); sync();
     // Swipe left to close.

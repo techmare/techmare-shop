@@ -87,7 +87,7 @@ export function helpHome(env, origin) {
 ${topics.map(([id, title, text, links, msg], i) => `  <li class="help-topic" id="${id}">
     <span class="annot">${String(i + 1).padStart(2, "0")}</span>
     <div><h2>${esc(title)}</h2><p>${esc(text)}</p>
-    <p class="help-acts">${links.map(([h, l]) => `<a href="${h}">${esc(l)} →</a>`).join("")}${msg ? `<a class="wa-link" href="${waLink(env, msg)}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>` : ""}</p></div>
+    <p class="help-acts">${links.map(([h, l]) => `<a href="${h}">${esc(l)} →</a>`).join("")}${msg ? `<a class="wa-link" aria-label="Écrire sur WhatsApp — ${esc(title)}" href="${waLink(env, msg)}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>` : ""}</p></div>
   </li>`).join("\n")}
 </ol>
 <h2>Nous joindre</h2>

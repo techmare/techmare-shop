@@ -90,7 +90,7 @@ export function trackPage(env, { order = null, error = "", ref = "", phone = "",
     narrow: true,
     body: `<p class="kicker">Commande</p>
   <h1>Suivre ma commande</h1>
-  <p class="intro">Le numéro de commande (TM-…) figure sur la page de confirmation et dans votre message WhatsApp.</p>
+  <p class="intro">Le numéro de commande (TM-…) figure sur la page de confirmation et dans votre message WhatsApp. <a href="${waLink(env, "Bonjour, je ne trouve pas mon numéro de commande.")}" target="_blank" rel="noopener">Je ne trouve pas mon numéro</a></p>
   <form class="order track-form" method="post" action="/suivi" novalidate data-track>
     ${error ? `<p class="error" role="alert">${esc(error)}${notFound ? " Vérifiez le numéro (5 caractères après TM-) et utilisez le téléphone donné lors de la commande." : ""} <a href="${waLink(env, `Bonjour, je n'arrive pas à suivre ma commande ${ref}`)}" target="_blank" rel="noopener">Besoin d'aide ?</a></p>` : ""}
     <label><span>Numéro de commande <small>(ex : TM-AB12C)</small></span><input name="ref" required maxlength="12" value="${esc(ref)}" autocapitalize="characters" autocomplete="off" spellcheck="false" pattern="\s*(TM|tm|Tm|tM)?[\s\-]*[A-Za-z0-9]{5}\s*" aria-describedby="ref-err"><small class="field-err" id="ref-err" hidden>Format attendu : TM- suivi de 5 caractères (ex : TM-AB12C).</small></label>
