@@ -9,6 +9,9 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
+  // Product photos (src/media.js). The bucket is created automatically on deploy once R2 is enabled
+  // on the Cloudflare account (dashboard → R2). Without this binding, photos stay in the database.
+  "r2_buckets": [{ "binding": "PHOTOS" }],
   // The database is created automatically on the first deploy.
   "d1_databases": [{ "binding": "DB", "database_name": "techmare-shop-db" }],
   "vars": {

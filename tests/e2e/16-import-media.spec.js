@@ -71,12 +71,13 @@ test("media: every photo has a kind and a storage place; a used unit on the stor
   expect((await adminApi("POST", `/units/${id}/publish`, { on: true })).status).toBe(200);
 
   const lib = (await adminApi("GET", "/media?kind=unit&q=A7C media")).data;
-  expect(lib.r2).toBe(false);
+  // With the PHOTOS bucket bound (wrangler.jsonc), photos are moved to R2 right after the save.
+  expect(lib.r2).toBe(true);
   expect(lib.rows).toHaveLength(3);
-  expect(lib.rows.every((x) => x.kind === "unit" && x.store === null)).toBe(true);
+  expect(lib.rows.every((x) => x.kind === "unit" && x.store === "r2" && x.bytes > 0)).toBe(true);
   expect(lib.totals.some((t) => t.kind === "demo")).toBe(true);
 
-  // Photos are served (from the database here), and only as pictures.
+  // Photos are served from R2, and only as pictures.
   const img = await request.get(`/img/${lib.rows[0].id}/t`);
   expect(img.status()).toBe(200);
   expect(img.headers()["content-type"]).toBe("image/png");
@@ -87,8 +88,7 @@ test("media: every photo has a kind and a storage place; a used unit on the stor
   await adminApi("POST", `/units/${id}/publish`, { on: false });
   expect((await adminApi("DELETE", `/media/${lib.rows[0].id}`)).status).toBe(200);
   expect((await request.get(`/img/${lib.rows[0].id}`)).status()).toBe(404);
-  // Without R2, « move » does nothing and says so.
-  expect((await adminApi("POST", "/media/move")).data.r2).toBe(false);
+  expect((await adminApi("POST", "/media/move")).data).toMatchObject({ r2: true, left: 0 });
 
   const { page, context } = await adminPage(browser);
   const errors = [];
