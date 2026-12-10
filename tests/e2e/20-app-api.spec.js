@@ -43,10 +43,18 @@ test.describe("Android app API", () => {
     expect((await fetch(`${BASE}/api/admin/me`, { headers: auth })).status).toBe(401);
   });
 
-  test("a bearer token is never read from outside /api/admin (web pages keep cookies only)", async () => {
+  test("the /admin pages never accept a bearer token (cookies only)", async () => {
     const { token } = await post("/api/app/login", { email: OWNER.email, password: OWNER.password }).then((x) => x.json());
     const page = await fetch(`${BASE}/admin`, { headers: { authorization: `Bearer ${token}` } }).then((x) => x.text());
     expect(page).not.toContain('"csrf"');
+  });
+
+  test("the app can preview the storefront draft with its token", async () => {
+    const { token } = await post("/api/app/login", { email: OWNER.email, password: OWNER.password }).then((x) => x.json());
+    const withToken = await fetch(`${BASE}/?apercu=1`, { headers: { authorization: `Bearer ${token}` } }).then((x) => x.text());
+    expect(withToken).toContain("preview-bar");
+    const without = await fetch(`${BASE}/?apercu=1`).then((x) => x.text());
+    expect(without).not.toContain("preview-bar");
   });
 
   test("roles still apply to the app", async () => {

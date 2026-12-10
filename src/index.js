@@ -98,7 +98,7 @@ const worker = {
     const u0 = new URL(request.url);
     let preview = false;
     if (u0.searchParams.get("apercu") === "1" && request.method === "GET" && !u0.pathname.startsWith("/admin") && !u0.pathname.startsWith("/api/")) {
-      const s0 = await auth.getSession(env.DB, request).catch(() => null);
+      const s0 = await auth.getSession(env.DB, request, { bearer: true }).catch(() => null);
       preview = !!(s0 && !s0.user.must_change && can(s0.user, "content"));
     }
     env = await withSite(env, { preview });
