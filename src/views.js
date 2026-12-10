@@ -27,14 +27,6 @@ export const esc = (s) =>
 // The founder's quote (Backoffice → Pages), with the last two words kept together so no word sits alone on a line.
 const quoteHtml = (env) => esc(env.SITE?.founder?.quote || "").replace(/ (\S+)$/, "&nbsp;$1");
 
-const LOGO = `<svg class="logo" viewBox="0 0 220 56" role="img" aria-label="techmare">
-  <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
-    <path d="M4 16V4h12M204 4h12v12M216 40v12h-12M16 52H4V40"/>
-  </g>
-  <text x="104" y="37" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', system-ui, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="currentColor">techmare</text>
-  <circle cx="181" cy="17" r="4.5" fill="#e5484d"/>
-</svg>`;
-
 const prettyPhone = (intl) => {
   const d = String(intl || "").replace(/^212/, "0");
   return d.replace(/(\d{2})(?=\d)/g, "$1 ").trim();
@@ -148,8 +140,8 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(
 <link rel="stylesheet" href="${store ? STORE_CSS_URL : CSS_URL}">
 ${store ? `<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>` : `<link rel="preload" href="/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>`}
 ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <link rel="manifest" href="/manifest.webmanifest">
 ${env.CF_BEACON_TOKEN && store ? `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${esc(JSON.stringify({ token: env.CF_BEACON_TOKEN }))}'></script>` : ""}
 </head>
@@ -1484,7 +1476,7 @@ export function adminPage(env, user, csrf) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Backoffice — ${esc(env.SHOP_NAME)}</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="stylesheet" href="${CSS_URL}">
 <link rel="stylesheet" href="/admin.css?v=24">
 </head><body class="admin ops">
