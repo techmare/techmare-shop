@@ -259,7 +259,8 @@
   const stop = () => { clearTimeout(timer); timer = 0; bars?.classList.remove("playing"); };
   const plan = () => {
     stop();
-    if (!playing()) return;
+    // The bars follow the slide even when nothing plays (paused, reduced motion), e.g. after a swipe.
+    if (!playing()) { mark(i); return; }
     bars?.classList.add("playing");
     mark(i);
     timer = setTimeout(() => {
@@ -285,6 +286,8 @@
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     e.preventDefault();
     i = (i + (e.key === "ArrowRight" ? 1 : slides.length - 1)) % slides.length;
+    // Focus follows the slide shown, so Enter opens what is on screen (and focus never sits off screen).
+    if (e.target.closest(".pm-slide")) slides[i].focus({ preventScroll: true });
     car.scrollTo({ left: i * car.clientWidth, behavior: still.matches ? "auto" : "smooth" });
     mark(i);
   });
