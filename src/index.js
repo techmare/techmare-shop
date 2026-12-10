@@ -335,7 +335,7 @@ async function route(request, env, ctx) {
         return html(views.productPage(env, p, url.origin, { alertError: "Numéro invalide (ex : 06 12 34 56 78)." }), 400, NO_STORE);
       if (await auth.rateLimited(env.DB, `alert:${auth.clientIp(request)}`, 10, 3600))
         return html(views.productPage(env, p, url.origin, { alertError: "Trop de demandes, réessayez plus tard." }), 429, NO_STORE);
-      if (await db.addStockAlert(env.DB, p.id, name, phone)) {
+      if (await db.addStockAlert(env.DB, p.id, name, localPhone(phone))) {
         const { sendTelegram } = await import("./notify.js");
         ctx.waitUntil(sendTelegram(env, `🔔 Restock request: ${p.brand} ${p.name}\n👤 ${name || "—"} · ${phone}\nBackoffice: ${url.origin}/admin#products`, "restock"));
       }
@@ -378,6 +378,7 @@ async function route(request, env, ctx) {
           return html(sellPage(env, { form, error: "Vérifiez le modèle, votre nom, votre ville et votre téléphone (ex : 06 12 34 56 78)." }, url.origin), 400, NO_STORE);
         if (await auth.rateLimited(env.DB, `sell:${auth.clientIp(request)}`, 5, 3600))
           return html(sellPage(env, { form, error: "Trop de demandes. Écrivez-nous directement sur WhatsApp." }, url.origin), 429, NO_STORE);
+        form.phone = localPhone(digits);
         const ref = await db.createSellRequest(env.DB, form);
         const { sendTelegram } = await import("./notify.js");
         ctx.waitUntil(sendTelegram(env, `📷 New buy-in request ${ref}\n${form.model} (${form.condition})${form.asking_price ? ` — asks ${form.asking_price} DH` : ""}\n👤 ${form.name} · ${form.phone} · ${form.city}\nBackoffice: ${url.origin}/admin#buyins`, "buyin"));
@@ -831,11 +832,13 @@ async function placeOrder(request, env, ctx, url) {
     return html(views.cartPage(env, c, { form, rules, fee, error }), 409, NO_STORE);
   }
   // Fake orders could reserve all the stock: cap units per order and open orders per phone number.
+  // Saved in one form (0612345678) whatever was typed, so staff search, WhatsApp links and "other orders" all match.
+  form.phone = localPhone(digits);
   const units = c.items.reduce((n, i) => n + i.qty, 0);
   if (units > MAX_UNITS_PER_ORDER)
     return html(views.cartPage(env, c, { form, rules, fee, error: `Pour plus de ${MAX_UNITS_PER_ORDER} articles, écrivez-nous sur WhatsApp : on prépare votre commande avec vous.` }), 400, NO_STORE);
-  const local = localPhone(digits);
-  const open = await env.DB.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'nouvelle' AND (replace(replace(replace(phone,' ',''),'.',''),'-','') IN (?, ?, ?, ?))`).bind(local, "212" + local.slice(1), "+212" + local.slice(1), "00212" + local.slice(1)).first();
+  const local = form.phone;
+  const open = await env.DB.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'nouvelle' AND (replace(replace(replace(phone,' ',''),'.',''),'-','') IN (?, ?, ?))`).bind(local, "212" + local.slice(1), "+212" + local.slice(1)).first();
   if (open.n >= 2)
     return html(views.cartPage(env, c, { form, rules, fee, error: "Vous avez déjà des commandes en attente de confirmation. On vous appelle très vite, ou écrivez-nous sur WhatsApp." }), 429, NO_STORE);
   // Max 5 orders per hour from the same connection: stops fake-order spam from emptying stock.

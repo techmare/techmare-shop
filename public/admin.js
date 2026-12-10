@@ -51,7 +51,7 @@ const may = (p) => PERM.has(p);
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (n) => (n == null ? "" : Number(n).toLocaleString("en-US"));
-const intl = (p) => { const d = String(p).replace(/\D/g, ""); return d.startsWith("0") ? "212" + d.slice(1) : d; };
+const intl = (p) => { const d = String(p).replace(/\D/g, "").replace(/^00(?=212)/, ""); return d.startsWith("0") ? "212" + d.slice(1) : d; };
 const title = (s) => String(s ?? "").trim().toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 const when = (s) => (s ? new Date(s.replace(" ", "T") + "Z").toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "—");
 const ago = (s) => { if (!s) return ""; const m = Math.round((Date.now() - new Date(s.replace(" ", "T") + "Z")) / 60000); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${Math.floor(m / 1440)} d`; };

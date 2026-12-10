@@ -72,7 +72,7 @@ export async function notifyFailed(env, order, reason, siteUrl) {
 export const fmt = (n) => (n == null ? "" : Number(n).toLocaleString("fr-FR").replace(/ | /g, " "));
 
 export function toIntl(phone) {
-  const d = String(phone).replace(/\D/g, "");
+  const d = String(phone).replace(/\D/g, "").replace(/^00(?=212)/, "");
   if (d.startsWith("212")) return d;
   if (d.startsWith("0")) return "212" + d.slice(1);
   return d;

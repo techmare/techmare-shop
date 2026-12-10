@@ -1149,9 +1149,8 @@ export async function addCreditedImage(db, productId, img) {
 
 // ---------- "Prévenez-moi" back-in-stock alerts ----------
 export async function addStockAlert(db, productId, name, phone) {
-  const digits = (x) => String(x).replace(/\D/g, "").replace(/^212/, "0");
   const dup = await db.prepare(`SELECT id, phone FROM stock_alerts WHERE product_id = ? AND notified_at IS NULL`).bind(productId).all();
-  if (dup.results.some((r) => digits(r.phone) === digits(phone))) return false;
+  if (dup.results.some((r) => samePhone(r.phone, phone))) return false;
   await db.prepare(`INSERT INTO stock_alerts (product_id, name, phone) VALUES (?, ?, ?)`).bind(productId, name, phone).run();
   return true;
 }
