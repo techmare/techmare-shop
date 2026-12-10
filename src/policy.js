@@ -1,7 +1,7 @@
 // Customer-facing policy wording, written once and reused by the FAQ, the delivery page and the homepage,
 // so every page explains delivery fees, returns and warranty the same way.
 import { fmt } from "./notify.js";
-import { warrantyUsed, warrantyNew } from "./site.js";
+import { warrantyUsed, warrantyNew, warrantyRemedy } from "./site.js";
 
 // One fee for every city: a default fee is set and no city has a different one (Backoffice → Settings → Delivery).
 // Every page words delivery from this, so the homepage, product page, basket and policy never disagree.
@@ -47,7 +47,7 @@ export function faqItems(env, rules) {
       ["Puis-je retourner un article ?", env.SITE?.returns || ""],
     ]],
     ["Garantie", [
-      ["Mon appareil tombe en panne, que faire ?", "Écrivez-nous sur WhatsApp avec votre numéro de commande et une vidéo du problème. On examine le problème et on vous répond avec la solution prévue par la garantie."],
+      ["Mon appareil tombe en panne, que faire ?", `Écrivez-nous sur WhatsApp avec votre numéro de commande et une vidéo du problème. ${warrantyRemedy(env)}`],
       ...(excl.length ? [["Qu'est-ce que la garantie ne couvre pas ?", excl.map((x) => x.replace(/\.$/, "")).join(" ; ") + "."]] : []),
     ]],
     ["Matériel neuf", [

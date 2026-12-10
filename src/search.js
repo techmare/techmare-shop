@@ -179,7 +179,7 @@ export function rank(products, q) {
     products.forEach(enrich);
     const pool = products.filter((p) => (!fq.mount || p.mount === fq.mount) && (!fq.sensor || p.sensor === fq.sensor));
     if (pool.length) {
-      const label = [fq.mount ? `monture ${MOUNTS[fq.mount].label}` : "", fq.sensor ? SENSORS[fq.sensor].toLowerCase() : ""].filter(Boolean).join(", ");
+      const label = [fq.mount ? `monture ${MOUNTS[fq.mount].label}` : "", fq.sensor ? (/^[A-Z0-9-]+$/.test(SENSORS[fq.sensor]) ? SENSORS[fq.sensor] : SENSORS[fq.sensor].toLowerCase()) : ""].filter(Boolean).join(", ");
       if (!fq.rest) {
         const order = { boitier: 0, objectif: 1 };
         const results = pool.sort((a, b) => (b.stock > 0) - (a.stock > 0) || (order[a.category] ?? 2) - (order[b.category] ?? 2));
@@ -208,7 +208,10 @@ function rankText(products, q) {
   const qc = compact(q, [...brands, ...STOP, "objectif", "objectifs", "lens", "pour", "batterie", "batteries", "compatible"]);
   const wantsLens = tokens.some((t) => LENS_WORDS.has(t)), wantsBattery = tokens.some((t) => TYPE_INDEX[t]?.includes("batterie"));
   if ((wantsLens || wantsBattery) && qc.length >= 2 && /\d/.test(qc)) {
-    const body = products.find((p) => p.category === "boitier" && p.mount && compact(p.name.replace(/\(.*?\)|\+.*$/g, ""), brands) === qc);
+    // Exact model code first ("a74"), then the code without a range prefix: "r6" is the "EOS R6" ("eosr6").
+    const bodies = products.filter((p) => p.category === "boitier" && p.mount);
+    const codeOf = (p) => compact(p.name.replace(/\(.*?\)|\+.*$/g, ""), brands);
+    const body = bodies.find((p) => codeOf(p) === qc) || (/^[a-z]/.test(qc) ? bodies.find((p) => { const c = codeOf(p); return c.endsWith(qc) && /^[a-z]+$/.test(c.slice(0, -qc.length)); }) : null);
     if (body) {
       const model = `${body.brand} ${body.name.replace(/\s*\(.*?\)|\s*\+.*$/g, "")}`;
       if (wantsLens) {

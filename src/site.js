@@ -14,7 +14,7 @@ export const SITE_KEYS = [
   "site_about_title", "site_about_intro", "site_about_offer",
 ];
 // The rules customers read (Settings → Commerce): saved at once, used by every page that mentions them.
-export const COMMERCE_KEYS = ["site_warranty_new", "site_warranty_used", "com_delay", "com_returns", "com_warranty_excl", "site_wa_hours"];
+export const COMMERCE_KEYS = ["site_warranty_new", "site_warranty_used", "com_delay", "com_returns", "com_warranty_excl", "com_warranty_remedy", "site_wa_hours"];
 
 // Starting text, used until the owner writes their own (this is what the store said before it was editable).
 export const DEFAULTS = {
@@ -43,7 +43,7 @@ export const SECTIONS = {
 };
 export const DEFAULT_ORDER = ["categories", "best", "used", "new", "promo", "brands", "trust", "guides", "reviews", "faq"];
 
-const LIMITS = { site_hero_text: 240, site_promo_text: 240, site_announce: 140, site_founder_quote: 160, site_founder_text: 900, site_founder_short: 300, site_about_title: 90, site_about_intro: 500, site_about_offer: 500, com_returns: 600, com_warranty_excl: 800, com_delay: 30 };
+const LIMITS = { site_hero_text: 240, site_promo_text: 240, site_announce: 140, site_founder_quote: 160, site_founder_text: 900, site_founder_short: 300, site_about_title: 90, site_about_intro: 500, site_about_offer: 500, com_returns: 600, com_warranty_excl: 800, com_warranty_remedy: 600, com_delay: 30 };
 const int = (v) => (/^\d+$/.test(String(v ?? "").trim()) ? +String(v).trim() : null);
 const ids = (v) => String(v || "").split(",").map((x) => int(x)).filter((x) => x && x > 0).slice(0, 24);
 const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "");
@@ -116,6 +116,9 @@ export function readSite(st, env, { preview = false } = {}) {
     about: { title: text(st, "site_about_title"), intro: text(st, "site_about_intro"), offer: text(st, "site_about_offer") },
     returns: text(st, "com_returns"),
     warrantyExcl: text(st, "com_warranty_excl").split("\n").filter(Boolean),
+    // What a valid warranty claim gives the customer (repair, replacement, refund, transport costs). Empty until the
+    // owner writes it: pages then keep the neutral sentence below and promise nothing.
+    warrantyRemedy: String(st.com_warranty_remedy || "").trim(),
     delay: st.com_delay || env.DELIVERY_DELAY || "24 à 48 h",
     notes: readNotes(st, { preview }),
     alertsOff: String(st.alerts_off || "").split(",").filter(Boolean),
@@ -124,7 +127,7 @@ export function readSite(st, env, { preview = false } = {}) {
 
 export function commerceForm(st, env) {
   const s = readSite(st, env);
-  return { site_warranty_new: String(s.warrantyNew), site_warranty_used: String(s.warrantyUsed), com_delay: s.delay, com_returns: s.returns, com_warranty_excl: s.warrantyExcl.join("\n"), site_wa_hours: st.site_wa_hours || "" };
+  return { site_warranty_new: String(s.warrantyNew), site_warranty_used: String(s.warrantyUsed), com_delay: s.delay, com_returns: s.returns, com_warranty_excl: s.warrantyExcl.join("\n"), com_warranty_remedy: s.warrantyRemedy, site_wa_hours: st.site_wa_hours || "" };
 }
 
 // Warranty helpers: every page uses these, so the wording can never disagree.
@@ -132,6 +135,9 @@ const site = (env) => env.SITE || readSite({}, env);
 export const warrantyOf = (env, p) => (p && p.condition === "occasion" ? site(env).warrantyUsed : site(env).warrantyNew);
 export const warrantyUsed = (env) => site(env).warrantyUsed;
 export const warrantyNew = (env) => site(env).warrantyNew;
+// The answer to "what happens if it breaks": the owner's text when set, otherwise a neutral sentence.
+export const REMEDY_PENDING = "On examine le problème et on vous répond avec la solution prévue par la garantie.";
+export const warrantyRemedy = (env) => site(env).warrantyRemedy || REMEDY_PENDING;
 // "12 mois sur le neuf et l'occasion" or "12 mois sur le neuf, 6 mois sur l'occasion".
 export function warrantySummary(env) {
   const n = warrantyNew(env), u = warrantyUsed(env);

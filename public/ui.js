@@ -177,7 +177,7 @@
   document.querySelectorAll("form[data-track]").forEach((form) => {
     const checks = {
       ref: (v) => /^\s*(TM)?[\s-]*[A-Z0-9]{5}\s*$/i.test(v),
-      phone: (v) => { const d = v.replace(/\D/g, ""); return /^0[5-7]\d{8}$/.test(d) || /^212[5-7]\d{8}$/.test(d); },
+      phone: (v) => { const d = v.replace(/\D/g, "").replace(/^00(?=212)/, ""); return /^0[5-7]\d{8}$/.test(d) || /^212[5-7]\d{8}$/.test(d); }, // same rule as src/phone.js
     };
     const check = (name) => {
       const input = form.elements[name], ok = checks[name](input.value);
@@ -245,7 +245,9 @@
   const marks = bars ? [...bars.querySelectorAll(".pm-bar")] : [];
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const DELAY = 4000;
-  let i = 0, timer = 0, held = false, visible = true;
+  let i = 0, timer = 0, held = false, visible = true, paused = false;
+  // WCAG 2.2.2: anything that moves on its own for more than 5 s needs a way to stop it.
+  const toggle = bars?.querySelector("[data-carousel-toggle]");
   const at = () => Math.round(car.scrollLeft / Math.max(1, car.clientWidth));
   const mark = (k) => {
     marks.forEach((m, j) => m.classList.toggle("on", j === k));
@@ -253,7 +255,7 @@
     const fill = marks[k]?.firstElementChild;
     if (fill) { fill.style.animation = "none"; void fill.offsetWidth; fill.style.animation = ""; }
   };
-  const playing = () => !held && visible && !still.matches && !document.hidden && car.offsetParent !== null;
+  const playing = () => !paused && !held && visible && !still.matches && !document.hidden && car.offsetParent !== null;
   const stop = () => { clearTimeout(timer); timer = 0; bars?.classList.remove("playing"); };
   const plan = () => {
     stop();
@@ -286,6 +288,10 @@
     car.scrollTo({ left: i * car.clientWidth, behavior: still.matches ? "auto" : "smooth" });
     mark(i);
   });
+  if (toggle && !still.matches) {
+    toggle.hidden = false;
+    toggle.addEventListener("click", () => { paused = !paused; toggle.textContent = paused ? "Lecture" : "Pause"; plan(); });
+  }
   if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { visible = e.isIntersecting; plan(); }, { threshold: 0.3 }).observe(car);
   document.addEventListener("visibilitychange", plan);
   still.addEventListener?.("change", plan);

@@ -8,6 +8,7 @@ import { BULK_ACTIONS, bulkPlan, bulkApply, bulkUndo, bulkHistory, exportCsv, re
 import { infoPage, INFO_PAGES } from "./pages.js";
 import { can, permsOf, roleLabel, needs2fa, hidePrivate, ROLES, PERMS } from "./roles.js";
 import * as cart from "./cart.js";
+import { isPhone, localPhone } from "./phone.js";
 import { loadDemo, removeDemo } from "./demo.js";
 import { faqPage, trackPage, sellPage, searchPage } from "./pages2.js";
 import { helpHome } from "./help.js";
@@ -85,8 +86,14 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-export default {
+const worker = {
   async fetch(request, env, ctx) {
+    // HEAD (uptime monitors, link checkers, crawlers) is answered like GET, without the body. Before this,
+    // every page answered HEAD with 404 because the router only matches GET.
+    if (request.method === "HEAD") {
+      const res = await worker.fetch(new Request(request, { method: "GET" }), env, ctx);
+      return new Response(null, res);
+    }
     await syncCaches(env);
     const u0 = new URL(request.url);
     let preview = false;
@@ -131,6 +138,7 @@ export default {
     return out;
   },
 };
+export default worker;
 
 async function route(request, env, ctx) {
   const url = new URL(request.url);
@@ -323,7 +331,7 @@ async function route(request, env, ctx) {
       const phone = String(f.get("phone") || "").trim().slice(0, 20);
       const name = String(f.get("name") || "").trim().slice(0, 60);
       const digits = phone.replace(/\D/g, "");
-      if (!(/^0[5-7]\d{8}$/.test(digits) || /^212[5-7]\d{8}$/.test(digits)))
+      if (!isPhone(digits))
         return html(views.productPage(env, p, url.origin, { alertError: "Numéro invalide (ex : 06 12 34 56 78)." }), 400, NO_STORE);
       if (await auth.rateLimited(env.DB, `alert:${auth.clientIp(request)}`, 10, 3600))
         return html(views.productPage(env, p, url.origin, { alertError: "Trop de demandes, réessayez plus tard." }), 429, NO_STORE);
@@ -366,7 +374,7 @@ async function route(request, env, ctx) {
           shutter_count: get("shutter_count", 9), condition: get("condition", 40), accessories: get("accessories", 200), asking_price: get("asking_price", 9), note: get("note", 400),
         };
         const digits = form.phone.replace(/\D/g, "");
-        if (!form.name || !form.city || !form.model || !(/^0[5-7]\d{8}$/.test(digits) || /^212[5-7]\d{8}$/.test(digits)))
+        if (!form.name || !form.city || !form.model || !isPhone(digits))
           return html(sellPage(env, { form, error: "Vérifiez le modèle, votre nom, votre ville et votre téléphone (ex : 06 12 34 56 78)." }, url.origin), 400, NO_STORE);
         if (await auth.rateLimited(env.DB, `sell:${auth.clientIp(request)}`, 5, 3600))
           return html(sellPage(env, { form, error: "Trop de demandes. Écrivez-nous directement sur WhatsApp." }, url.origin), 429, NO_STORE);
@@ -805,7 +813,7 @@ async function placeOrder(request, env, ctx, url) {
   const city = get("city", 60) === "__autre" ? get("city_other", 60) : get("city", 60);
   const form = { name: get("name", 80), phone: get("phone", 20), city: titleCase(city), address: get("address", 200), note: get("note", 300) };
   const digits = form.phone.replace(/\D/g, "");
-  const validPhone = /^0[5-7]\d{8}$/.test(digits) || /^212[5-7]\d{8}$/.test(digits);
+  const validPhone = isPhone(digits);
   const rules = db.deliveryRules(await db.getSettings(env.DB));
   const fee = db.deliveryFee(rules, form.city, c.total);
   if (!form.name || !form.city || !validPhone || !form.address) {
@@ -826,8 +834,8 @@ async function placeOrder(request, env, ctx, url) {
   const units = c.items.reduce((n, i) => n + i.qty, 0);
   if (units > MAX_UNITS_PER_ORDER)
     return html(views.cartPage(env, c, { form, rules, fee, error: `Pour plus de ${MAX_UNITS_PER_ORDER} articles, écrivez-nous sur WhatsApp : on prépare votre commande avec vous.` }), 400, NO_STORE);
-  const local = digits.startsWith("212") ? "0" + digits.slice(3) : digits;
-  const open = await env.DB.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'nouvelle' AND (replace(replace(replace(phone,' ',''),'.',''),'-','') IN (?, ?, ?))`).bind(local, "212" + local.slice(1), "+212" + local.slice(1)).first();
+  const local = localPhone(digits);
+  const open = await env.DB.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'nouvelle' AND (replace(replace(replace(phone,' ',''),'.',''),'-','') IN (?, ?, ?, ?))`).bind(local, "212" + local.slice(1), "+212" + local.slice(1), "00212" + local.slice(1)).first();
   if (open.n >= 2)
     return html(views.cartPage(env, c, { form, rules, fee, error: "Vous avez déjà des commandes en attente de confirmation. On vous appelle très vite, ou écrivez-nous sur WhatsApp." }), 429, NO_STORE);
   // Max 5 orders per hour from the same connection: stops fake-order spam from emptying stock.

@@ -55,3 +55,9 @@ Still unverified: what happens for a fault under warranty (repair, replacement o
 - **« Tested before shipping » applies to used items only**: each used unit is inspected before it is put on sale. New items are not described as tested or verified by the shop; listing intros now say « neufs ou d'occasion vérifiée ».
 
 Still open: the returns wording against law 31-08 (article 36, withdrawal right in distance sales) needs a legal review, and what a warranty claim gives the customer (repair, replacement or refund) is not stated.
+
+## Warranty remedy setting (10 Dec 2026)
+
+Backoffice → Settings → Commerce now has « What a warranty claim gives the customer » (`com_warranty_remedy`). It is **empty by default**: the Garantie page, the FAQ and the help page then keep the neutral sentence « On examine le problème et on vous répond avec la solution prévue par la garantie. » and promise nothing. Once the owner decides repair / replacement / refund, transport costs and what happens to unrepairable equipment, writing it there updates all three pages at once (test `19-quality.spec.js`).
+
+Still open, unchanged: the returns wording (« une fois le colis accepté et payé, nous ne reprenons pas l'article ») needs a legal review against law 31-08 before launch. The code keeps it in one setting (`com_returns`), so the reviewed wording can be pasted in without a deploy.

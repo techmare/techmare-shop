@@ -2,6 +2,7 @@
 // breadcrumb, the help menu, the page, then the same support block. The support page (/aide) lists only
 // the channels that exist: WhatsApp, the tracking page, and the social accounts set in the backoffice.
 import { layout, esc, crumbsHtml } from "./views.js";
+import { warrantyRemedy } from "./site.js";
 
 export const HELP_NAV = [
   ["/aide", "Aide & contact"],
@@ -69,7 +70,7 @@ export function helpHome(env, origin) {
     ["commande", "Une question sur ma commande", "Où en est-elle, la modifier ou l'annuler avant l'envoi.", [["/suivi", "Suivre ma commande"]], "Bonjour, une question sur ma commande TM-"],
     ["livraison", "Un problème de livraison", "Livreur pas passé, colis en retard, adresse à corriger.", [["/livraison-retours", "Livraison & retours"]], "Bonjour, un problème avec la livraison de ma commande TM-"],
     ["retour", "Refuser ou retourner un article", returns, [["/livraison-retours#retours", "Ce qui s'applique"]], ""],
-    ["garantie", "Une panne sous garantie", "Envoyez votre numéro de commande et une vidéo du problème : on l'examine et on vous répond avec la solution prévue par la garantie.", [["/garantie", "La garantie en détail"]], "Bonjour, une panne sous garantie. Commande TM-"],
+    ["garantie", "Une panne sous garantie", `Envoyez votre numéro de commande et une vidéo du problème. ${warrantyRemedy(env)}`, [["/garantie", "La garantie en détail"]], "Bonjour, une panne sous garantie. Commande TM-"],
     ["conseil", "Un conseil avant d'acheter", "Dites-nous ce que vous voulez photographier ou filmer et votre budget.", [["/guides", "Lire nos Notes"]], "Bonjour, j'ai besoin d'un conseil pour choisir "],
   ];
   const social = [env.SITE?.instagram ? ["Instagram", env.SITE.instagram] : null, env.SITE?.tiktok ? ["TikTok", env.SITE.tiktok] : null].filter(Boolean);

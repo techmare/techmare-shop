@@ -195,6 +195,7 @@ const SCHEMA = [
 ];
 
 // Only real image types are accepted and served (blocks uploading HTML/SVG disguised as a photo).
+import { samePhone } from "./phone.js";
 import { FAMILIES, TYPES, MOUNTS as SYSTEMS, SENSORS } from "./catalog.js";
 import { cleanInspection, publishProblems, unitStage, inspectionStatus, invRef } from "./inspection.js";
 
@@ -1092,8 +1093,9 @@ export function deliveryFee(rules, city, subtotal) {
 export async function trackOrder(db, ref, phone) {
   const o = await getOrder(db, String(ref || "").trim().toUpperCase());
   if (!o) return null;
-  const digits = (p) => String(p).replace(/\D/g, "").replace(/^212/, "0");
-  if (digits(o.phone) !== digits(phone)) return null;
+  // Same number however it was typed (06…, +212…, 00212…); orders entered by staff in another format still match on digits.
+  const digits = (p) => String(p).replace(/\D/g, "").replace(/^(00)?212/, "0");
+  if (!samePhone(o.phone, phone) && !(digits(phone).length >= 9 && digits(o.phone) === digits(phone))) return null;
   o.items = await orderItems(db, o);
   // Only the status changes and their dates (never staff notes or who did it).
   o.events = (await db.prepare(`SELECT to_status, MAX(created_at) AS created_at FROM order_events WHERE order_id = ? AND to_status IS NOT NULL GROUP BY to_status`).bind(o.id).all()).results;

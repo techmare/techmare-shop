@@ -33,7 +33,7 @@
   // Checks in French, under each field (the same rules as the server), then one send only.
   const checks = {
     name: (v) => v.trim().length > 0,
-    phone: (v) => { const d = v.replace(/\D/g, ""); return /^0[5-7]\d{8}$/.test(d) || /^212[5-7]\d{8}$/.test(d); },
+    phone: (v) => { const d = v.replace(/\D/g, "").replace(/^00(?=212)/, ""); return /^0[5-7]\d{8}$/.test(d) || /^212[5-7]\d{8}$/.test(d); }, // same rule as src/phone.js
     city: (v) => v !== "",
     city_other: (v) => sel.value !== "__autre" || v.trim().length > 0,
     address: (v) => v.trim().length > 0,
