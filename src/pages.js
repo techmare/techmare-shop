@@ -2,7 +2,7 @@
 // Warranty comes from Backoffice → Storefront (site.js); delivery delay from wrangler.jsonc "vars".
 import { esc } from "./views.js";
 import { helpPage } from "./help.js";
-import { warrantyUsed, warrantyNew, warrantySummary } from "./site.js";
+import { warrantyUsed, warrantyNew, warrantySummary, warrantyRemedy } from "./site.js";
 import { GRADES } from "./db.js";
 import { deliveryFeesText } from "./policy.js";
 
@@ -114,7 +114,7 @@ ${env.SITE.warrantyExcl.map((x) => `  <li>${esc(x)}</li>`).join("\n")}
 <ol class="steps-list">
   <li>Écrivez-nous sur WhatsApp avec votre <b>numéro de commande</b>.</li>
   <li>Décrivez le problème, avec une vidéo si possible.</li>
-  <li>On examine le problème et on vous répond avec la solution prévue par la garantie.</li>
+  <li>${esc(warrantyRemedy(env))}</li>
 </ol>
 <p class="note">Gardez votre numéro de commande : il sert de preuve d'achat.</p>`,
     });

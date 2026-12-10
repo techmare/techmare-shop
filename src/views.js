@@ -167,7 +167,7 @@ ${!store ? "" : `<footer class="foot">
     </nav>
   </div>
 </footer>`}
-${!store ? "" : `<script src="/ui.js?v=14" defer></script>
+${!store ? "" : `<script src="/ui.js?v=15" defer></script>
 <script src="/search.js?v=4" defer></script>`}
 </body>
 </html>`;
@@ -748,7 +748,7 @@ function editorialHome(env, h, { rules = null } = {}) {
       <p class="eh-lead">Du matériel photo et vidéo choisi avec soin, neuf ou d'occasion contrôlée<span class="eh-d">, pour la photographie, le cinéma et tout ce qu'il y a entre les deux</span>.</p>
       <div class="eh-cta"><a class="eh-btn" href="/boutique">Explorer le matériel</a>${nNew ? `<a class="eh-door" href="/neuf"><span class="cond neuf">Neuf</span><span class="eh-mono">${nNew}</span></a>` : ""}${nOcc ? `<a class="eh-door" href="/occasion"><span class="cond occasion">Occasion</span><span class="eh-mono">${nOcc}</span></a>` : ""}</div>
     </div>
-    ${hero ? `<figure class="eh-hero-fig"><a class="crop eh-frame" href="/p/${esc(hero.slug)}" tabindex="-1" aria-hidden="true">${img(hero.cover, "", "(min-width: 820px) 30vw, 100vw")}<span class="eh-kind annot">${photoKind(hero)}</span>${ring("eh-hero-ring")}</a>
+    ${hero ? `<figure class="eh-hero-fig"><a class="crop eh-frame" href="/p/${esc(hero.slug)}" tabindex="-1" aria-hidden="true"><picture><source media="(max-width: 819px)" srcset="${HOME_BLANK}"><img src="/img/${hero.cover}/m" srcset="/img/${hero.cover}/m 800w, /img/${hero.cover} 1400w" sizes="30vw" width="800" height="800" alt="" fetchpriority="high" decoding="async" data-lcp="desk"></picture><span class="eh-kind annot">${photoKind(hero)}</span>${ring("eh-hero-ring")}</a>
       <figcaption class="eh-cap"><span class="annot strong">01A</span><a href="/p/${esc(hero.slug)}">${esc(name(hero))} · ${hero.condition === "occasion" ? "Occasion" : "Neuf"}</a><span class="eh-mono">${fmt(hero.price)} DH</span></figcaption></figure>` : ""}
   </div>
 </section>`);
@@ -858,12 +858,22 @@ function editorialHome(env, h, { rules = null } = {}) {
   return `<div class="eh-desk">${out.join("\n")}</div>\n${phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, rules, env })}`;
 }
 
+// A 1×1 blank: a <picture> source that keeps one layout (phone or desktop) from downloading the other's images.
+const HOME_BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+// Preload the hero photo of each layout (the page's largest paint), only on the screens that show it.
+function heroPreloads(body) {
+  const out = [];
+  for (const [, src, set, sizes, kind] of body.matchAll(/<img src="([^"]+)" srcset="([^"]+)" sizes="([^"]+)"[^>]*data-lcp="(desk|phone)"/g))
+    out.push(`<link rel="preload" as="image" href="${src}" imagesrcset="${set}" imagesizes="${sizes}" media="${kind === "desk" ? "(min-width: 820px)" : "(max-width: 819px)"}" fetchpriority="high">`);
+  return out.join("\n");
+}
+
 // Phone homepage v2 (concept page "Accueil mobile v2"): one photo at a time. Big photos are vertical and full
 // width, small ones sit in strips you swipe. Shown below 820 px only (store.css §19); public/ui.js runs the hero.
 function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, ring, chosen, frames, delay, wn, wu, rules, env }) {
   // Phone images: the 800 px rendition only. A blank source above 820 px keeps desktops from downloading them.
-  const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
-  const pimg = (id, alt, { eager = false, sizes = "100vw" } = {}) => id ? `<picture><source media="(min-width: 820px)" srcset="${BLANK}"><img src="/img/${id}/m" sizes="${sizes}" width="800" height="800" alt="${esc(alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></picture>` : "";
+  // Small slots (strips, sheet) take the 480 px rendition, the hero the 800 px one; the browser picks by width.
+  const pimg = (id, alt, { eager = false, sizes = "100vw" } = {}) => id ? `<picture><source media="(min-width: 820px)" srcset="${HOME_BLANK}"><img src="/img/${id}/m" srcset="/img/${id}/t 480w, /img/${id}/m 800w" sizes="${sizes}" width="800" height="800" alt="${esc(alt)}" ${eager ? 'fetchpriority="high" data-lcp="phone"' : 'loading="lazy"'} decoding="async"></picture>` : "";
   const lab = (num, title, more = "") => `<p class="pm-lab"><span>${num} — ${title}</span>${more ? `<span>${more}</span>` : ""}</p>`;
   const condOf = (p) => p.condition === "occasion" ? "Occasion" : "Neuf";
   const ff = flatFee(rules);
@@ -878,8 +888,8 @@ function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, rin
   if (!slides.length) slides = cand.slice(0, 1);
   const many = slides.length > 1;
   out.push(`<section class="pm-hero" aria-labelledby="pm-h1">
-  ${slides.length ? `<div class="crop pm-hero-frame"><div class="pm-car" ${many ? 'data-carousel tabindex="0" aria-roledescription="carrousel" aria-label="À la une"' : ""}>${slides.map((p, i) => `<a class="pm-slide" href="/p/${esc(p.slug)}"${many ? ` aria-roledescription="diapositive" aria-label="${i + 1} sur ${slides.length}"` : ""}>${pimg(p.cover, name(p), { eager: i === 0 })}<span class="eh-kind annot">${p.condition === "occasion" ? "Photo de cet exemplaire" : "Photo du modèle"}</span><span class="pm-tag"><span>${p.condition === "occasion" ? `${esc(invRef(p))} · ` : "Neuf · "}${esc(name(p))}</span><span>· ${fmt(p.price)} DH</span></span></a>`).join("")}</div></div>
-  ${many ? `<div class="pm-bars" aria-hidden="true"><span class="pm-annot">À la une</span>${slides.map((_, i) => `<span class="pm-bar${i === 0 ? " on" : ""}"><i></i></span>`).join("")}<span class="pm-annot">${slides.length} cadres</span></div>` : ""}` : ""}
+  ${slides.length ? `<div class="crop pm-hero-frame"><div class="pm-car" ${many ? 'data-carousel tabindex="0" aria-roledescription="carrousel" aria-label="À la une"' : ""}>${slides.map((p, i) => `<a class="pm-slide" href="/p/${esc(p.slug)}">${pimg(p.cover, "", { eager: i === 0 })}<span class="eh-kind annot">${p.condition === "occasion" ? "Photo de cet exemplaire" : "Photo du modèle"}</span><span class="pm-tag"><span>${p.condition === "occasion" ? `${esc(invRef(p))} · ` : "Neuf · "}${esc(name(p))}</span><span>· ${fmt(p.price)} DH</span></span></a>`).join("")}</div></div>
+  ${many ? `<div class="pm-bars"><span class="pm-annot" aria-hidden="true">À la une</span>${slides.map((_, i) => `<span class="pm-bar${i === 0 ? " on" : ""}" aria-hidden="true"><i></i></span>`).join("")}<span class="pm-annot" aria-hidden="true">${slides.length} cadres</span><button type="button" class="pm-annot pm-play" data-carousel-toggle hidden>Pause</button></div>` : ""}` : ""}
   <h1 id="pm-h1" lang="en">Tools for those<br>who see<br>differently.</h1>
   <p class="pm-lead">Neuf ou occasion contrôlée. Payé à la livraison, après essai.</p>
 </section>`);
@@ -987,6 +997,7 @@ ${searchEnd}`;
   }
 
   return layout(env, {
+    preload: filtered ? "" : heroPreloads(body),
     url: filtered ? "" : `${origin}/`,
     title: q ? `Recherche : ${q}` : "",
     noindex: !!q,
@@ -1339,7 +1350,7 @@ ICE :
 Ville :`)}" target="_blank" rel="noopener">Pour une entreprise ? Demandez un devis ou une facture</a>
   </form>
 </div>
-<script src="/shop.js?v=7" defer></script>`
+<script src="/shop.js?v=8" defer></script>`
   : `<div class="empty-cart"><p>Votre panier est vide.</p><a class="btn" href="/boutique">Voir tout le matériel</a></div>
 ${suggest.length ? `<section class="similar cart-suggest"><h2>En stock maintenant</h2><div class="grid">${productCards(suggest).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`}`,
   });
@@ -1513,7 +1524,7 @@ export function adminPage(env, user, csrf) {
 <main id="app"><p class="empty">Loading…</p></main>
 </div></div>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=30" type="module"></script>
+<script src="/admin.js?v=32" type="module"></script>
 </body></html>`;
 }
 

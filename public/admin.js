@@ -51,7 +51,7 @@ const may = (p) => PERM.has(p);
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (n) => (n == null ? "" : Number(n).toLocaleString("en-US"));
-const intl = (p) => { const d = String(p).replace(/\D/g, ""); return d.startsWith("0") ? "212" + d.slice(1) : d; };
+const intl = (p) => { const d = String(p).replace(/\D/g, "").replace(/^00(?=212)/, ""); return d.startsWith("0") ? "212" + d.slice(1) : d; };
 const title = (s) => String(s ?? "").trim().toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 const when = (s) => (s ? new Date(s.replace(" ", "T") + "Z").toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "—");
 const ago = (s) => { if (!s) return ""; const m = Math.round((Date.now() - new Date(s.replace(" ", "T") + "Z")) / 60000); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${Math.floor(m / 1440)} d`; };
@@ -1071,6 +1071,7 @@ async function showSettings() {
     </div>
     <label><span>Returns <small>(French · FAQ and « Livraison & retours »)</small></span><textarea name="com_returns" rows="3" maxlength="600" required>${esc(com.com_returns)}</textarea></label>
     <label><span>Not covered by the warranty <small>(French · one per line · « Garantie » page)</small></span><textarea name="com_warranty_excl" rows="5" maxlength="800">${esc(com.com_warranty_excl)}</textarea></label>
+    <label><span>What a warranty claim gives the customer <small>(French · repair, replacement, refund, who pays transport · « Garantie » page, FAQ, help. Leave empty until decided: the store then says « On examine le problème et on vous répond avec la solution prévue par la garantie. »)</small></span><textarea name="com_warranty_remedy" rows="3" maxlength="600">${esc(com.com_warranty_remedy || "")}</textarea></label>
     <p class="fine left">Check returns and warranty wording against Moroccan consumer law (loi 31-08) before changing it.</p>
     <button type="submit">Review and save…</button>
   </form>
@@ -1127,7 +1128,7 @@ async function showSettings() {
   app.querySelector("#comf").onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));
-    const EN = { com_delay: "Delivery time", site_wa_hours: "WhatsApp hours", site_warranty_new: "Warranty, new", site_warranty_used: "Warranty, used", com_returns: "Returns text", com_warranty_excl: "Warranty exclusions" };
+    const EN = { com_delay: "Delivery time", site_wa_hours: "WhatsApp hours", site_warranty_new: "Warranty, new", site_warranty_used: "Warranty, used", com_returns: "Returns text", com_warranty_excl: "Warranty exclusions", com_warranty_remedy: "Warranty remedy" };
     const changed = Object.keys(EN).filter((k) => String(body[k] ?? "").trim() !== String(com[k] ?? "").trim());
     if (!changed.length) return toast("Nothing changed");
     if (!confirm(`Save and show on the store at once?\n\n${changed.map((k) => "• " + EN[k]).join("\n")}`)) return;
