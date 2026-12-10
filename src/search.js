@@ -151,7 +151,48 @@ export function compact(s, brands = []) {
   return x.replace(/[^a-z0-9]/g, "");
 }
 
+// Mount and sensor words, matched against the product's structured fields (mount, sensor), not its text:
+// "monture RF", "Canon RF", "RF mount", "Sony E", "FE" → every body and lens on that mount;
+// "plein format", "full-frame", "APS-C" → every body and lens of that format.
+const MOUNT_RE = {
+  "sony-e": /\b(?:sony\s?f?e(?:[\s-]?mount)?|f?e[\s-]?mount|monture\s(?:sony\s)?f?e|fe)\b/,
+  "canon-rf": /\b(?:canon\s?rf|rf[\s-]?mount|monture\s(?:canon\s)?rf|rf)\b/,
+  "canon-ef": /\b(?:canon\s?ef(?:-s)?|ef(?:-s)?[\s-]?mount|monture\s(?:canon\s)?ef(?:-s)?|ef-s|ef)\b/,
+  "nikon-z": /\b(?:nikon\sz|z[\s-]?mount|monture\s(?:nikon\s)?z)\b/,
+  "nikon-f": /\b(?:nikon\sf|f[\s-]?mount|monture\s(?:nikon\s)?f)\b/,
+  "fujifilm-x": /\b(?:fuji(?:film)?\sx|x[\s-]?mount|monture\s(?:fuji(?:film)?\s)?x)\b/,
+};
+const SENSOR_RE = { ff: /\b(?:plein[\s-]?format|full[\s-]?frame|fullframe|24x36|ff)\b/, apsc: /\b(?:aps[\s-]?c|apsc|dx)\b/ };
+export function facets(q) {
+  let x = ` ${norm(q)} `;
+  const out = {};
+  for (const [k, re] of Object.entries(MOUNT_RE)) if (re.test(x)) { out.mount = k; x = x.replace(re, " "); break; }
+  for (const [k, re] of Object.entries(SENSOR_RE)) if (re.test(x)) { out.sensor = k; x = x.replace(re, " "); break; }
+  if (out.mount || out.sensor) x = x.replace(/\b(?:monture|mount|format|capteur|sensor|compatible|compatibles)\b/g, " ");
+  return { ...out, rest: x.replace(/\s+/g, " ").trim() };
+}
+
 export function rank(products, q) {
+  // Mount or sensor in the query: keep the products with that mount / format, rank the rest of the words among them.
+  const fq = facets(q);
+  if ((fq.mount || fq.sensor) && !/^(?:tm[\s-]?)?u[\s-]?\d/i.test(String(q).trim())) {
+    products.forEach(enrich);
+    const pool = products.filter((p) => (!fq.mount || p.mount === fq.mount) && (!fq.sensor || p.sensor === fq.sensor));
+    if (pool.length) {
+      const label = [fq.mount ? `monture ${MOUNTS[fq.mount].label}` : "", fq.sensor ? SENSORS[fq.sensor].toLowerCase() : ""].filter(Boolean).join(", ");
+      if (!fq.rest) {
+        const order = { boitier: 0, objectif: 1 };
+        const results = pool.sort((a, b) => (b.stock > 0) - (a.stock > 0) || (order[a.category] ?? 2) - (order[b.category] ?? 2));
+        return { results, tokens: tokenize(q), partial: false, note: `Boîtiers et objectifs : ${label}.` };
+      }
+      const inner = rankText(pool, fq.rest);
+      if (inner.results.length && !inner.partial) return { ...inner, note: `Parmi le matériel ${label}.` };
+    }
+  }
+  return rankText(products, q);
+}
+
+function rankText(products, q) {
   // A used unit's reference (TM-U0003, tmu3, "u0003") goes straight to that unit.
   const ref = String(q || "").trim().match(/^(?:tm[\s-]?)?u[\s-]?0*(\d{1,6})$/i);
   if (ref) {

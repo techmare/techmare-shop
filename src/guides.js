@@ -30,6 +30,17 @@ export function guidePage(env, origin, slug) {
   const g = notesOf(env).find((x) => x.slug === slug);
   if (!g) return null;
   const c = [["Accueil", "/"], ["Notes", "/guides"], [g.title, `/guides/${g.slug}`]];
+  // Sections get an anchor; a note with 3 sections or more opens with « Dans cette note ».
+  const heads = [];
+  const body = String(g.body).replace(/<h2(?:\s[^>]*)?>([\s\S]*?)<\/h2>/g, (m, inner) => {
+    const id = "s-" + inner.replace(/<[^>]+>/g, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+    heads.push([id, inner.replace(/<[^>]+>/g, "")]);
+    return `<h2 id="${id}">${inner}</h2>`;
+  });
+  const toc = heads.length >= 3 ? `<nav class="note-toc" aria-label="Dans cette note"><p class="annot">Dans cette note</p><ol>${heads.map(([id, t]) => `<li><a href="#${id}">${t}</a></li>`).join("")}</ol></nav>` : "";
+  const all = notesOf(env), i = all.findIndex((x) => x.slug === slug);
+  const prev = all[i - 1], next = all[i + 1];
+  const pager = prev || next ? `<nav class="note-pager" aria-label="Notes précédente et suivante">${prev ? `<a class="prev" href="/guides/${esc(prev.slug)}"><span class="annot">← Note précédente</span>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="/guides/${esc(next.slug)}"><span class="annot">Note suivante →</span>${esc(next.title)}</a>` : ""}</nav>` : "";
   return layout(env, {
     title: g.title,
     description: g.description,
@@ -39,13 +50,15 @@ export function guidePage(env, origin, slug) {
 <article class="info-page guide">
   <p class="kicker">Guide d'achat</p>
   <h1>${esc(g.title)}</h1>
-  ${g.body}
+  ${toc}
+  ${body}
   ${g.links.length ? `<aside class="guide-links"><b>Voir le matériel</b><div>${g.links.map(([l, h]) => `<a class="chip" href="${esc(h)}">${esc(l)}</a>`).join("")}</div></aside>` : ""}
   <aside class="info-cta">
     <b>Besoin d'un conseil personnalisé ?</b>
     <span>Dites-nous ce que vous voulez photographier et votre budget.</span>
     <a class="btn wa" href="https://wa.me/${esc(env.WHATSAPP)}?text=${encodeURIComponent(`Bonjour, j'ai lu le guide « ${g.title} » et j'aimerais un conseil.`)}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>
   </aside>
+  ${pager}
 </article>
 <section class="home-row"><div class="sys-group-head"><h2>Autres guides</h2><a class="link" href="/guides">Tous les guides</a></div><div class="guide-grid">${guideCards(notesOf(env).filter((x) => x.slug !== slug))}</div></section>`,
   });

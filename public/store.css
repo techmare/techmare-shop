@@ -1338,10 +1338,40 @@ body:has(.eh-close) main { padding-bottom: 0; }
 .pm-journey .pm-annot { padding-top: 3px; }
 .eh-service-k { grid-column: 3 / span 3; grid-row: 3; margin: 16px 0 0; font-family: var(--f-serif, "Instrument Serif", serif); font-style: italic; font-size: 22px; line-height: 1.25; color: var(--fg-muted); }
 @media (max-width: 819px) { .eh-service-k { display: none; } }
+/* Phones: the help menu is one line (« Rubrique : FAQ ») that opens the list */
+.help-nav-m { display: none; }
 @media (max-width: 700px) {
-  /* Phones: the help menu wraps instead of scrolling sideways */
-  .help-nav { border-bottom: 0; }
-  .help-nav ul { flex-wrap: wrap; gap: 6px; overflow: visible; }
-  .help-nav a { min-height: 36px; padding: 0 10px; border: 1px solid var(--rule-soft); margin: 0; font-size: 14px; }
-  .help-nav a[aria-current="page"] { background: var(--fg); color: var(--fg-inverse); border-color: var(--fg); }
+  .help-nav { display: none; }
+  .help-nav-m { display: block; margin-top: var(--s3); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .help-nav-m summary { display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; list-style: none; }
+  .help-nav-m summary::-webkit-details-marker { display: none; }
+  .help-nav-m summary::after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-3px); transition: transform .15s; }
+  .help-nav-m[open] summary::after { transform: rotate(-135deg) translateY(-3px); }
+  .help-nav-m ul { list-style: none; margin: 0; padding: 0 0 8px; }
+  .help-nav-m a { display: flex; align-items: center; min-height: 44px; text-decoration: none; border-top: 1px solid var(--rule-soft); }
+  .help-nav-m a[aria-current="page"] { font-weight: 700; }
+  .help-nav-m a[aria-current="page"]::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c-signal); margin-right: 10px; }
 }
+@media (prefers-reduced-motion: reduce) { .help-nav-m summary::after { transition: none; } }
+/* Notes: contents, comparison tables, previous / next */
+.note-toc { margin: 0 0 var(--s5); padding: var(--s3) 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule-soft); }
+.note-toc ol { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 4px; }
+.note-toc a { text-decoration: none; }
+.note-toc a:hover { text-decoration: underline; }
+.guide h2[id] { scroll-margin-top: 80px; }
+.note-tbl-wrap { overflow-x: auto; margin: var(--s4) 0; border-top: 1px solid var(--rule); }
+.note-tbl-wrap:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.note-tbl { border-collapse: collapse; width: 100%; min-width: 480px; font-size: 15px; line-height: 1.4; }
+.note-tbl th, .note-tbl td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rule-soft); }
+.note-tbl thead th { font-family: var(--f-mono); font-size: var(--t-annot); letter-spacing: var(--ls-annot); text-transform: uppercase; color: var(--fg-muted); font-weight: 400; }
+.note-tbl tbody th { font-weight: 700; position: sticky; left: 0; background: var(--bg); min-width: 120px; }
+.note-pager { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); margin-top: var(--s6); border-top: 1px solid var(--rule); padding-top: var(--s3); }
+.note-pager a { display: grid; gap: 4px; text-decoration: none; font-weight: 600; min-height: 44px; }
+.note-pager .next { text-align: right; }
+@media (max-width: 600px) { .note-pager { grid-template-columns: 1fr; } .note-pager .next { text-align: left; } }
+/* Confirmation page: what happens next */
+.next-steps { text-align: left; margin: var(--s5) auto 0; max-width: 460px; border-top: 1px solid var(--rule); padding-top: var(--s3); }
+.next-steps ol { list-style: none; counter-reset: st; margin: 8px 0 0; padding: 0; display: grid; gap: 12px; }
+.next-steps li { counter-increment: st; display: grid; grid-template-columns: 28px 1fr; column-gap: 8px; }
+.next-steps li::before { content: counter(st); grid-row: span 2; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--fg); display: grid; place-items: center; font: 600 13px/1 var(--f-mono); }
+.next-steps span { color: var(--fg-muted); font-size: 15px; }

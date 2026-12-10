@@ -1,5 +1,5 @@
 @font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url("/fonts/archivo-latin-wdth-normal.woff2") format("woff2"); }
-/* Colours and type from the Techmare Camera design system (light first; dark mode further down). */
+/* Back-office colours and type (light first; dark mode further down). */
 :root {
   --bg: #e6e8eb; /* ground: cool grey */
   --card: #ffffff; /* surface: photo plates, forms */
@@ -836,7 +836,7 @@ input[aria-invalid="true"] { border-color: var(--red-text) !important; }
 .tp0 { width: 4%; } .tp1 { width: 36%; } .tp2 { width: 68%; } .tp3 { width: 100%; }
 
 /* =====================================================================
-   NEW LOOK (Dec 2026) — from the "nouveau look" design and the Techmare Camera design system.
+   NEW LOOK (Dec 2026) — from the "nouveau look" design.
    Grey ground, white photo plates, one family (Archivo) in three widths, red only for ordering.
    ===================================================================== */
 body { font-family: var(--display); font-size: 15px; line-height: 1.45; }

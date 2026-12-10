@@ -1352,7 +1352,7 @@ async function showNote(slug) {
     <label class="f">Teaser <small>one line under the title on cards</small><input name="teaser" maxlength="160" value="${esc(n.teaser)}"></label>
     <label class="f">Description for Google <small>optional</small><input name="description" maxlength="200" value="${esc(n.description)}"></label>
     <label class="f">Text<textarea name="body" rows="18" maxlength="20000" required>${esc(n.body)}</textarea></label>
-    <p class="m">Format: <code>## Titre</code> for a section · a blank line between paragraphs · <code>- </code> for a list · <code>**gras**</code> · <code>[texte](/occasion)</code> for a link. No HTML: anything else shows as plain text.</p>
+    <p class="m">Format: <code>## Titre</code> for a section · a blank line between paragraphs · <code>- </code> for a list · <code>**gras**</code> · <code>[texte](/occasion)</code> for a link · <code>| Modèle | Capteur |</code> lines for a comparison table (first line = column titles). No HTML: anything else shows as plain text. 3 sections or more get a contents list.</p>
     <label class="f">« Voir le matériel » links <small>one per line: Label | /page</small><textarea name="links" rows="4" maxlength="1000">${esc(n.links)}</textarea></label>
     <div class="savebar"><button type="submit">Save draft</button></div>
   </div></form>

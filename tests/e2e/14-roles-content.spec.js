@@ -151,7 +151,7 @@ test("notes: write in the text format, publish, hide; nothing typed can run on t
   const pub = await adminApi("POST", `/notes/${slug}/publish`);
   expect(pub.status).toBe(200);
   const html = await (await request.get(`/guides/${slug}`)).text();
-  expect(html).toContain("<h2>Hauteur</h2>");
+  expect(html).toMatch(/<h2[^>]*>Hauteur<\/h2>/);
   expect(html).toContain("<b>bon</b>");
   expect(html).toContain("&lt;script&gt;");
   expect(html).not.toContain("<script>alert");

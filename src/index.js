@@ -335,7 +335,8 @@ async function route(request, env, ctx) {
     }
 
     if (path === "/suivi") {
-      if (method === "GET") return html(trackPage(env), 200, NO_STORE);
+      // ?ref= only fills the field (from the confirmation page); nothing is looked up without the phone.
+      if (method === "GET") return html(trackPage(env, { ref: (url.searchParams.get("ref") || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 12) }), 200, NO_STORE);
       if (method === "POST") {
         if (!auth.sameOrigin(request)) return new Response("Forbidden", { status: 403 });
         const f = await request.formData();

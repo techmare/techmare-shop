@@ -10,6 +10,7 @@
 //   ## Heading          a section title
 //   - item              a bullet list (consecutive lines)
 //   **bold**  [text](/path or https://…)
+//   | A | B | C |       a comparison table (first row = column titles, one line per row)
 //   blank line          new paragraph
 
 import { GUIDES } from "./guides-data.js";
@@ -28,6 +29,14 @@ export function markupToHtml(text) {
     const lines = b.split("\n").map((l) => l.trim());
     if (lines.length === 1 && lines[0].startsWith("## ")) return `<h2>${inline(lines[0].slice(3))}</h2>`;
     if (lines.every((l) => l.startsWith("- "))) return `<ul class="points">${lines.map((l) => `<li>${inline(l.slice(2))}</li>`).join("")}</ul>`;
+    // A comparison table: lines starting with « | ». First row = column titles; a « |---| » line is optional.
+    // The first column stays visible while the rest scrolls sideways on a phone.
+    if (lines.length >= 2 && lines.every((l) => l.startsWith("|"))) {
+      const rows = lines.filter((l) => !/^\|[\s:|-]+\|?$/.test(l)).map((l) => l.replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
+      const [head, ...body] = rows;
+      const n = head.length;
+      return `<div class="note-tbl-wrap" role="region" aria-label="Tableau comparatif" tabindex="0"><table class="note-tbl"><thead><tr>${head.map((h, i) => `<th scope="col"${i ? "" : ' class="lead"'}>${inline(h)}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${Array.from({ length: n }, (_, i) => (i ? `<td>${inline(r[i] || "")}</td>` : `<th scope="row">${inline(r[i] || "")}</th>`)).join("")}</tr>`).join("")}</tbody></table></div>`;
+    }
     // A heading followed by text without a blank line between them.
     if (lines[0].startsWith("## ")) return `<h2>${inline(lines[0].slice(3))}</h2>\n${markupToHtml(lines.slice(1).join("\n"))}`;
     return `<p>${lines.map(inline).join("<br>")}</p>`;
