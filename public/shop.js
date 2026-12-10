@@ -30,6 +30,31 @@
     pay.textContent = fee === null ? "Confirmer la commande" : `Confirmer la commande · ${fmt(total)} DH`;
     note.hidden = fee !== null;
   };
+  // Checks in French, under each field (the same rules as the server), then one send only.
+  const checks = {
+    name: (v) => v.trim().length > 0,
+    phone: (v) => { const d = v.replace(/\D/g, ""); return /^0[5-7]\d{8}$/.test(d) || /^212[5-7]\d{8}$/.test(d); },
+    city: (v) => v !== "",
+    city_other: (v) => sel.value !== "__autre" || v.trim().length > 0,
+    address: (v) => v.trim().length > 0,
+  };
+  const check = (n) => {
+    const el = form.elements[n], ok = checks[n](el.value);
+    el.setAttribute("aria-invalid", String(!ok));
+    const msg = document.getElementById(`${n}-err`);
+    if (msg) msg.hidden = ok;
+    return ok;
+  };
+  form.addEventListener("submit", (e) => {
+    const bad = Object.keys(checks).filter((n) => !check(n));
+    if (bad.length) { e.preventDefault(); form.elements[bad[0]].focus(); return; }
+    if (form.dataset.sent) { e.preventDefault(); return; }
+    form.dataset.sent = "1";
+    pay.disabled = true; pay.setAttribute("aria-busy", "true"); pay.textContent = "Envoi de la commande…";
+  });
+  Object.keys(checks).forEach((n) => form.elements[n].addEventListener("blur", () => form.elements[n].value && check(n)));
+  // Back from the confirmation page (browser cache): the button works again.
+  addEventListener("pageshow", () => { delete form.dataset.sent; pay.disabled = false; pay.removeAttribute("aria-busy"); update(); });
   sel.addEventListener("change", () => { update(); if (sel.value === "__autre") other.focus(); });
   other.addEventListener("input", update);
   update();

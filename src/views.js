@@ -605,7 +605,7 @@ export function comparePage(env, list, origin) {
     noindex: true,
     jsonld: [crumbsLd(crumbs, origin)],
     body: `${crumbsHtml(crumbs)}
-<header class="list-intro"><h1>Comparer</h1><p>${list.length >= 2 ? `${list.length} articles côte à côte.` : "Ajoutez au moins deux appareils ou objectifs avec le bouton ▯▯ de leur fiche ou de leur vignette."}</p></header>
+<header class="list-intro"><h1>Comparer</h1><p>${list.length >= 2 ? `${list.length} articles côte à côte.` : "Ajoutez au moins deux appareils ou objectifs avec le bouton « Comparer » de leur fiche ou de leur vignette."}</p></header>
 ${table || `<p class="popular"><a class="chip" href="/appareils-photo">Appareils photo</a><a class="chip" href="/objectifs">Objectifs</a></p>`}`,
   });
 }
@@ -1290,7 +1290,7 @@ export function cartPage(env, { items, total, notes }, { error = "", form = {}, 
   return layout(env, {
     title: "Panier",
     noindex: true,
-    body: `
+    body: `${crumbsHtml([["Accueil", "/"], ["Panier", "/panier"]])}
 <h1 class="page-title">Votre panier</h1>
 ${notes.map((n) => `<p class="notice">${esc(n)}</p>`).join("")}
 ${items.length
@@ -1305,7 +1305,7 @@ ${items.length
   </ul>
   <p class="fine left"><a href="/boutique">← Continuer mes achats</a></p>
   </div>
-  <form class="order checkout" method="post" action="/commande" id="commande" data-rules="${rulesJson}">
+  <form class="order checkout" method="post" action="/commande" id="commande" data-rules="${rulesJson}" novalidate>
     <input type="hidden" name="ot" value="${checkoutToken()}">
     <input type="hidden" name="seen" value="${esc(items.map((i) => `${i.product.id}:${i.product.price}:${i.qty}`).join(","))}">
     <div class="sum-lines">
@@ -1316,16 +1316,16 @@ ${items.length
     ${toFree ? `<div class="free-bar"><span>Plus que <b>${fmt(toFree)} DH</b> pour la livraison offerte</span><progress max="${rules.freeOver}" value="${subtotal}" aria-hidden="true"></progress></div>` : rules.freeOver !== null ? `<p class="free-ok">✓ Livraison offerte sur cette commande</p>` : ""}
     <p class="fine left" id="fee-note"${shownFee === null ? "" : " hidden"}>Indiquez votre ville pour voir les frais de livraison${rules.default === null ? ", ou ils vous seront annoncés à l'appel de confirmation" : ""}. Vous testez avant de payer.</p>
     <h2 class="step-h" data-n="2">Livraison et coordonnées</h2>
-    ${error ? `<p class="error">${esc(error)}</p>` : ""}
-    <label>Nom complet<input name="name" required maxlength="80" autocomplete="name" value="${v("name")}"></label>
-    <label>Téléphone<input name="phone" type="tel" required inputmode="tel" placeholder="06 12 34 56 78" autocomplete="tel" value="${v("phone")}"></label>
-    <label>Ville<select name="city" id="city-sel" required autocomplete="address-level2">
+    ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+    <label>Nom complet<input name="name" required maxlength="80" autocomplete="name" value="${v("name")}" aria-describedby="name-err"><small class="field-err" id="name-err" hidden>Indiquez votre nom.</small></label>
+    <label>Téléphone<input name="phone" type="tel" required inputmode="tel" placeholder="06 12 34 56 78" autocomplete="tel" value="${v("phone")}" aria-describedby="phone-err"><small class="field-err" id="phone-err" hidden>Numéro marocain de 10 chiffres, par exemple 06 12 34 56 78.</small></label>
+    <label>Ville<select name="city" id="city-sel" required autocomplete="address-level2" aria-describedby="city-err">
       <option value="">Choisissez votre ville</option>
       ${cityList.map((c) => `<option value="${esc(c)}"${inList && String(form.city || "").toLowerCase() === c.toLowerCase() ? " selected" : ""}>${esc(c)}</option>`).join("")}
       <option value="__autre"${!inList ? " selected" : ""}>Autre ville…</option>
-    </select></label>
-    <label id="city-other"${inList ? " hidden" : ""}><span>Votre ville</span><input name="city_other" maxlength="60" value="${inList ? "" : v("city")}" placeholder="Ex : Azrou"></label>
-    <label><span>Adresse <small>quartier, rue, ou un repère</small></span><input name="address" required maxlength="200" autocomplete="street-address" placeholder="Ex : Hay Dakhla, rue 12, près de la mosquée" value="${v("address")}"></label>
+    </select><small class="field-err" id="city-err" hidden>Choisissez votre ville.</small></label>
+    <label id="city-other"${inList ? " hidden" : ""}><span>Votre ville</span><input name="city_other" maxlength="60" value="${inList ? "" : v("city")}" placeholder="Ex : Azrou" aria-describedby="city_other-err"><small class="field-err" id="city_other-err" hidden>Écrivez le nom de votre ville.</small></label>
+    <label><span>Adresse <small>quartier, rue, ou un repère</small></span><input name="address" required maxlength="200" autocomplete="street-address" placeholder="Ex : Hay Dakhla, rue 12, près de la mosquée" value="${v("address")}" aria-describedby="address-err"><small class="field-err" id="address-err" hidden>Indiquez un quartier, une rue ou un repère pour le livreur.</small></label>
     <label><span>Remarque <small>(facultatif)</small></span><textarea name="note" rows="2" maxlength="300">${v("note")}</textarea></label>
     <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
     <button type="submit" id="pay">Confirmer la commande</button>
@@ -1339,7 +1339,7 @@ ICE :
 Ville :`)}" target="_blank" rel="noopener">Pour une entreprise ? Demandez un devis ou une facture</a>
   </form>
 </div>
-<script src="/shop.js?v=6" defer></script>`
+<script src="/shop.js?v=7" defer></script>`
   : `<div class="empty-cart"><p>Votre panier est vide.</p><a class="btn" href="/boutique">Voir tout le matériel</a></div>
 ${suggest.length ? `<section class="similar cart-suggest"><h2>En stock maintenant</h2><div class="grid">${productCards(suggest).replace(/fetchpriority="high"/g, 'loading="lazy"')}</div></section>` : ""}`}`,
   });
@@ -1350,10 +1350,10 @@ export function reviewsPage(env, reviews, summary, origin) {
     title: "Avis clients",
     description: summary.count ? `Note moyenne ${summary.avg}/5 sur ${summary.count} avis de clients vérifiés.` : "Avis de nos clients.",
     url: `${origin}/avis`,
-    body: summary.count
+    body: `${crumbsHtml([["Accueil", "/"], ["Avis clients", "/avis"]])}` + (summary.count
       ? `<div class="info-wide">${reviewsSection(reviews, summary, { title: "Avis clients" })}
   <p class="note">Seuls les clients ayant reçu leur commande peuvent laisser un avis, grâce à un lien personnel envoyé après la livraison.</p></div>`
-      : `<section class="thanks"><h1>Avis clients</h1><p>Les premiers avis arrivent bientôt. Seuls les clients ayant reçu leur commande peuvent en laisser un.</p><a class="btn" href="/">Retour à la boutique</a></section>`,
+      : `<section class="thanks"><h1>Avis clients</h1><p>Les premiers avis arrivent bientôt. Seuls les clients ayant reçu leur commande peuvent en laisser un.</p><a class="btn" href="/">Retour à la boutique</a></section>`),
   });
 }
 
@@ -1400,7 +1400,16 @@ export function thanksPage(env, order, items = []) {
     <div><span>Paiement</span><b>À la livraison</b></div>
   </div>
   <div class="ref-box"><span>Numéro de commande</span><b id="order-ref">${esc(order.ref)}</b><button type="button" class="btn ghost btn-sm" data-copy="${esc(order.ref)}">Copier</button></div>
-  <p class="fine">Il permet de <a href="/suivi">suivre votre commande</a> à tout moment.</p>
+  <p class="fine">Gardez-le : avec votre téléphone, il permet de <a href="/suivi?ref=${encodeURIComponent(order.ref)}">suivre votre commande</a> à tout moment.</p>
+  <section class="next-steps" aria-labelledby="next-h">
+    <h2 id="next-h" class="annot">Et maintenant</h2>
+    <ol>
+      <li><b>On vous appelle pour confirmer</b><span>au ${esc(order.phone)}, ou sur WhatsApp si vous nous avez écrit.</span></li>
+      <li><b>On expédie</b><span>Livraison en ${esc(env.DELIVERY_DELAY || "24 à 48 h")} après confirmation.</span></li>
+      <li><b>Vous payez à la réception</b><span>en espèces au livreur. Si le colis ne vous convient pas, vous pouvez le refuser sans rien payer.</span></li>
+    </ol>
+  </section>
+  <p class="fine">Une question ? <a href="/aide">Aide et contact</a></p>
   <a class="link" href="/">Continuer mes achats</a>
 </section>`,
   });
@@ -1504,7 +1513,7 @@ export function adminPage(env, user, csrf) {
 <main id="app"><p class="empty">Loading…</p></main>
 </div></div>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=29" type="module"></script>
+<script src="/admin.js?v=30" type="module"></script>
 </body></html>`;
 }
 
@@ -1512,7 +1521,7 @@ export function favoritesPage(env, products) {
   return layout(env, {
     title: "Mes favoris",
     noindex: true,
-    body: `<h1 class="page-title">Mes favoris</h1>
+    body: `${crumbsHtml([["Accueil", "/"], ["Mes favoris", "/favoris"]])}<h1 class="page-title">Mes favoris</h1>
 ${products.length
   ? `<p class="muted">Gardés sur ce téléphone. Touchez le cœur pour retirer un article.</p><section class="grid" aria-label="Favoris">${productCards(products)}</section>`
   : `<div class="empty"><p>Aucun favori pour l'instant.</p><p>Touchez le cœur sur un produit pour le retrouver ici.</p><a class="btn" href="/">Voir les produits</a></div>`}`,

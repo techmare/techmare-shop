@@ -39,8 +39,12 @@ export function helpPage(env, origin, { path, title, description = "", body, nar
     "@type": "BreadcrumbList",
     itemListElement: crumbs.map(([name, href], i) => ({ "@type": "ListItem", position: i + 1, name, item: `${origin}${href}` })),
   };
+  // Wide screens: one row of links. Phones: one 44 px line showing where you are, which opens the same list.
+  const links = HELP_NAV.map(([href, label]) => `<li><a href="${href}"${href === path ? ' aria-current="page"' : ""}>${esc(label)}</a></li>`).join("");
+  const here = (HELP_NAV.find(([href]) => href === path) || [, title])[1];
   const nav = section
-    ? `<nav class="help-nav" aria-label="Rubriques d'aide"><ul>${HELP_NAV.map(([href, label]) => `<li><a href="${href}"${href === path ? ' aria-current="page"' : ""}>${esc(label)}</a></li>`).join("")}</ul></nav>`
+    ? `<nav class="help-nav" aria-label="Rubriques d'aide"><ul>${links}</ul></nav>
+  <details class="help-nav-m"><summary><span class="annot">Rubrique</span><b>${esc(here)}</b></summary><nav aria-label="Rubriques d'aide"><ul>${links}</ul></nav></details>`
     : "";
   return layout(env, {
     title,

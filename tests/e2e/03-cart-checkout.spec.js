@@ -13,6 +13,10 @@ async function orderByRef(ref) {
 test("checkout refuses a bad phone number and keeps the cart", async ({ page }) => {
   await addToCart(page, NEW_ITEM);
   await checkout(page, { phone: "12345" });
+  // The page stops it first, in French, next to the field…
+  await expect(page.locator("#phone-err")).toBeVisible();
+  // …and the server still refuses it if the page's check is skipped.
+  await page.locator("#commande").evaluate((f) => { f.dataset.sent = ""; HTMLFormElement.prototype.submit.call(f); });
   await expect(page.getByText("Vérifiez votre téléphone")).toBeVisible();
   await expect(page.locator("#pay")).toBeVisible();
 });
