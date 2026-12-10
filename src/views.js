@@ -167,7 +167,7 @@ ${!store ? "" : `<footer class="foot">
     </nav>
   </div>
 </footer>`}
-${!store ? "" : `<script src="/ui.js?v=15" defer></script>
+${!store ? "" : `<script src="/ui.js?v=16" defer></script>
 <script src="/search.js?v=4" defer></script>`}
 </body>
 </html>`;
@@ -888,7 +888,7 @@ function phoneHome({ h, list, withCover, hero, pick, fams, n, coverOf, name, rin
   if (!slides.length) slides = cand.slice(0, 1);
   const many = slides.length > 1;
   out.push(`<section class="pm-hero" aria-labelledby="pm-h1">
-  ${slides.length ? `<div class="crop pm-hero-frame"><div class="pm-car" ${many ? 'data-carousel tabindex="0" aria-roledescription="carrousel" aria-label="À la une"' : ""}>${slides.map((p, i) => `<a class="pm-slide" href="/p/${esc(p.slug)}">${pimg(p.cover, "", { eager: i === 0 })}<span class="eh-kind annot">${p.condition === "occasion" ? "Photo de cet exemplaire" : "Photo du modèle"}</span><span class="pm-tag"><span>${p.condition === "occasion" ? `${esc(invRef(p))} · ` : "Neuf · "}${esc(name(p))}</span><span>· ${fmt(p.price)} DH</span></span></a>`).join("")}</div></div>
+  ${slides.length ? `<div class="crop pm-hero-frame"><div class="pm-car" ${many ? 'data-carousel tabindex="0" role="region" aria-roledescription="carrousel" aria-label="À la une"' : ""}>${slides.map((p, i) => `<a class="pm-slide" href="/p/${esc(p.slug)}">${pimg(p.cover, "", { eager: i === 0 })}<span class="eh-kind annot">${p.condition === "occasion" ? "Photo de cet exemplaire" : "Photo du modèle"}</span><span class="pm-tag"><span>${p.condition === "occasion" ? `${esc(invRef(p))} · ` : "Neuf · "}${esc(name(p))}</span><span>· ${fmt(p.price)} DH</span></span></a>`).join("")}</div></div>
   ${many ? `<div class="pm-bars"><span class="pm-annot" aria-hidden="true">À la une</span>${slides.map((_, i) => `<span class="pm-bar${i === 0 ? " on" : ""}" aria-hidden="true"><i></i></span>`).join("")}<span class="pm-annot" aria-hidden="true">${slides.length} cadres</span><button type="button" class="pm-annot pm-play" data-carousel-toggle hidden>Pause</button></div>` : ""}` : ""}
   <h1 id="pm-h1" lang="en">Tools for those<br>who see<br>differently.</h1>
   <p class="pm-lead">Neuf ou occasion contrôlée. Payé à la livraison, après essai.</p>

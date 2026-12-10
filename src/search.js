@@ -172,9 +172,64 @@ export function facets(q) {
   return { ...out, rest: x.replace(/\s+/g, " ").trim() };
 }
 
+// "objectif pour r6", "batterie a7 iv", "objectif ef pour r6": a camera model plus a lens or battery word.
+// Answers come only from structured fields: the body's `mount` for lenses, the battery's `compat` list for
+// batteries. A lens on another mount is never offered as compatible, and nothing is said about adapters.
+const FIT_WORDS = ["objectif", "objectifs", "lens", "pour", "for", "batterie", "batteries", "compatible", "compatibles", "avec", "monture", "mount"];
+const looksLikeModel = (c) => c.length >= 2 && /[a-z]/.test(c) && /\d/.test(c) && !/^\d+mm$|^f\d/.test(c) && (/^[a-z]/.test(c) || c.length >= 3);
+function fitFor(products, q, fq) {
+  const tokens = tokenize(fromArabic(q));
+  const wantsLens = tokens.some((t) => LENS_WORDS.has(t)), wantsBattery = tokens.some((t) => TYPE_INDEX[t]?.includes("batterie"));
+  if (!wantsLens && !wantsBattery) return null;
+  products.forEach(enrich);
+  const brands = [...new Set(products.map((p) => norm(p.brand)).filter(Boolean))];
+  const qc = compact(fq.mount || fq.sensor ? fq.rest : fromArabic(q), [...brands, ...STOP, ...FIT_WORDS]);
+  if (!looksLikeModel(qc)) return null;
+  const asked = norm(fromArabic(q)).split(/\s+/).some((t) => ["pour", "for", "compatible", "compatibles", "avec"].includes(t)); // tokenize() drops "pour"
+  const codeOf = (p) => compact(p.name.replace(/\(.*?\)|\+.*$/g, ""), brands);
+  const bodies = products.filter((p) => p.category === "boitier" && p.mount);
+  // The model: its exact code ("a74"), or its code without a range prefix ("r6" is the EOS R6, "2000d" the EOS 2000D).
+  const sameModel = (c, code) => c === code || (c.endsWith(code) && /^[a-z]+$/.test(c.slice(0, -code.length)));
+  const body = bodies.find((p) => codeOf(p) === qc) || bodies.find((p) => sameModel(codeOf(p), qc));
+  const modelName = (p) => `${p.brand} ${p.name.replace(/\s*\(.*?\)|\s*\+.*$/g, "")}`;
+  const lensesOn = (mount) => products.filter((p) => p.category === "objectif" && p.mount === mount).sort((a, b) => (b.stock > 0) - (a.stock > 0));
+  const unknown = (what) => {
+    if (!asked) return null; // "objectif canon 2000" without "pour": an ordinary search
+    const r = rankText(products, q);
+    return { ...r, note: `Nous ne trouvons pas ce boîtier (« ${qc.toUpperCase()} ») dans notre catalogue : ${what}.` }; // escaped by the page
+  };
+  if (wantsLens) {
+    let mount = body?.mount, who = body ? `le ${modelName(body)}` : "";
+    if (!body) {
+      // A range typed without its version ("a7"): fine when every body of that range shares one mount.
+      const family = bodies.filter((p) => { const c = codeOf(p); const i = c.indexOf(qc); return i >= 0 && /^[a-z]*$/.test(c.slice(0, i)) && c.length > qc.length; });
+      const mounts = [...new Set(family.map((p) => p.mount))];
+      if (mounts.length !== 1) return unknown("vérifiez la monture de votre appareil avant de commander un objectif");
+      mount = mounts[0];
+      who = `les boîtiers ${family.map(modelName).join(", ")}`;
+    }
+    if (fq.mount && fq.mount !== mount)
+      return { results: lensesOn(fq.mount), tokens, partial: false, note: `Objectifs en monture ${MOUNTS[fq.mount].label}. Attention : ${who} ${body ? "est" : "sont"} en monture ${MOUNTS[mount].label}, pas ${MOUNTS[fq.mount].label} : ces objectifs ne s'y montent pas directement.` };
+    const results = lensesOn(mount);
+    const crop = body?.sensor === "ff" && results.some((p) => p.sensor === "apsc") ? " Les objectifs APS-C fonctionnent dessus, mais recadrent l'image." : "";
+    return { results, tokens, partial: false, note: `Objectifs compatibles avec ${who} (monture ${MOUNTS[mount].label}).${crop}${results.length ? "" : " Aucun en stock pour le moment."}` };
+  }
+  // Batteries: the battery's own compatibility list, whether or not we sell that camera.
+  const code = body ? codeOf(body) : qc;
+  const results = products.filter((p) => p.type === "batterie" && p.compat && p.compat.split(",").some((m) => sameModel(compact(m, brands), code)));
+  const label = body ? modelName(body) : qc.toUpperCase();
+  if (results.length) return { results, tokens, partial: false, note: `Batteries compatibles avec le ${label}.` };
+  if (body) return { results: [], tokens, partial: false, note: `Aucune batterie compatible avec le ${label} en stock pour le moment.` };
+  return unknown("vérifiez la référence de batterie de votre appareil avant de commander");
+}
+
 export function rank(products, q) {
   // Mount or sensor in the query: keep the products with that mount / format, rank the rest of the words among them.
   const fq = facets(q);
+  if (!/^(?:tm[\s-]?)?u[\s-]?\d/i.test(String(q).trim())) {
+    const fit = fitFor(products, q, fq);
+    if (fit) return fit;
+  }
   if ((fq.mount || fq.sensor) && !/^(?:tm[\s-]?)?u[\s-]?\d/i.test(String(q).trim())) {
     products.forEach(enrich);
     const pool = products.filter((p) => (!fq.mount || p.mount === fq.mount) && (!fq.sensor || p.sensor === fq.sensor));
@@ -204,25 +259,6 @@ function rankText(products, q) {
   if (!tokens.length) return { results: products, tokens, partial: false };
   products.forEach(enrich);
   const brands = [...new Set(products.map((p) => norm(p.brand)).filter(Boolean))];
-  // "objectif pour a7 iv", "batterie z6 ii": a camera model plus a lens/battery word → what fits that camera.
-  const qc = compact(q, [...brands, ...STOP, "objectif", "objectifs", "lens", "pour", "batterie", "batteries", "compatible"]);
-  const wantsLens = tokens.some((t) => LENS_WORDS.has(t)), wantsBattery = tokens.some((t) => TYPE_INDEX[t]?.includes("batterie"));
-  if ((wantsLens || wantsBattery) && qc.length >= 2 && /\d/.test(qc)) {
-    // Exact model code first ("a74"), then the code without a range prefix: "r6" is the "EOS R6" ("eosr6").
-    const bodies = products.filter((p) => p.category === "boitier" && p.mount);
-    const codeOf = (p) => compact(p.name.replace(/\(.*?\)|\+.*$/g, ""), brands);
-    const body = bodies.find((p) => codeOf(p) === qc) || (/^[a-z]/.test(qc) ? bodies.find((p) => { const c = codeOf(p); return c.endsWith(qc) && /^[a-z]+$/.test(c.slice(0, -qc.length)); }) : null);
-    if (body) {
-      const model = `${body.brand} ${body.name.replace(/\s*\(.*?\)|\s*\+.*$/g, "")}`;
-      if (wantsLens) {
-        const results = products.filter((p) => p.category === "objectif" && p.mount === body.mount).sort((a, b) => (b.stock > 0) - (a.stock > 0));
-        return { results, tokens, partial: false, note: `Objectifs compatibles avec le ${model} (monture ${MOUNTS[body.mount].label}).${body.sensor === "ff" && results.some((p) => p.sensor === "apsc") ? " Les objectifs APS-C fonctionnent dessus, mais recadrent l'image." : ""}` };
-      }
-      const code = compact(body.name.replace(/\(.*?\)|\+.*$/g, ""), brands);
-      const results = products.filter((p) => p.type === "batterie" && p.compat && p.compat.split(",").some((m) => compact(m, brands) === code));
-      if (results.length) return { results, tokens, partial: false, note: `Batteries compatibles avec le ${model}.` };
-    }
-  }
   const qBrands = brands.filter((b) => tokens.includes(b) || norm(q).includes(b));
   const qCode = compact(q, [...brands, ...[...STOP]]); // model part of the query, brand removed
   const scored = products.map((p) => {
