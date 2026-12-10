@@ -256,16 +256,36 @@ export async function startSession(db, user, request) {
   return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
 }
 
+// Sessions for the TECHMARE Ops Android app: same table, same revocation (My security › devices),
+// but the token travels in an Authorization header instead of a cookie, so no CSRF token is needed.
+const APP_SESSION_DAYS = 30;
+export async function startAppSession(db, user, request) {
+  const token = randomToken();
+  const csrf = randomToken(24);
+  const ua = `TECHMARE Ops Android${request.headers.get("X-App-Device") ? " · " + request.headers.get("X-App-Device").slice(0, 60) : ""}`;
+  await db
+    .prepare(`INSERT INTO sessions (token_hash, user_id, csrf, expires_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?)`)
+    .bind(await sha256(token), user.id, csrf, Date.now() + APP_SESSION_DAYS * 86400000, clientIp(request), ua)
+    .run();
+  return token;
+}
+
 export const clearCookie = `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
 function readToken(request) {
   const m = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)__Host-tm_sess=([A-Za-z0-9_-]{20,})/);
   return m ? m[1] : null;
 }
+// The app sends "Authorization: Bearer <token>" (only on /api/admin and /api/app).
+function readBearer(request) {
+  const m = (request.headers.get("Authorization") || "").match(/^Bearer ([A-Za-z0-9_-]{20,})$/);
+  return m ? m[1] : null;
+}
 
 // Returns { user, session } or null.
-export async function getSession(db, request) {
-  const token = readToken(request);
+export async function getSession(db, request, { bearer = false } = {}) {
+  const bt = bearer ? readBearer(request) : null;
+  const token = bt || readToken(request);
   if (!token) return null;
   const row = await db
     .prepare(
@@ -280,11 +300,11 @@ export async function getSession(db, request) {
     return null;
   }
   const { sid, csrf, expires_at, ...user } = row;
-  return { user, session: { id: sid, csrf } };
+  return { user, session: { id: sid, csrf, bearer: !!bt } };
 }
 
 export async function endSession(db, request) {
-  const token = readToken(request);
+  const token = readBearer(request) || readToken(request);
   if (token) await db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(await sha256(token)).run();
 }
 

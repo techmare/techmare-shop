@@ -927,7 +927,29 @@ async function backoffice(request, env, url, path, method) {
     return new Response(null, { status: 303, headers });
   }
 
-  const s = await auth.getSession(DB, request);
+  // ---- TECHMARE Ops Android app: sign-in with a token (same accounts, rate limits, 2FA and roles) ----
+  // The app sends JSON with an X-Techmare-App header: a web page on another site can't send that header
+  // without a CORS preflight, which this Worker never answers, so these routes can't be driven by other sites.
+  if (path.startsWith("/api/app/")) {
+    if (request.headers.get("X-Techmare-App") !== "1") throw new HttpError(403, "Forbidden");
+    if (path === "/api/app/login" && method === "POST") {
+      const b = await request.json().catch(() => ({}));
+      if ((await auth.countUsers(DB)) === 0) throw new HttpError(409, "Create the owner account in the web backoffice first.");
+      const r = await auth.login(DB, { email: b.email, password: b.password, code: b.code, challenge: b.challenge }, ip);
+      if (r.challenge) return json({ challenge: r.challenge, email: r.email, error: r.error || null }, r.error ? 401 : 200);
+      if (r.error) return json({ error: r.error, challenge: b.challenge || null }, 401);
+      const token = await auth.startAppSession(DB, r.user, request);
+      return json({ token, user: { id: r.user.id, email: r.user.email, name: r.user.name, role: r.user.role } });
+    }
+    const sa = await auth.getSession(DB, request, { bearer: true });
+    if (path === "/api/app/logout" && method === "POST") {
+      if (sa && sa.session.bearer) { await auth.endSession(DB, request); await auth.audit(DB, sa.user, "logout", "app", ip); }
+      return json({ ok: true });
+    }
+    throw new HttpError(404, "Not found");
+  }
+
+  const s = await auth.getSession(DB, request, { bearer: path.startsWith("/api/admin/") });
 
   // Design-system showcase: staff only, built from the live catalogue and settings (src/showcase.js).
   if (path === "/admin/design" && method === "GET") {
@@ -958,7 +980,8 @@ async function backoffice(request, env, url, path, method) {
     // CSRF: every API call must carry the session's token in a header (other sites can't read or set it).
     // Exception: viewing a review photo (read-only GET, loaded by an <img>, which can't send headers).
     const readOnlyImg = method === "GET" && /^\/api\/admin\/reviews\/\d+\/photo$/.test(path);
-    if (!readOnlyImg && !auth.safeEqual(request.headers.get("X-CSRF-Token") || "", s.session.csrf)) throw new HttpError(403, "Invalid security token");
+    // The app's bearer token is never sent automatically by a browser, so it needs no CSRF token.
+    if (!readOnlyImg && !s.session.bearer && !auth.safeEqual(request.headers.get("X-CSRF-Token") || "", s.session.csrf)) throw new HttpError(403, "Invalid security token");
     if (+(request.headers.get("Content-Length") || 0) > 12_000_000) throw new HttpError(413, "Upload too large");
     return adminApi(request, env, path.slice("/api/admin".length), method, s, ip);
   }

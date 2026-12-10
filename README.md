@@ -20,6 +20,7 @@ An online store for camera gear. It runs for free on Cloudflare Workers, with a 
   - Products: photos are shrunk before upload
   - Team accounts: owner and staff roles
   - Security settings and an activity log
+- **TECHMARE Ops (Android app)**: the backoffice on the phone (repo techmare/techmare-ops). It signs in on `/api/app/login` with the same accounts, rate limits, 2FA and roles, gets a 30-day token (listed in My security › devices, revocable there) and then uses the same `/api/admin` routes with `Authorization: Bearer`. Those routes need the `X-Techmare-App: 1` header to sign in, so other websites can't drive them.
 
 
 How the pieces fit together (request flow, data, checkout, caching, tests): see [ARCHITECTURE.md](ARCHITECTURE.md).
