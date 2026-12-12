@@ -9,8 +9,8 @@ It has no runtime dependencies. Playwright is a dev dependency, used for tests o
 
 ## A request, in order (`src/index.js`, `fetch`)
 
-1. **`syncCaches`** reads the shared stamp `settings.cache_v`, at most every 3 s per instance. If it changed, the in-memory copies below are dropped.
-2. **`withSite`** loads the storefront settings into `env.SITE`.
+1. **`syncCaches`** reads the whole `settings` table in one query, at most every 3 s per instance. That one read gives the shared stamp `cache_v` (if it changed, the menu snapshot is dropped), the storefront settings, the Google switch and the schema version, so a fresh instance makes one database trip before the page instead of four.
+2. **`withSite`** puts the storefront settings into `env.SITE`, and the published settings into `env.SETTINGS` for pages that only show delivery rules (checkout reads the database).
 3. **`route`** matches the path and renders a page (`views.js`, `pages.js`, `pages2.js`, `guides.js`) or answers the backoffice API (`/api/admin/…`) or MCP (`mcp.js`).
 4. **HTML post-processing** fills in the menu (`<!--NAV-->`, built from the in-memory snapshot) and the cart count from the `tm_cart` cookie.
 5. **Headers:** CSP, HSTS and the other security headers. Then the caching rule: only photos (`/img/<id>`, `/rimg/<id>`) and the two current stylesheets (`/s/<fingerprint>.css`) are public and cached for a year. Every other response is `private, no-cache`.

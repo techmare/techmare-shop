@@ -25,13 +25,20 @@ import { designShowcase } from "./showcase.js";
 // In-memory copies below are dropped as soon as any instance writes (shared stamp, see db.bump). The stamp is read
 // at most every STAMP_EVERY ms per instance; the long TTLs are only a safety net.
 const STAMP_EVERY = 3000, SAFETY_TTL = 10 * 60000;
+// The stamp, the storefront settings and the Google switch all live in the settings table, so one read refreshes
+// all three. A fresh instance used to make four reads one after the other (schema, stamp, settings, Google switch)
+// before it could start on the page; now it makes one.
 async function syncCaches(env) {
   if (Date.now() - db.stamp.checked < STAMP_EVERY) return;
   try {
-    await db.ensureSchema(env.DB);
-    const v = await db.cacheVersion(env.DB);
-    if (v !== db.stamp.v) { db.stamp.v = v; indexCache.at = 0; siteCache.at = 0; NAV.at = 0; }
-    db.stamp.checked = Date.now();
+    let st = await db.getSettings(env.DB).catch(() => null);
+    if (!db.schemaReadyFrom(st)) { await db.ensureSchema(env.DB); st = await db.getSettings(env.DB); }
+    const v = st.cache_v || "0";
+    if (v !== db.stamp.v) { db.stamp.v = v; NAV.at = 0; }
+    const now = Date.now();
+    siteCache = { at: now, st };
+    indexCache = { at: now, on: st.indexing === "on" };
+    db.stamp.checked = now;
   } catch {}
 }
 
@@ -59,8 +66,13 @@ async function withSite(env, { preview = false } = {}) {
   let st = siteCache.st;
   if (preview) { try { st = { ...st, ...JSON.parse(st.site_draft || "{}") }; } catch {} }
   const SITE = readSite(st, env, { preview });
-  return { ...env, SITE, DELIVERY_DELAY: SITE.delay };
+  // SETTINGS: the published settings (never the draft), for pages that show delivery rules. Checkout still reads
+  // the database itself.
+  return { ...env, SITE, SETTINGS: siteCache.st, DELIVERY_DELAY: SITE.delay };
 }
+
+// Settings for a page that only shows them: the in-memory copy (kept current by syncCaches), else the database.
+const pageSettings = (env) => (env.SETTINGS ? Promise.resolve(env.SETTINGS) : db.getSettings(env.DB));
 
 // Security headers added to every response.
 const SECURITY_HEADERS = {
@@ -179,7 +191,7 @@ async function route(request, env, ctx) {
         db.categoryCovers(env.DB),
         plain ? db.photoReviews(env.DB, 8) : [],
         navSnapshot(env),
-        plain ? db.getSettings(env.DB) : {},
+        plain ? pageSettings(env) : {},
       ]);
       let base = plain ? all.filter((p) => p.stock > 0) : all, partial = false, searchNote = "";
       if (f.q) {
@@ -251,7 +263,7 @@ async function route(request, env, ctx) {
         db.reviewSummary(env.DB, p.id),
         db.similarProducts(env.DB, p),
         p.stock > 0 ? db.kitSuggestions(env.DB, p) : [],
-        db.getSettings(env.DB),
+        pageSettings(env),
         navSnapshot(env),
       ]);
       // Thin categories (a mic, a light…): suggest what people buy with it from other families.
@@ -297,10 +309,10 @@ async function route(request, env, ctx) {
       return (await media.serveImage(env, ctx, +m[1], size)) || new Response("Not found", { status: 404 });
     }
 
-    if (INFO_PAGES.includes(path) && method === "GET") return html(infoPage(env, url.origin, path, db.deliveryRules(await db.getSettings(env.DB))));
+    if (INFO_PAGES.includes(path) && method === "GET") return html(infoPage(env, url.origin, path, db.deliveryRules(await pageSettings(env))));
     if (path === "/aide" && method === "GET") return html(helpHome(env, url.origin));
     if (path === "/contact" || path === "/support") return Response.redirect(`${url.origin}/aide`, 301);
-    if (path === "/faq" && method === "GET") return html(faqPage(env, url.origin, db.deliveryRules(await db.getSettings(env.DB))));
+    if (path === "/faq" && method === "GET") return html(faqPage(env, url.origin, db.deliveryRules(await pageSettings(env))));
     if (path === "/recherche" && method === "GET") return html(searchPage(env));
     if (path === "/guides" && method === "GET") return html(guidesIndex(env, url.origin));
     if ((m = path.match(/^\/guides\/([a-z0-9-]+)$/)) && method === "GET") {
@@ -388,10 +400,10 @@ async function route(request, env, ctx) {
 
     if (path === "/panier" && method === "GET") {
       const lines = cart.readCart(request);
-      const c = await cart.loadCart(env.DB, lines);
+      const [c, st] = await Promise.all([cart.loadCart(env.DB, lines), pageSettings(env)]);
       const fixed = new Map(c.items.map((i) => [i.product.id, i.qty]));
       const headers = { "cache-control": "no-store", ...(c.notes.length ? { "set-cookie": cart.cartCookie(fixed) } : {}) };
-      const rules = db.deliveryRules(await db.getSettings(env.DB));
+      const rules = db.deliveryRules(st);
       const cityM = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)tm_city=([^;]{1,120})/);
       let savedCity = "";
       try { savedCity = cityM ? decodeURIComponent(cityM[1]).slice(0, 60) : ""; } catch {}

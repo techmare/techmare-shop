@@ -206,6 +206,12 @@ let ready = false;
 // A database already at this version skips the whole setup: one query on a fresh instance instead of ~25.
 export const SCHEMA_VERSION = 6;
 let setup = null;
+// The settings were read anyway (src/index.js, syncCaches): if they show the schema is current, skip the setup read.
+export function schemaReadyFrom(st) {
+  if (ready) return true;
+  if (st && +st.schema_v >= SCHEMA_VERSION) ready = true;
+  return ready;
+}
 export function ensureSchema(db) {
   if (ready) return Promise.resolve();
   // Requests arriving together on a fresh instance share one setup run.
@@ -386,14 +392,19 @@ export async function productsByIds(db, ids) {
 }
 
 export async function getProduct(db, { slug, id }) {
-  const p = slug
-    ? await db.prepare(`SELECT ${PRODUCT_COLS} FROM products p WHERE p.slug = ?`).bind(slug).first()
-    : await db.prepare(`SELECT ${PRODUCT_COLS} FROM products p WHERE p.id = ?`).bind(id).first();
+  // The product and its photos in one trip to the database (a batch), not two in a row.
+  const [pr, ir] = slug
+    ? await db.batch([
+        db.prepare(`SELECT ${PRODUCT_COLS} FROM products p WHERE p.slug = ?`).bind(slug),
+        db.prepare(`SELECT id, credit, credit_url FROM images WHERE product_id = (SELECT id FROM products WHERE slug = ?) ORDER BY position`).bind(slug),
+      ])
+    : await db.batch([
+        db.prepare(`SELECT ${PRODUCT_COLS} FROM products p WHERE p.id = ?`).bind(id),
+        db.prepare(`SELECT id, credit, credit_url FROM images WHERE product_id = ? ORDER BY position`).bind(id),
+      ]);
+  const p = pr.results[0];
   if (!p) return null;
-  const { results } = await db
-    .prepare(`SELECT id, credit, credit_url FROM images WHERE product_id = ? ORDER BY position`)
-    .bind(p.id)
-    .all();
+  const results = ir.results;
   p.images = results.map((r) => r.id);
   p.credits = results.filter((r) => r.credit).map((r) => ({ id: r.id, credit: r.credit, url: r.credit_url }));
   return p;
