@@ -1,0 +1,26 @@
+{
+  "ui.js": {
+    "v": 17,
+    "sha256": "79f8017c3ee75f63badd0b83bf623fe4040858a9126634ac1261e4a355d7249d"
+  },
+  "search.js": {
+    "v": 5,
+    "sha256": "00036d4dea739c7313f4af022ff77d5a76490716683a6f73a92406378b00b2c0"
+  },
+  "product.js": {
+    "v": 7,
+    "sha256": "d6a8b067e35cdd377908975f90ad19f3fbc3d20645cd90da6e1cc53f44cbd0ed"
+  },
+  "shop.js": {
+    "v": 8,
+    "sha256": "36a361401e9d2b3f803ffd67fded305b1f1126df940a1e703987ed4ed8d123a8"
+  },
+  "review.js": {
+    "v": 1,
+    "sha256": "580bdaf3009d738c8eaa4cbbaac490aa7458f4bcdc8234e84af523030807e4ba"
+  },
+  "admin.js": {
+    "v": 33,
+    "sha256": "c8a1ed3d3ea9db0e3eaceedfcf4efe0ba7b1bb71ab5232b145396f63cb2808e6"
+  }
+}
