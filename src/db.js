@@ -635,7 +635,7 @@ export async function orderByToken(db, token) {
   return db.prepare(`SELECT * FROM orders WHERE submit_token = ?`).bind(token).first();
 }
 
-export async function createOrder(db, items, form, deliveryFee = null, token = null) {
+export async function createOrder(db, items, form, deliveryFee = null, token = null, _try = 0) {
   const ref = makeRef();
   const total = items.reduce((sum, i) => sum + i.product.price * i.qty, 0) + (deliveryFee || 0);
   const summary = items.length === 1
@@ -663,6 +663,9 @@ export async function createOrder(db, items, form, deliveryFee = null, token = n
   try {
     await db.batch(stmts);
   } catch (e) {
+    // The random reference was already taken (1 in millions): nothing was saved, so try again with a new one,
+    // instead of telling the customer that an item just sold.
+    if (/UNIQUE[^]*orders\.ref\b/i.test(String(e.message || e)) && _try < 3) return createOrder(db, items, form, deliveryFee, token, _try + 1);
     if (/NOT NULL|constraint/i.test(String(e.message || e))) return null;
     throw e;
   }
