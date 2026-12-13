@@ -76,8 +76,26 @@ export async function rateLimited(db, key, max, windowSec) {
     .first();
   if (row.n >= max) return true;
   await db.prepare(`INSERT INTO rate_limits (key, ts) VALUES (?, ?)`).bind(key, now).run();
-  if (Math.random() < 0.05) await db.prepare(`DELETE FROM rate_limits WHERE ts < ?`).bind(now - 86400).run();
+  if (Math.random() < 0.05) await sweepExpired(db, now);
   return false;
+}
+
+// Old rows only slow the database down. Every so often (on ~5% of rate-limited
+// requests) drop rate-limit hits older than a day and sign-in rows that can no
+// longer be used. A failure here never blocks the request that triggered it.
+export async function sweepExpired(db, now = Math.floor(Date.now() / 1000)) {
+  const ms = now * 1000;
+  try {
+    await db.batch([
+      db.prepare(`DELETE FROM rate_limits WHERE ts < ?`).bind(now - 86400),
+      db.prepare(`DELETE FROM sessions WHERE expires_at < ?`).bind(ms),
+      db.prepare(`DELETE FROM login_challenges WHERE expires_at < ?`).bind(ms),
+      db.prepare(`DELETE FROM oauth_codes WHERE expires_at < ?`).bind(ms),
+      db.prepare(`DELETE FROM oauth_tokens WHERE COALESCE(refresh_expires_at, expires_at) < ?`).bind(ms),
+    ]);
+  } catch (e) {
+    console.error("sweepExpired", e);
+  }
 }
 
 export const clientIp = (request) => request.headers.get("CF-Connecting-IP") || "local";
