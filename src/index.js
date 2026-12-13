@@ -415,6 +415,7 @@ async function route(request, env, ctx) {
       return html(views.cartPage(env, c, { rules, fee: db.deliveryFee(rules, savedCity, c.total), savedCity, suggest }), 200, headers);
     }
     if (path === "/panier" && method === "POST") {
+      if (!auth.sameOrigin(request)) return new Response("Forbidden", { status: 403 });
       const f = await request.formData();
       const lines = cart.applyAction(cart.readCart(request), f.get("action"), f.get("id"), f.get("qty"));
       const cookie = { "set-cookie": cart.cartCookie(lines) };
@@ -430,7 +431,8 @@ async function route(request, env, ctx) {
       return redirect(f.get("go") === "checkout" ? "/panier#commande" : "/panier", cookie);
     }
 
-    if (path === "/commande" && method === "POST") return placeOrder(request, env, ctx, url);
+    // Awaited so a failure inside checkout lands in the catch below (the store's own error page), not Cloudflare's.
+    if (path === "/commande" && method === "POST") return await placeOrder(request, env, ctx, url);
 
     if (path === "/avis" && method === "GET") {
       const [reviews, summary] = await Promise.all([db.approvedReviews(env.DB, { limit: 100 }), db.reviewSummary(env.DB)]);
@@ -450,6 +452,8 @@ async function route(request, env, ctx) {
           const photo = await reviewPhotoFrom(f.get("photo"));
           await db.createReview(env.DB, order, { rating: f.get("rating"), text: f.get("text"), name: f.get("name"), ...photo });
         } catch (e) {
+          // Sent twice (double tap): the first copy saved it.
+          if (/UNIQUE/i.test(String(e.message)) && (await db.reviewForOrder(env.DB, order.id))) return html(views.reviewFormPage(env, order, items, { done: true }), 200, NO_STORE);
           return html(views.reviewFormPage(env, order, items, { error: e.message }), 400, NO_STORE);
         }
         ctx.waitUntil(notifyReview(env, order, +f.get("rating"), url.origin));
@@ -509,9 +513,12 @@ async function route(request, env, ctx) {
       return views.messagePage(env, "Page introuvable", "Cette page n'existe pas ou a été déplacée. Retrouvez tout notre matériel sur l'accueil.", 404);
     return asset;
   } catch (e) {
+    // A form that isn't a form (bots, broken uploads) is the sender's mistake: 400, not a server error.
+    const badBody = !e.status && e instanceof TypeError && /FormData|boundary|Content-Type|JSON|body/i.test(String(e.message));
     const status = e.status || 400;
-    if (status >= 500 || !e.status) console.error(e);
+    if (status >= 500 || (!e.status && !badBody)) console.error(e);
     if (path.startsWith("/api/")) return json({ error: e.message }, status);
+    if (badBody) return views.messagePage(env, "Formulaire illisible", "Le formulaire n'a pas pu être lu. Rechargez la page et réessayez.", 400);
     return views.messagePage(env, "Oups", "Une erreur est survenue. Réessayez ou contactez-nous sur WhatsApp.", 500);
   }
 }
@@ -882,7 +889,8 @@ function orderPlaced(ref, city) {
 // The review page shrinks big phone photos in the browser before sending.
 async function reviewPhotoFrom(file) {
   if (!file || typeof file === "string" || !file.size) return {};
-  if (file.size > 1_500_000) throw new Error("Photo trop lourde (1,5 Mo maximum).");
+  // 1.45 MB keeps the stored text (base64, a third bigger) under D1's 2 MB limit for one value.
+  if (file.size > 1_450_000) throw new Error("Photo trop lourde (1,5 Mo maximum).");
   const b = new Uint8Array(await file.arrayBuffer());
   const mime =
     b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? "image/jpeg"
@@ -1041,11 +1049,15 @@ async function adminRoutes(request, env, path, method, { user, session }, ip) {
     return json({ ok: true });
   }
   if (path === "/me/2fa/start" && method === "POST") {
+    // Already on: changing the phone means turning it off first (password + current code), so a stolen session
+    // can't quietly move two-step sign-in to another phone.
+    if (user.totp_enabled) throw new HttpError(409, "Two-step sign-in is already on");
     const secret = auth.newTotpSecret();
     await DB.prepare(`UPDATE users SET totp_pending = ? WHERE id = ?`).bind(secret, user.id).run();
     return json({ secret, uri: auth.totpUri(secret, user.email, env.SHOP_NAME || "Techmare") });
   }
   if (path === "/me/2fa/enable" && method === "POST") {
+    if (user.totp_enabled) throw new HttpError(409, "Two-step sign-in is already on");
     const row = await DB.prepare(`SELECT totp_pending FROM users WHERE id = ?`).bind(user.id).first();
     const step = row.totp_pending && (await auth.checkTotp(row.totp_pending, body.code));
     if (!step) throw new HttpError(400, "Incorrect code. Check that your phone's clock is correct.");
@@ -1484,8 +1496,12 @@ async function adminRoutes(request, env, path, method, { user, session }, ip) {
     need("team");
     if (+m[1] === user.id) throw new HttpError(400, "You can't remove your own account");
     const target = await DB.prepare(`SELECT email FROM users WHERE id = ?`).bind(+m[1]).first();
+    // Every way in goes with the account: browser and app sessions, connected apps (Claude), half-done sign-ins.
     await DB.batch([
       DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(+m[1]),
+      DB.prepare(`DELETE FROM oauth_tokens WHERE user_id = ?`).bind(+m[1]),
+      DB.prepare(`DELETE FROM oauth_codes WHERE user_id = ?`).bind(+m[1]),
+      DB.prepare(`DELETE FROM login_challenges WHERE user_id = ?`).bind(+m[1]),
       DB.prepare(`DELETE FROM users WHERE id = ?`).bind(+m[1]),
     ]);
     await log("user.deleted", target?.email || m[1]);
@@ -1497,7 +1513,11 @@ async function adminRoutes(request, env, path, method, { user, session }, ip) {
     if (problem) throw new HttpError(400, problem);
     await DB.batch([
       DB.prepare(`UPDATE users SET pass_hash = ?, must_change = 1, failed_count = 0, locked_until = NULL, totp_enabled = 0, totp_secret = NULL, recovery = NULL WHERE id = ?`).bind(await auth.hashPassword(body.password), +m[1]),
+      // A reset is often for a lost phone or a leaked password: connected apps (Claude) lose access too.
       DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(+m[1]),
+      DB.prepare(`DELETE FROM oauth_tokens WHERE user_id = ?`).bind(+m[1]),
+      DB.prepare(`DELETE FROM oauth_codes WHERE user_id = ?`).bind(+m[1]),
+      DB.prepare(`DELETE FROM login_challenges WHERE user_id = ?`).bind(+m[1]),
     ]);
     await log("user.reset", m[1]);
     return json({ ok: true });
