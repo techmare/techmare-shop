@@ -1526,7 +1526,7 @@ export function adminPage(env, user, csrf) {
 <main id="app"><p class="empty">Loading…</p></main>
 </div></div>
 <script type="application/json" id="tm-config">${JSON.stringify(config).replace(/</g, "\\u003c")}</script>
-<script src="/admin.js?v=32" type="module"></script>
+<script src="/admin.js?v=33" type="module"></script>
 </body></html>`;
 }
 
