@@ -138,7 +138,7 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(
 <meta name="theme-color" content="#1A1C1E" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="${store ? STORE_CSS_URL : CSS_URL}">
-${store ? `<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>` : `<link rel="preload" href="/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>`}
+${store ? `<link rel="preload" href="/fonts/archivo-latin-wdth-store.woff2" as="font" type="font/woff2" crossorigin>` : `<link rel="preload" href="/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>`}
 ${noindex ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
