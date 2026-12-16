@@ -242,69 +242,64 @@
   addEventListener("hashchange", open);
 })();
 
-// Phone homepage hero carousel (views.js phoneHome). The slides swipe natively (scroll snap); this advances them
-// every 4 s, keeps the bars in step, pauses while touched, focused or off screen, and never moves under
-// "reduce motion". Without JavaScript it is still a swipeable strip.
+// Homepage arrivals (views.js planHome). The budget slider hides the cards above the chosen price; on phones the
+// cards are a stack you swipe (scroll snap), with steps and a counter that follow the card in view. Without
+// JavaScript the slider stays hidden and the cards still swipe.
 (() => {
-  const car = document.querySelector("[data-carousel]");
-  if (!car) return;
-  const slides = [...car.children], bars = car.closest(".pm-hero")?.querySelector(".pm-bars");
-  const marks = bars ? [...bars.querySelectorAll(".pm-bar")] : [];
+  const stack = document.querySelector("[data-stack]");
+  if (!stack) return;
+  const cards = () => [...stack.children].filter((c) => !c.hidden);
+  const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  const budget = document.querySelector("[data-budget]");
+  const none = document.querySelector("[data-budget-none]");
+  const ctl = document.querySelector("[data-stack-ctl]");
+  const pos = ctl?.querySelector("[data-stack-pos]");
+  const prev = ctl?.querySelector("[data-stack-prev]"), next = ctl?.querySelector("[data-stack-next]");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  const DELAY = 4000;
-  let i = 0, timer = 0, held = false, visible = true, paused = false;
-  // WCAG 2.2.2: anything that moves on its own for more than 5 s needs a way to stop it.
-  const toggle = bars?.querySelector("[data-carousel-toggle]");
-  const at = () => Math.round(car.scrollLeft / Math.max(1, car.clientWidth));
-  const mark = (k) => {
-    marks.forEach((m, j) => m.classList.toggle("on", j === k));
-    // Restart the fill of the current bar.
-    const fill = marks[k]?.firstElementChild;
-    if (fill) { fill.style.animation = "none"; void fill.offsetWidth; fill.style.animation = ""; }
+  const current = () => {
+    const list = cards(), left = stack.getBoundingClientRect().left;
+    let best = 0, d = Infinity;
+    list.forEach((c, k) => { const x = Math.abs(c.getBoundingClientRect().left - left - parseFloat(getComputedStyle(stack).paddingLeft)); if (x < d) { d = x; best = k; } });
+    return best;
   };
-  const playing = () => !paused && !held && visible && !still.matches && !document.hidden && car.offsetParent !== null;
-  const stop = () => { clearTimeout(timer); timer = 0; bars?.classList.remove("playing"); };
-  const plan = () => {
-    stop();
-    // The bars follow the slide even when nothing plays (paused, reduced motion), e.g. after a swipe.
-    if (!playing()) { mark(i); return; }
-    bars?.classList.add("playing");
-    mark(i);
-    timer = setTimeout(() => {
-      i = (i + 1) % slides.length;
-      car.scrollTo({ left: i * car.clientWidth, behavior: "smooth" });
-      plan();
-    }, DELAY);
+  let target = null; // the card a step is moving to, until the scroll settles
+  const sync = () => {
+    target = null;
+    if (!ctl) return;
+    const list = cards(), i = current();
+    ctl.hidden = list.length < 2;
+    if (pos) pos.textContent = `${String(i + 1).padStart(2, "0")} / ${String(list.length).padStart(2, "0")}`;
+    if (prev) prev.disabled = i === 0;
+    if (next) next.disabled = i >= list.length - 1;
   };
-  // Swiping by hand: follow the slide it lands on.
-  let settle = 0;
-  car.addEventListener("scroll", () => {
-    clearTimeout(settle);
-    settle = setTimeout(() => { const k = at(); if (k !== i) { i = k; held ? mark(i) : plan(); } }, 120);
-  }, { passive: true });
-  const hold = () => { held = true; stop(); };
-  const free = () => { held = false; plan(); };
-  car.addEventListener("pointerdown", hold);
-  car.addEventListener("pointerup", () => setTimeout(free, 1500));
-  car.addEventListener("pointercancel", () => setTimeout(free, 1500));
-  car.addEventListener("focusin", hold);
-  car.addEventListener("focusout", free);
-  car.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    e.preventDefault();
-    i = (i + (e.key === "ArrowRight" ? 1 : slides.length - 1)) % slides.length;
-    // Focus follows the slide shown, so Enter opens what is on screen (and focus never sits off screen).
-    if (e.target.closest(".pm-slide")) slides[i].focus({ preventScroll: true });
-    car.scrollTo({ left: i * car.clientWidth, behavior: still.matches ? "auto" : "smooth" });
-    mark(i);
-  });
-  if (toggle && !still.matches) {
-    toggle.hidden = false;
-    toggle.addEventListener("click", () => { paused = !paused; toggle.textContent = paused ? "Lecture" : "Pause"; plan(); });
+  const go = (d) => {
+    const list = cards(), i = Math.min(list.length - 1, Math.max(0, (target ?? current()) + d));
+    target = i;
+    if (pos) pos.textContent = `${String(i + 1).padStart(2, "0")} / ${String(list.length).padStart(2, "0")}`;
+    if (prev) prev.disabled = i === 0;
+    if (next) next.disabled = i >= list.length - 1;
+    stack.scrollTo({ left: list[i].offsetLeft - stack.offsetLeft - parseFloat(getComputedStyle(stack).paddingLeft), behavior: still.matches ? "auto" : "smooth" });
+  };
+  prev?.addEventListener("click", () => go(-1));
+  next?.addEventListener("click", () => go(1));
+  let t = 0;
+  stack.addEventListener("scroll", () => { clearTimeout(t); t = setTimeout(sync, 80); }, { passive: true });
+  addEventListener("resize", sync);
+  if (budget) {
+    const input = budget.querySelector("input"), out = budget.querySelector("[data-budget-out]");
+    const max = +input.max;
+    const apply = () => {
+      const v = +input.value;
+      out.textContent = v >= max ? "Tout" : `Jusqu'à ${fmt(v)} DH`;
+      let shown = 0;
+      for (const c of stack.children) { const p = +c.dataset.price; c.hidden = v < max && p > v; if (!c.hidden) shown++; }
+      if (none) none.hidden = shown > 0;
+      stack.scrollLeft = 0;
+      sync();
+    };
+    budget.hidden = false;
+    input.addEventListener("input", apply);
+    apply();
   }
-  if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { visible = e.isIntersecting; plan(); }, { threshold: 0.3 }).observe(car);
-  document.addEventListener("visibilitychange", plan);
-  still.addEventListener?.("change", plan);
-  addEventListener("resize", () => { car.scrollLeft = i * car.clientWidth; plan(); });
-  plan();
+  sync();
 })();

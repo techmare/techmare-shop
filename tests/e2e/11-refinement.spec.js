@@ -6,7 +6,7 @@ const NO_PHOTOS = "nikon-z6-ii"; // used, still a demo unit: no photos of its ow
 
 test("delivery reads the same on the homepage, a product page, the basket and the policy page", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".pm-journey")).toContainText("40 DH");
+  await expect(page.locator(".h3")).not.toContainText(/40\s?DH/); // the homepage names no fee: the basket does
   await addToCart(page, "gopro-hero12-black");
   await expect(page.locator(".deliv").first()).toContainText(/40\s?DH partout au Maroc/);
   await page.goto("/panier");
@@ -39,17 +39,18 @@ test("a used unit without its own photos shows no photo, cannot be ordered, and 
   await expect(card.locator(".ph-soon")).toBeVisible();
   await expect(card.locator(".avail")).toHaveText("Photos à venir");
   await page.goto("/");
-  for (const sel of [".pm-slide", ".pm-white", ".pm-sheet", ".eh-hero", ".eh-pick", ".eh-strip"]) await expect(page.locator(`${sel} a[href="/p/${NO_PHOTOS}"]`), sel).toHaveCount(0);
+  for (const sel of [".h3-hero", ".h3-facts", ".h3-report"]) await expect(page.locator(`${sel} a[href="/p/${NO_PHOTOS}"]`), sel).toHaveCount(0);
   // Search suggestions give no photo for it.
   const s = await (await request.get("/api/search?q=z6")).json();
   const hit = (s.results || []).find((r) => r.slug === NO_PHOTOS);
   if (hit) expect(hit.cover).toBeNull();
 });
 
-test("the phone Sélection can be added to the basket from the homepage, and its circle stays on screen", async ({ page }) => {
+test("on a phone the hero circle stays on screen and its tag opens the product", async ({ page }) => {
   await page.goto("/");
-  const ring = await page.locator(".pm-pick .pick-ring").boundingBox();
+  const ring = await page.locator(".h3 .pick-ring").boundingBox();
   expect(ring.x).toBeGreaterThanOrEqual(0);
-  await page.locator(".pm-white form button").click();
-  await expect(page).toHaveURL(/\/p\/.+\?ajoute=1/);
+  expect(ring.x + ring.width).toBeLessThanOrEqual(page.viewportSize().width);
+  await page.locator(".h3-tag a").click();
+  await expect(page).toHaveURL(/\/p\//);
 });

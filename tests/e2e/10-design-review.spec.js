@@ -4,23 +4,17 @@ import { adminApi } from "./helpers.js";
 
 const live = async () => (await adminApi("GET", "/products")).data.filter((p) => p.active && p.stock > 0);
 
-test("the home index shows live counts and leads to real stock", async ({ page }) => {
+test("the home arrivals board shows the live stock count", async ({ page }) => {
   const stock = await live();
-  const cams = stock.filter((p) => p.category === "boitier");
-  await page.setViewportSize({ width: 1280, height: 900 }); // the desktop homepage (phones get .pm, below)
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
-  const dept = page.locator('.eh-index a[href="/appareils-photo"]');
-  await expect(dept.locator(".eh-mono")).toContainText(` ${cams.length}`);
-  await dept.click();
-  await expect(page.locator(".grid .card:not(.is-sold)")).toHaveCount(cams.length);
+  await expect(page.locator(".h3-board-n")).toContainText(`${stock.length} article`);
 });
 
-test("the editorial pick on the home page leads to its product page", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 }); // the desktop homepage (phones get .pm, below)
+test("the hero tag on the home page leads to its product page", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
-  const pick = page.locator(".eh-pick");
-  await expect(pick.locator(".eh-price")).toBeVisible();
-  await pick.locator(".eh-btn").click();
+  await page.locator(".h3-tag a").click();
   await expect(page).toHaveURL(/\/p\//);
   await expect(page.locator("form.buy button[type=submit]").first()).toBeVisible();
 });

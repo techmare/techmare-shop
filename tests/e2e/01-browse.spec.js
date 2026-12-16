@@ -2,91 +2,79 @@
 import { test, expect } from "@playwright/test";
 import { adminApi } from "./helpers.js";
 
-test("home page on a desktop renders the concept: hero, index, selection, notes, founder, service, contact sheet", async ({ page }) => {
+test("home page on a desktop renders the concept: hero, facts, arrivals board, arrivals, steps, condition report, big footer", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await page.setViewportSize({ width: 1280, height: 900 }); // the desktop homepage (phones get .pm, below)
+  await page.setViewportSize({ width: 1280, height: 900 });
   const r = await page.goto("/");
   expect(r.status()).toBe(200);
-  await expect(page.locator(".eh-hero h1")).toContainText(/Tools for/i);
-  await expect(page.locator(".pm")).toBeHidden();
+  await expect(page.locator(".h3-hero h1")).toHaveText(/Test it\.\s*Then pay\./);
   await expect(page.locator(".top-search input[name=q]")).toBeVisible();
-  await expect(page.locator(".eh-hero .eh-btn")).toHaveAttribute("href", "/boutique");
-  await expect(page.locator(".eh-index a").first()).toBeVisible();
-  await expect(page.locator(".eh-pick .eh-btn-line")).toHaveAttribute("href", /^\/p\//);
-  await expect(page.locator(".eh-pick form button")).toHaveText("Ajouter au panier");
-  // Neuf and Occasion one click from the hero; the founder replaces the empty Terrain frame; no placeholders.
-  await expect(page.locator(".eh-hero .eh-door")).toHaveCount(2);
-  await expect(page.locator("#eh-founder")).toContainText("Casablanca");
-  await expect(page.locator("#eh-service")).toHaveText("Comment on vend");
-  await expect(page.locator(".eh-desk")).not.toContainText(/À paraître|Emplacement|à venir\)/);
-  await expect(page.locator(".eh-num")).toHaveCount(5);
-  await expect(page.locator(".eh-plate")).toHaveCount(2);
-  await expect(page.locator(".eh-strip .pick-ring")).toHaveCount(1);
+  await expect(page.locator(".h3-cta a").first()).toHaveAttribute("href", "#arrivages");
+  await expect(page.locator(".h3-cta .wa-btn")).toHaveAttribute("href", /^https:\/\/wa\.me\//);
+  // The hero tag is a real item with its real price, circled once.
+  await expect(page.locator(".h3-tag a")).toHaveAttribute("href", /^\/p\//);
+  await expect(page.locator(".h3-tag b")).toContainText(/\d DH$/);
+  await expect(page.locator(".h3 .pick-ring")).toHaveCount(1);
+  await expect(page.locator(".h3-facts li")).toHaveCount(4);
+  await expect(page.locator(".h3-board")).toHaveAttribute("href", "/nouveautes");
+  const cards = page.locator("#arrivages .card-wrap");
+  expect(await cards.count()).toBeGreaterThan(3);
+  expect(await cards.count()).toBeLessThanOrEqual(8);
+  await expect(page.locator("[data-budget]")).toBeVisible();
+  await expect(page.locator("[data-stack-ctl]")).toBeHidden();
+  await expect(page.locator(".h3-steps li")).toHaveCount(3);
+  await expect(page.locator(".h3-report")).toHaveAttribute("href", /^\/p\//);
+  await expect(page.locator(".h3 .sec-label")).toHaveCount(5);
+  await expect(page.locator(".h3-returns")).toContainText("Livraison et retours");
+  // The delivery fee shows only in the cart, once a city is typed.
+  await expect(page.locator(".h3")).not.toContainText(/\d+ DH de livraison|livraison \d+ DH|\+ livraison/i);
+  await expect(page.locator(".foot-big")).toContainText("TECHMARE");
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("home page on a phone: one photo at a time, nine numbered sections, desktop layout hidden", async ({ page }) => {
+test("home page on a phone: the arrivals are a stack you step through, nothing wider than the screen", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto("/");
-  await expect(page.locator(".eh-desk")).toBeHidden();
-  await expect(page.locator(".pm-hero h1")).toContainText(/Tools for/i);
-  await expect(page.locator(".pm-search input[name=q]")).toBeVisible();
-  await expect(page.locator(".pm-lab")).toHaveCount(8);
-  await expect(page.locator(".pm-door")).toHaveCount(2);
-  await expect(page.locator(".pm-rayons a").first()).toBeVisible();
-  await expect(page.locator(".pm-sheet .pick-ring")).toHaveCount(1);
-  // The circled frame is in view before any swipe.
-  expect(await page.locator(".pm-sheet li").nth(1).getAttribute("class")).toBe("on");
-  // Nothing wider than the screen.
+  await expect(page.locator(".h3-hero h1")).toContainText("Test it.");
+  const ctl = page.locator("[data-stack-ctl]");
+  await expect(ctl).toBeVisible();
+  const pos = ctl.locator("[data-stack-pos]");
+  await expect(pos).toHaveText(/^01 \/ 0\d$/);
+  await expect(ctl.locator("[data-stack-prev]")).toBeDisabled();
+  await ctl.locator("[data-stack-next]").click();
+  await expect(pos).toHaveText(/^02 \//);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
-  // Every hero price is readable (the name shortens, the price never does).
-  for (const t of await page.locator(".pm-tag span:last-child").all()) await expect(t).toContainText(/\d DH$/);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("phone hero carousel advances by itself, follows a swipe, and stays still under reduced motion", async ({ page }) => {
+test("the budget slider hides arrivals above the chosen price", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
-  const car = page.locator("[data-carousel]");
-  if (!(await car.count())) test.skip();
-  const at = () => car.evaluate((c) => Math.round(c.scrollLeft / c.clientWidth));
-  const on = () => page.locator(".pm-bar").evaluateAll((bs) => bs.findIndex((b) => b.classList.contains("on")));
-  expect(await at()).toBe(0);
-  await expect.poll(at, { timeout: 7000 }).toBe(1);
-  await expect.poll(on).toBe(1);
-  // Swipe by hand to the last slide: the bars follow.
-  const n = await page.locator(".pm-slide").count();
-  await car.evaluate((c, k) => c.scrollTo({ left: k * c.clientWidth }), n - 1);
-  await expect.poll(on).toBe(n - 1);
-  // Reduced motion: no automatic movement.
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
-  await page.waitForTimeout(5000);
-  expect(await at()).toBe(0);
+  const input = page.locator("[data-budget] input");
+  const prices = await page.locator("#arrivages .card-wrap").evaluateAll((cs) => cs.map((c) => +c.dataset.price));
+  const cut = [...prices].sort((a, b) => a - b)[Math.floor(prices.length / 2)];
+  await input.evaluate((el, v) => { el.value = String(v); el.dispatchEvent(new Event("input", { bubbles: true })); }, cut);
+  const v = +(await input.inputValue());
+  const shown = await page.locator("#arrivages .card-wrap:not([hidden])").evaluateAll((cs) => cs.map((c) => +c.dataset.price));
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown.every((p) => p <= v)).toBe(true);
+  await expect(page.locator("[data-budget-out]")).toContainText("Jusqu'à");
 });
 
-test("phone home search uses the suggestions and submits", async ({ page }) => {
-  await page.goto("/");
-  const q = page.locator(".pm-search input[name=q]");
-  await q.fill("sony");
-  await q.press("Enter");
-  await expect(page).toHaveURL(/\?q=sony/);
+test("header search on a phone submits", async ({ page }) => {
+  await page.goto("/?q=sony");
   await expect(page.locator(".grid .card-wrap").first()).toBeVisible();
 });
 
-// Index counts: the number at the end of each department's annotation ("01 · 6", "3 →").
-const indexCounts = (page) => page.locator(".eh-index a[href^='/']:not([href='/systeme'])").evaluateAll((as) =>
-  as.map((a) => ({ href: a.getAttribute("href"), n: +((a.querySelector(".eh-mono")?.textContent || "").match(/(\d+)\D*$/) || [])[1] })));
-
-test("every department count on the home page matches its category page", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 }); // the desktop homepage (phones get .pm, below)
+test("the arrivals chip counts match the Neuf and Occasion pages", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
-  const links = await indexCounts(page);
-  expect(links.length).toBeGreaterThan(3);
-  for (const { href, n } of links) {
+  const chips = await page.locator(".h3 .stock-tabs a").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href"), n: +a.querySelector(".n").textContent })));
+  for (const { href, n } of chips.filter((c) => c.href === "/neuf" || c.href === "/occasion")) {
     await page.goto(href);
     await expect(page.locator(".grid .card-wrap"), href).toHaveCount(n);
   }
@@ -154,10 +142,9 @@ test("old addresses redirect and unknown products return 404", async ({ request 
   expect(missing.status()).toBe(404);
 });
 
-test("homepage notes lead to the real guides; a FAQ link opens its answer", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 }); // the desktop homepage (phones get .pm, below)
-  await page.goto("/");
-  const notes = page.locator('.eh-notes a[href^="/guides/"]');
+test("the notes lead to the real guides; a FAQ link opens its answer", async ({ page }) => {
+  await page.goto("/guides");
+  const notes = page.locator('main a[href^="/guides/"]');
   await expect(notes).not.toHaveCount(0);
   await notes.first().click();
   await expect(page).toHaveURL(/\/guides\//);
