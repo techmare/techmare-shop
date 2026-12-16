@@ -142,79 +142,18 @@ test("buy-in form: 00212 is accepted and saved as 06…; a foreign number is ref
   expect((await post("/vendre", { ...form, phone: "+33 6 12 34 56 78" })).status).toBe(400);
 });
 
-// Carousel: autoplay every 4 s (public/ui.js DELAY). Paused, it must stay on its slide longer than that.
-const slideAt = (page) => page.locator(".pm-car").evaluate((c) => Math.round(c.scrollLeft / c.clientWidth));
-const barOn = (page) => page.locator(".pm-bar").evaluateAll((bs) => bs.findIndex((b) => b.classList.contains("on")));
-
-test("carousel: Pause holds the slide past the 4 s interval, Lecture resumes, names and preload are right", async ({ page }) => {
+// Homepage hero: one preload, the photo the page shows first; the arrivals stack steps by keyboard too.
+test("homepage: the hero photo is preloaded, and the phone stack steps with its buttons and stops at the ends", async ({ page }) => {
   await page.goto("/");
-  test.skip((await page.locator(".pm-slide").count()) < 2, "needs two featured products");
-  const car = page.locator(".pm-car");
-  await expect(car).toHaveAttribute("role", "region");
-  await expect(car).toHaveAttribute("aria-label", "À la une");
-  expect(await page.locator(".pm-slide").first().getAttribute("aria-label")).toBeNull(); // named by its visible tag (WCAG 2.5.3)
-  const toggle = page.getByRole("button", { name: "Pause" });
-  await expect(toggle).toBeVisible();
-  const box = await toggle.boundingBox();
-  expect(box.height).toBeGreaterThanOrEqual(24);
-  expect(box.width).toBeGreaterThanOrEqual(24);
-
-  // Playing: it moves on within one interval (+ margin).
-  await expect.poll(() => slideAt(page), { timeout: 6000 }).toBe(1);
-  // Paused (keyboard, like a switch user): the slide stays put for 6 s, well over the 4 s interval.
-  await toggle.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Lecture" })).toBeFocused(); // focus stays on the control
-  await expect(page.locator(".pm-bars")).not.toHaveClass(/playing/);
-  const held = await slideAt(page);
-  await page.waitForTimeout(6000);
-  expect(await slideAt(page)).toBe(held);
-  // Swiping while paused moves the bars with the slide.
-  await car.evaluate((c) => c.scrollTo({ left: 0, behavior: "instant" }));
-  await expect.poll(() => barOn(page)).toBe(0);
-  // Resumed: it moves on again within one interval.
-  await page.keyboard.press("Space");
-  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
-  await expect(page.locator(".pm-bars")).toHaveClass(/playing/);
-  await expect.poll(() => slideAt(page), { timeout: 6000 }).toBe(1);
-
-  // Preload: one per layout, pointing at the image that layout shows.
-  const pre = page.locator('link[rel=preload][as=image][media="(max-width: 819px)"]');
+  const pre = page.locator("link[rel=preload][as=image]");
   await expect(pre).toHaveCount(1);
-  expect(await pre.getAttribute("href")).toBe(await page.locator('.pm-slide img[data-lcp="phone"]').first().getAttribute("src"));
-  await expect(page.locator('link[rel=preload][as=image][media="(min-width: 820px)"]')).toHaveCount(1);
-  expect(await page.locator(".pm-sheet img").first().getAttribute("srcset")).toMatch(/\/t 480w/);
-});
-
-test("carousel keyboard: arrows move the slide and focus with it; focus inside stops autoplay", async ({ page }) => {
-  await page.goto("/");
-  test.skip((await page.locator(".pm-slide").count()) < 2, "needs two featured products");
-  const first = page.locator(".pm-slide").first();
-  await first.focus();
-  await expect(page.locator(".pm-bars")).not.toHaveClass(/playing/); // focus inside = held
-  await page.keyboard.press("ArrowRight");
-  await expect(page.locator(".pm-slide").nth(1)).toBeFocused();
-  await expect.poll(() => slideAt(page)).toBe(1);
-  expect(await barOn(page)).toBe(1);
-  // The focused slide is on screen, so Enter opens what the customer sees.
-  const onScreen = async () => { const r = await page.locator(".pm-slide").nth(1).boundingBox(); return r.x >= -1 && r.x + r.width <= page.viewportSize().width + 1; };
-  await expect.poll(onScreen).toBe(true); // once the smooth scroll settles
-  const href = await page.locator(".pm-slide").nth(1).getAttribute("href");
-  await page.keyboard.press("ArrowLeft");
-  await expect(first).toBeFocused();
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"));
-});
-
-test("carousel under reduced motion: never moves on its own, no Pause button, still swipeable", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
-  test.skip((await page.locator(".pm-slide").count()) < 2, "needs two featured products");
-  await expect(page.locator("[data-carousel-toggle]")).toBeHidden();
-  await expect(page.locator(".pm-bars")).not.toHaveClass(/playing/);
-  await page.waitForTimeout(5000);
-  expect(await slideAt(page)).toBe(0);
-  await page.locator(".pm-car").evaluate((c) => c.scrollTo({ left: c.clientWidth, behavior: "instant" }));
-  await expect.poll(() => barOn(page)).toBe(1); // bars follow a swipe even when nothing plays
+  expect(await pre.getAttribute("href")).toBe(await page.locator('.h3-hero img[data-lcp="all"]').getAttribute("src"));
+  const ctl = page.locator("[data-stack-ctl]");
+  const n = await page.locator("#arrivages .card-wrap").count();
+  test.skip(n < 2, "needs two arrivals");
+  const next = ctl.locator("[data-stack-next]");
+  await next.focus();
+  for (let i = 1; i < n; i++) await page.keyboard.press("Enter");
+  await expect(ctl.locator("[data-stack-pos]")).toHaveText(new RegExp(`^${String(n).padStart(2, "0")} /`));
+  await expect(next).toBeDisabled();
 });
